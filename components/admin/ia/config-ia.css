@@ -18,7 +18,9 @@
 .ia-conexao + .ia-conexao, .ia-ordem + .ia-nova, .ia-vazio + .ia-nova, .ia-nova + .ia-servidor, .ia-adicionar + .ia-servidor { border-top: 1px solid var(--ap-border, #e2e8f0); }
 
 /* Colunas compartilhadas pelo cabeçalho e pelas linhas: ordem, conexão, modelo, chave, teste, ações. */
-.ia-grade { display: grid; grid-template-columns: 52px minmax(180px, 1.4fr) minmax(130px, 1fr) 84px minmax(170px, 1.5fr) max-content; align-items: center; column-gap: 14px; }
+/* Larguras fixas nas colunas de dados e nas ações: o cabeçalho e todas as linhas ficam alinhados. */
+.ia-grade { display: grid; grid-template-columns: 56px minmax(190px, 1.4fr) minmax(140px, 1fr) 116px 112px 252px; align-items: center; column-gap: 14px; }
+.ia-grade > * { min-width: 0; }
 .ia-cabecalho-tabela { padding: 8px 14px 8px 10px; font-size: 11px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--ap-muted, #5b6478);
   background: color-mix(in srgb, var(--ap-muted, #64748b) 7%, var(--ap-surface, #fff)); border-bottom: 1px solid var(--ap-border, #e2e8f0); }
 .ia-cabecalho-tabela__acoes { text-align: right; }
