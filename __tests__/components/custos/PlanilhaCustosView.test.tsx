@@ -800,6 +800,15 @@ describe('PlanilhaCustosView — elaborador em lote', () => {
     expect(screen.getByRole('button', { name: 'Elaborado por — Atividade 3: ninguém' })).toBeInTheDocument()
   })
 
+  it('quem saiu do projeto e ficou gravado na linha não vai no salvamento (o servidor recusaria a linha)', async () => {
+    const comExMembro: PlanilhaDeCustos = { ...tres, macrofases: [{ ...tres.macrofases[0], atividades: [atividade('a1', '1.1.1', 'Atividade 1', ['u1', 'saiu-do-projeto'])] }] }
+    render(<ToastProvider><PlanilhaCustosView {...props} planilha={comExMembro} elaboradores={pessoas} /></ToastProvider>)
+    fireEvent.click(screen.getByRole('button', { name: 'Elaborado por — Atividade 1: Maria' }))
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'Elaborado por — Atividade 1' })).getByRole('checkbox', { name: 'João' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar agora' }))
+    await waitFor(() => expect(updateNodePropertiesAction).toHaveBeenCalledWith('p1', 'a1', { elaboradoPorUserIds: ['u1', 'u2'] }, { background: true }))
+  })
+
   it('adicionar mantém os outros elaboradores da linha; o círculo da macrofase seleciona todas; Esc limpa', () => {
     renderizarLote()
     fireEvent.click(screen.getByRole('checkbox', { name: 'Selecionar as atividades da macrofase Fase 1' }))

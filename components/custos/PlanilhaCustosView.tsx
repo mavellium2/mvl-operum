@@ -461,7 +461,9 @@ export default function PlanilhaCustosView({
         if (campos.materiaisReal !== undefined) props.materiaisReal = Math.round(num(campos.materiaisReal, 0) * 100) / 100
         if (campos.dataRealizacao !== undefined) props.dataRealizacao = campos.dataRealizacao || null
         // Nomes e responsáveis do card são acertados no servidor (ADR-044).
-        if (campos.elaboradoPorUserIds !== undefined) props.elaboradoPorUserIds = lista(campos.elaboradoPorUserIds)
+        // Só membros ativos do projeto: a linha pode guardar quem saiu do projeto (não aparece
+        // na lista) e o servidor recusaria a linha inteira. Quem saiu é retirado ao salvar.
+        if (campos.elaboradoPorUserIds !== undefined) props.elaboradoPorUserIds = lista(campos.elaboradoPorUserIds).filter(id => elaboradores.some(e => e.userId === id))
 
         const res = await updateNodePropertiesAction(projetoId, tempIds.current.get(nodeId) ?? nodeId, props, { background: true })
         if (!res.ok) erros[nodeId] = res.error
