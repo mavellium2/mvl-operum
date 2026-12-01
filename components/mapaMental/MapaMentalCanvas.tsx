@@ -2,7 +2,7 @@
 
 import './mapa-mental.css'
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
-import { Check, Maximize, ZoomIn, ZoomOut } from 'lucide-react'
+import { Check, Maximize, Minus, ZoomIn, ZoomOut } from 'lucide-react'
 import GlassButton from '@/components/ui/GlassButton'
 import { Input } from '@/components/ui/Field'
 import { buscar, caminho } from '@/lib/mapaMental/edicao'
@@ -339,7 +339,7 @@ export default function MapaMentalCanvas({ raiz, titulosFontes = {}, gerando = f
                   aria-label={`${n.recolhido ? 'Expandir' : 'Recolher'} o ramo "${n.texto}"${n.recolhido ? ` (${ocultos} itens)` : ''}`}
                   onClick={() => alternar(n.id)}
                 >
-                  {n.recolhido ? ocultos : '−'}
+                  {n.recolhido ? ocultos : <Minus size={n.nivel >= 2 ? 10 : 12} strokeWidth={3} aria-hidden="true" />}
                 </GlassButton>
               )}
             </div>
