@@ -24,7 +24,8 @@ export default function NovaConexaoIa({ conexoes, provedorInicial, ocupado, onCo
   const [provedor, setProvedor] = useState(provedorInicial ?? '')
   const p = provedor ? provedorDoCatalogo(provedor) : null
   const usados = new Set(conexoes.map(c => c.modelo))
-  const sugestao = (nome: string) => provedorDoCatalogo(nome)?.modelosSugeridos.find(m => !usados.has(m)) ?? ''
+  // Primeiro modelo ainda não conectado (o recomendado, se for o caso).
+  const sugestao = (nome: string) => provedorDoCatalogo(nome)?.modelos.find(m => !usados.has(m.id))?.id ?? ''
   const [modelo, setModelo] = useState(provedorInicial ? sugestao(provedorInicial) : '')
   const [apiKey, setApiKey] = useState('')
   const [baseUrl, setBaseUrl] = useState('')
@@ -38,6 +39,7 @@ export default function NovaConexaoIa({ conexoes, provedorInicial, ocupado, onCo
       if (!completa || ocupado) return
       onConectar({ provedor, modelo: modelo.trim(), apiKey: apiKey.trim() || undefined, copiarChaveDe: !apiKey.trim() && comChave ? comChave.id : undefined, baseUrl: p?.urlPersonalizada ? baseUrl.trim() : undefined })
     }}>
+      <p className="ia-nova__titulo">{comChave ? `Outro modelo de ${p?.rotulo}` : 'Conectar provedor'}</p>
       {p ? <MarcaProvedor provedor={provedor} tamanho={34} /> : <span className="ia-nova__vazio" aria-hidden="true"><Plug size={16} /></span>}
       <div className="ia-campo ia-nova__provedor">
         <span className="ia-campo__rotulo" id="ia-nova-provedor">Provedor</span>

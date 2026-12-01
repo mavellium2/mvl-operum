@@ -3,6 +3,7 @@
 import { Input } from '@/components/ui/Field'
 import PasswordInput from '@/components/ui/PasswordInput'
 import { provedorDoCatalogo } from '@/lib/ia/catalogo'
+import SeletorModeloIa from './SeletorModeloIa'
 
 /** Modelo e chave (ou URL) de uma conexão: usados na linha nova e na edição. */
 export default function CamposConexaoIa({ provedor, modelo, onModelo, apiKey, onApiKey, baseUrl, onBaseUrl, placeholderChave, desabilitado, idBase }: {
@@ -19,13 +20,11 @@ export default function CamposConexaoIa({ provedor, modelo, onModelo, apiKey, on
 }) {
   const p = provedorDoCatalogo(provedor)
   if (!p) return null
-  const lista = `${idBase}-modelos`
   return (
     <>
       <div className="ia-campo">
-        <label htmlFor={`${idBase}-modelo`}>Modelo</label>
-        <Input id={`${idBase}-modelo`} list={lista} value={modelo} onChange={e => onModelo(e.target.value)} maxLength={200} placeholder="Nome do modelo" disabled={desabilitado} />
-        <datalist id={lista}>{p.modelosSugeridos.map(m => <option key={m} value={m} />)}</datalist>
+        <label htmlFor={`${idBase}-modelo`} title="A versão da IA do provedor. Mais capaz = mapas melhores, porém mais caro. Dá para trocar depois.">Modelo</label>
+        <SeletorModeloIa key={provedor} id={`${idBase}-modelo`} provedor={provedor} valor={modelo} onChange={onModelo} desabilitado={desabilitado} />
       </div>
       {p.urlPersonalizada && (
         <div className="ia-campo">

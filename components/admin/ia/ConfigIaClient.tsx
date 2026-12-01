@@ -78,13 +78,12 @@ export default function ConfigIaClient({ inicial, hostsLiberados }: { inicial: V
       <div className="ia-barra">
         <div className="min-w-0">
           <h1 className="ia-barra__titulo">Ordem de uso da IA</h1>
-          <p className="ia-barra__dica">O Mapa mental usa a 1ª; se ela falhar, tenta a próxima. Arraste para mudar a ordem.</p>
+          <p className="ia-barra__dica">O Mapa mental usa a 1ª conexão; se ela falhar, tenta a próxima. Arraste para mudar a ordem.</p>
         </div>
-        {!adicionando && <GlassButton variant="primary" className="glass-button--small" onClick={() => setAdicionando({})}><Plus size={15} aria-hidden="true" /> Adicionar</GlassButton>}
       </div>
 
       <div className="ia-tabela">
-        {conexoes.length === 0 && !adicionando && <p className="ia-vazio">Nenhum provedor conectado.</p>}
+        {conexoes.length === 0 && <p className="ia-vazio">Nenhum provedor conectado ainda. Escolha um abaixo, cole a chave e conecte.</p>}
         {conexoes.length > 0 && (
           <ol className="ia-ordem" aria-label="Conexões de IA em ordem de uso">
             {conexoes.map(c => (
@@ -99,6 +98,11 @@ export default function ConfigIaClient({ inicial, hostsLiberados }: { inicial: V
               />
             ))}
           </ol>
+        )}
+        {!adicionando && (
+          <GlassButton variant="custom" className="ia-adicionar" onClick={() => setAdicionando({})}>
+            <Plus size={16} aria-hidden="true" /> Adicionar provedor ou modelo
+          </GlassButton>
         )}
         {adicionando && (
           <NovaConexaoIa key={adicionando.provedor ?? 'nova'} conexoes={conexoes} provedorInicial={adicionando.provedor} ocupado={ocupado === 'nova'}

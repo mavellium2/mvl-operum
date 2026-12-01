@@ -10,7 +10,7 @@
 /* Um só card: linhas da ordem, linha de adicionar e, por último, o servidor. */
 .ia-tabela { overflow: hidden; border-radius: 16px; background: var(--ap-surface, #fff); border: 1px solid var(--ap-border, #e2e8f0); box-shadow: 0 1px 2px #1824430d; }
 .ia-ordem { list-style: none; margin: 0; padding: 0; }
-.ia-conexao + .ia-conexao, .ia-ordem + .ia-nova, .ia-ordem + .ia-servidor, .ia-nova + .ia-servidor, .ia-vazio + .ia-servidor { border-top: 1px solid var(--ap-border, #e2e8f0); }
+.ia-conexao + .ia-conexao, .ia-ordem + .ia-nova, .ia-vazio + .ia-nova, .ia-nova + .ia-servidor, .ia-adicionar + .ia-servidor { border-top: 1px solid var(--ap-border, #e2e8f0); }
 .ia-conexao[data-primeira] { background: color-mix(in srgb, var(--ap-accent, #7c5cc4) 5%, var(--ap-surface, #fff)); }
 .ia-conexao[data-ativo='false'] .ia-conexao__info, .ia-conexao[data-ativo='false'] .ia-marca { opacity: .5; }
 .ia-conexao[data-arrastando] { opacity: .45; }
@@ -41,6 +41,12 @@
 .ia-nova, .ia-edicao { display: grid; grid-template-columns: 34px minmax(190px, 240px) minmax(150px, 1fr) minmax(190px, 1fr) auto; align-items: end; gap: 10px; padding: 12px 12px 12px 54px; }
 .ia-edicao { grid-template-columns: minmax(150px, 1fr) minmax(150px, 1fr) minmax(190px, 1fr) auto; padding: 4px 12px 12px 92px; }
 .ia-nova { background: color-mix(in srgb, var(--ap-accent, #7c5cc4) 4%, var(--ap-surface, #fff)); }
+.ia-nova__titulo { grid-column: 1 / -1; margin-left: -40px; font-size: 12px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--ap-accent, #6d4ee0); }
+/* Linha fixa de adicionar, sempre visível no fim da lista. */
+.ia-adicionar { display: flex; align-items: center; gap: 8px; width: 100%; padding: 12px 14px 12px 54px; font-size: 13.5px; font-weight: 600; cursor: pointer; text-align: left;
+  color: var(--ap-accent, #6d4ee0); background: transparent; border-top: 1px dashed var(--ap-border, #cbd5e1); }
+.ia-adicionar:hover { background: color-mix(in srgb, var(--ap-accent, #7c5cc4) 6%, transparent); }
+.ia-adicionar:focus-visible { outline: 2px solid var(--ap-accent, #7c5cc4); outline-offset: -2px; }
 .ia-nova > .ia-marca, .ia-nova__vazio { align-self: end; margin-bottom: 1px; }
 .ia-nova__vazio { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 9px; color: var(--ap-muted, #5b6478); border: 1px dashed var(--ap-border, #cbd5e1); }
 .ia-nova__dica { grid-column: span 2; align-self: center; font-size: 12.5px; color: var(--ap-muted, #5b6478); }
@@ -56,6 +62,7 @@
 .ia-rodape { margin-top: 10px; font-size: 12px; color: var(--ap-muted, #5b6478); }
 @media (prefers-reduced-motion: no-preference) { .ia-conexao { transition: background-color 180ms ease, opacity 180ms ease, box-shadow 120ms ease; } }
 @media (max-width: 960px) {
+  .ia-nova__titulo { margin-left: 0; }
   .ia-nova, .ia-edicao { grid-template-columns: 1fr; padding-left: 14px; }
   .ia-nova > .ia-marca, .ia-nova__vazio { display: none; }
   .ia-conexao__linha { flex-wrap: wrap; }

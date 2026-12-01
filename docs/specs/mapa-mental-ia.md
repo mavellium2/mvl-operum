@@ -120,9 +120,14 @@ mudar quem o chama.
   por último, o padrão do servidor. Em cada conexão: arrastar ou ↑↓ para mudar a ordem, testar,
   **outro modelo deste provedor** (abre a linha nova com o provedor e a chave salva), editar na
   própria linha ("Salvar e testar"), liga/desliga (desativada sai da ordem) e excluir.
-  "Adicionar" abre uma linha nova no fim da lista: provedor (com descrição), modelo (com
-  sugestões), chave ou URL, e **Conectar**, que salva e testa numa ação só. Provedores não
-  conectados não aparecem como se estivessem cadastrados.
+  A linha fixa **"+ Adicionar provedor ou modelo"** no fim da lista abre o formulário ali mesmo:
+  provedor (com descrição), modelo, chave ou URL, e **Conectar**, que salva e testa numa ação
+  só. Sem conexões, o formulário já vem aberto. Provedores não conectados não aparecem como se
+  estivessem cadastrados.
+- **Modelo explicado:** o modelo é escolhido numa lista do provedor com uma linha sobre cada
+  um (o recomendado, o mais capaz, o rápido e barato; `CATALOGO_PROVEDORES[].modelos`) e a
+  opção "Outro modelo…" para digitar um nome fora da lista. Serviço próprio e LM Studio só têm
+  o campo de texto.
 - **Novo modelo com a mesma chave:** uma conexão nova do mesmo provedor pode reaproveitar a
   chave salva de outra (`copiarChaveDe`), sem colar de novo.
 - **No Mapa mental:** com mais de uma conexão ativa, a caixa de chat mostra o seletor
