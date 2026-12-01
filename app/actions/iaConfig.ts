@@ -1,7 +1,7 @@
 'use server'
 import { z } from 'zod'
 import { verifySession } from '@/lib/dal'
-import { conectarIa, definirPadraoIa, excluirConexaoIa, obterConfigIa, salvarConexaoIa, testarConexaoSalvaIa, testarEntradaIa } from '@/services/iaConfigService'
+import { conectarIa, excluirConexaoIa, obterConfigIa, reordenarIa, salvarConexaoIa, testarConexaoSalvaIa, testarEntradaIa } from '@/services/iaConfigService'
 
 const id = z.string().min(1).max(64)
 const entrada = z.object({
@@ -11,6 +11,7 @@ const entrada = z.object({
   modelo: z.string().max(200),
   apiKey: z.string().max(500).optional(),
   removerChave: z.boolean().optional(),
+  copiarChaveDe: id.optional(),
   baseUrl: z.string().max(500).optional(),
   maxTokens: z.number().int().nullable().optional(),
   ativo: z.boolean().optional(),
@@ -33,9 +34,10 @@ export async function conectarIaAction(dados: unknown) {
   catch (e) { return erro(e, 'Erro ao conectar') }
 }
 
-export async function definirPadraoIaAction(conexaoId: string) {
-  try { return { success: true as const, config: await definirPadraoIa(await verifySession(), id.parse(conexaoId)) } }
-  catch (e) { return erro(e, 'Erro ao definir a conexão padrão') }
+/** Nova ordem de uso (lista completa de ids, da primeira à última). */
+export async function reordenarIaAction(ids: string[]) {
+  try { return { success: true as const, config: await reordenarIa(await verifySession(), z.array(id).max(100).parse(ids)) } }
+  catch (e) { return erro(e, 'Erro ao reordenar as conexões') }
 }
 
 export async function excluirConexaoIaAction(conexaoId: string) {

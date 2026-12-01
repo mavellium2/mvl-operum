@@ -1132,7 +1132,7 @@ model MapaMental {
 }
 
 /// Conexões de IA da instituição (SDD mapa-mental-ia, fase 2; ADR-118): várias por instituição,
-/// uma padrão. Sem conexão ativa, vale a configuração do servidor (IA_*). Chave cifrada (AES-GCM).
+/// em ordem de uso. Depois delas, a configuração do servidor (IA_*). Chave cifrada (AES-GCM).
 model IaConexao {
   id              String    @id @default(cuid())
   tenantId        String
@@ -1146,7 +1146,8 @@ model IaConexao {
   baseUrl         String?   @db.VarChar(500)
   maxTokens       Int?
   ativo           Boolean   @default(true)
-  padrao          Boolean   @default(false)
+  /// Ordem de uso (0 = primeira). O Mapa mental tenta na ordem e passa para a próxima se falhar.
+  ordem           Int       @default(0)
   ultimoTesteEm   DateTime?
   ultimoTesteOk   Boolean?
   ultimoTesteErro String?   @db.VarChar(500)
@@ -1154,5 +1155,5 @@ model IaConexao {
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
 
-  @@index([tenantId, ativo])
+  @@index([tenantId, ativo, ordem])
 }

@@ -1,7 +1,8 @@
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
 import { verifySession } from '@/lib/dal'
-import { resolverConfigIaComOrigem } from '@/lib/ia/config'
+import { resolverCandidatosIa } from '@/lib/ia/config'
+import { gerarComReserva, rotuloCandidato } from '@/lib/ia/reserva'
 import { criarProvedor, rotuloProvedor } from '@/lib/ia/registro'
 import { ErroIa } from '@/lib/ia/tipos'
 import { SemPermissaoError } from '@/services/authz'
@@ -23,6 +24,8 @@ const corpo = z.object({
 export type EventoGeracao =
   | { t: 'inicio'; mapaId: string; provedor: string; modelo: string; truncado: boolean; fontes: { ref: string; id: string; titulo: string }[] }
   | { t: 'texto'; v: string }
+  /** O provedor da vez falhou antes de responder e a geração passou para o próximo da ordem. */
+  | { t: 'aviso'; v: string }
   | { t: 'fim' }
   | { t: 'erro'; v: string }
 
@@ -36,15 +39,15 @@ export async function POST(request: Request, { params }: { params: Promise<{ pro
   const dados = corpo.safeParse(await request.json().catch(() => null))
   if (!dados.success) return NextResponse.json({ error: 'Pedido inválido.' }, { status: 400 })
 
-  const resolvido = await resolverConfigIaComOrigem(sessao.tenantId, { conexaoId: dados.data.conexaoId || null })
-  if (!resolvido) return NextResponse.json({ error: 'A IA não está configurada. Peça ao administrador para conectar um provedor em Administração → Inteligência artificial.' }, { status: 503 })
-  const config = resolvido.config
+  const candidatos = await resolverCandidatosIa(sessao.tenantId, { conexaoId: dados.data.conexaoId || null })
+  if (!candidatos.length) return NextResponse.json({ error: 'A IA não está configurada. Peça ao administrador para conectar um provedor em Administração → Inteligência artificial.' }, { status: 503 })
+  const config = candidatos[0].config
 
   let preparo: Awaited<ReturnType<typeof iniciarGeracao>>
   let provedor: ReturnType<typeof criarProvedor>
   try {
     provedor = criarProvedor(config)
-    preparo = await iniciarGeracao(sessao, projetoId, { ...dados.data, conexaoId: resolvido.conexaoId }, provedor)
+    preparo = await iniciarGeracao(sessao, projetoId, { ...dados.data, conexaoId: candidatos[0].conexaoId }, provedor)
   } catch (e) {
     if (e instanceof SemPermissaoError) return NextResponse.json({ error: e.message }, { status: 403 })
     if (e instanceof MapaMentalError) return NextResponse.json({ error: e.message }, { status: e.status })
@@ -63,8 +66,14 @@ export async function POST(request: Request, { params }: { params: Promise<{ pro
       }
       enviar({ t: 'inicio', mapaId: preparo.mapaId, provedor: rotuloProvedor(provedor.id), modelo: provedor.modelo, truncado: preparo.truncado, fontes: preparo.fontes })
       let markdown = ''
+      let usado = candidatos[0]
       try {
-        for await (const pedaco of provedor.gerarTexto({ ...preparo.pedidoIa, signal: abortar.signal })) {
+        // Ordem de uso: se o provedor da vez falha antes de responder, tenta o próximo.
+        const fluxo = gerarComReserva(candidatos, { ...preparo.pedidoIa, signal: abortar.signal }, (de, para, erro) => {
+          usado = para
+          enviar({ t: 'aviso', v: `${rotuloCandidato(de)} falhou (${erro.replace(/\.$/, '')}). Usando ${rotuloCandidato(para)}…` })
+        })
+        for await (const pedaco of fluxo) {
           markdown += pedaco
           enviar({ t: 'texto', v: pedaco })
         }
@@ -74,7 +83,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ pro
           await concluirGeracao(preparo.mapaId, { markdown, situacao: 'ERRO', erro: 'A IA não devolveu conteúdo.' })
           enviar({ t: 'erro', v: 'A IA não devolveu conteúdo. Tente de novo.' })
         } else {
-          await concluirGeracao(preparo.mapaId, { markdown, situacao: 'PRONTO' })
+          await concluirGeracao(preparo.mapaId, { markdown, situacao: 'PRONTO', usado: { provedor: usado.config.provedor, modelo: usado.config.modelo } })
           enviar({ t: 'fim' })
         }
       } catch (e) {

@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 const acoes = vi.hoisted(() => ({
-  conectarIaAction: vi.fn(), salvarConexaoIaAction: vi.fn(), definirPadraoIaAction: vi.fn(), excluirConexaoIaAction: vi.fn(), testarConexaoSalvaIaAction: vi.fn(),
+  conectarIaAction: vi.fn(), salvarConexaoIaAction: vi.fn(), reordenarIaAction: vi.fn(), excluirConexaoIaAction: vi.fn(), testarConexaoSalvaIaAction: vi.fn(),
 }))
 const toast = vi.hoisted(() => vi.fn())
 vi.mock('@/app/actions/iaConfig', () => acoes)
@@ -10,58 +10,69 @@ import ConfigIaClient from '@/components/admin/ia/ConfigIaClient'
 import type { ConexaoIaVisao, VisaoConfigIa } from '@/services/iaConfigService'
 
 const conexao = (c: Partial<ConexaoIaVisao>): ConexaoIaVisao => ({
-  id: 'c1', nome: 'Claude', provedor: 'anthropic', modelo: 'claude-sonnet-5-5', baseUrl: null, maxTokens: null, ativo: true, padrao: true,
+  id: 'c1', nome: 'Claude Sonnet', provedor: 'anthropic', modelo: 'claude-sonnet-5-5', baseUrl: null, maxTokens: null, ativo: true, ordem: 0,
   temChave: true, finalChave: 'ab12', ultimoTeste: null, atualizadoEm: '2026-12-01T12:00:00.000Z', atualizadoPor: 'Ana', ...c,
 })
-const vazio: VisaoConfigIa = { conexoes: [], servidor: { provedor: 'fake', rotulo: 'Exemplo (sem IA)', modelo: '' }, emUso: null }
-const duas: VisaoConfigIa = {
-  conexoes: [conexao({}), conexao({ id: 'c2', nome: 'Gemini barato', provedor: 'gemini', modelo: 'gemini-2.5-flash', padrao: false, finalChave: '9876', ultimoTeste: { em: new Date().toISOString(), ok: true, erro: null } })],
-  servidor: null, emUso: { origem: 'instituicao', rotulo: 'Anthropic (Claude)', modelo: 'claude-sonnet-5-5', nome: 'Claude' },
+const servidor = { provedor: 'fake', rotulo: 'Exemplo (sem IA)', modelo: '' }
+const vazio: VisaoConfigIa = { conexoes: [], servidor, emUso: null }
+const tres: VisaoConfigIa = {
+  conexoes: [
+    conexao({}),
+    conexao({ id: 'c2', nome: 'Gemini barato', provedor: 'gemini', modelo: 'gemini-2.5-flash', ordem: 1, finalChave: '9876', ultimoTeste: { em: new Date().toISOString(), ok: true, erro: null } }),
+    conexao({ id: 'c3', nome: 'Groq', provedor: 'groq', modelo: 'llama', ordem: 2, ativo: false }),
+  ],
+  servidor, emUso: null,
 }
-const linha = (nome: string) => screen.getByRole('form', { name: nome })
+const linhas = () => within(screen.getByRole('list', { name: 'Conexões de IA em ordem de uso' })).getAllByRole('listitem')
 
 beforeEach(() => vi.clearAllMocks())
 
-describe('Administração → Inteligência artificial (lista de provedores)', () => {
-  it('sem conexões: todos os provedores numa lista, prontos para colar a chave', () => {
+describe('Administração → Inteligência artificial (ordem de uso)', () => {
+  it('sem conexões: só a linha de adicionar (nada parece cadastrado) e o servidor por último', () => {
     render(<ConfigIaClient inicial={vazio} hostsLiberados={[]} />)
-    expect(screen.getByRole('heading', { name: 'Conecte um provedor' })).toBeInTheDocument()
-    expect(screen.getAllByRole('form')).toHaveLength(10)
-    expect(within(linha('Conectar Anthropic (Claude)')).getByLabelText('Modelo (Anthropic (Claude))')).toHaveValue('claude-sonnet-5-5')
-    expect(screen.getByRole('status')).toHaveTextContent('Usando o padrão do servidor: Exemplo (sem IA)')
+    expect(screen.queryByRole('list', { name: 'Conexões de IA em ordem de uso' })).not.toBeInTheDocument()
+    expect(screen.getByRole('form', { name: 'Adicionar conexão de IA' })).toBeInTheDocument()
+    expect(screen.queryByLabelText('Modelo')).not.toBeInTheDocument()
+    expect(screen.getByText(/Por último:/)).toHaveTextContent('padrão do servidor · Exemplo (sem IA)')
   })
 
-  it('colar a chave e Enter conecta e testa numa ação só', async () => {
-    acoes.conectarIaAction.mockResolvedValue({ success: true, config: duas, resultado: { ok: true, mensagem: 'Conectado: Anthropic (Claude) · claude-sonnet-5-5 respondeu.', ms: 800 } })
-    render(<ConfigIaClient inicial={vazio} hostsLiberados={[]} />)
-    const form = linha('Conectar Anthropic (Claude)')
-    const chave = within(form).getByLabelText('Chave de API (Anthropic (Claude))')
-    expect(within(form).getByRole('button', { name: 'Conectar' })).toBeDisabled()
-    fireEvent.change(chave, { target: { value: 'sk-ant-1' } })
-    fireEvent.submit(form)
-    await waitFor(() => expect(acoes.conectarIaAction).toHaveBeenCalledWith(expect.objectContaining({ provedor: 'anthropic', modelo: 'claude-sonnet-5-5', apiKey: 'sk-ant-1' })))
-    expect(toast).toHaveBeenCalledWith(expect.stringMatching(/^Conectado:/), 'success')
-    expect(await screen.findByRole('heading', { name: 'Conectados' })).toBeInTheDocument()
+  it('mostra a ordem: 1ª usada primeiro, desativada sem posição', () => {
+    render(<ConfigIaClient inicial={tres} hostsLiberados={[]} />)
+    const [a, b, c] = linhas()
+    expect(within(a).getByLabelText('1ª na ordem de uso')).toBeInTheDocument()
+    expect(within(a).getByText('Usada primeiro')).toBeInTheDocument()
+    expect(within(b).getByLabelText('2ª na ordem de uso')).toBeInTheDocument()
+    expect(within(b).getByText(/Funcionando/)).toBeInTheDocument()
+    expect(within(c).getByText('Desativada')).toBeInTheDocument()
   })
 
-  it('conectados em cima com padrão, final da chave e último teste; os demais em Adicionar provedor', () => {
-    render(<ConfigIaClient inicial={duas} hostsLiberados={[]} />)
-    const claude = linha('Claude')
-    expect(within(claude).getByText('Padrão')).toBeInTheDocument()
-    expect(within(claude).getByLabelText('Chave de API (Anthropic (Claude))')).toHaveAttribute('placeholder', 'Salva …ab12')
-    expect(within(linha('Gemini barato')).getByText(/Funcionando · testada agora/)).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: 'Adicionar provedor' })).toBeInTheDocument()
-    expect(screen.queryByRole('form', { name: 'Conectar Anthropic (Claude)' })).not.toBeInTheDocument()
+  it('subir uma conexão reordena na hora e grava a ordem', async () => {
+    acoes.reordenarIaAction.mockImplementation(async (ids: string[]) => ({ success: true, config: { ...tres, conexoes: ids.map((id, ordem) => ({ ...tres.conexoes.find(c => c.id === id)!, ordem })) } }))
+    render(<ConfigIaClient inicial={tres} hostsLiberados={[]} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Subir "Gemini barato" na ordem' }))
+    expect(within(linhas()[0]).getByText('Gemini barato')).toBeInTheDocument()
+    await waitFor(() => expect(acoes.reordenarIaAction).toHaveBeenCalledWith(['c2', 'c1', 'c3']))
   })
 
-  it('mudar o modelo de uma conectada mostra Salvar; a estrela torna padrão', async () => {
-    acoes.definirPadraoIaAction.mockResolvedValue({ success: true, config: duas })
-    render(<ConfigIaClient inicial={duas} hostsLiberados={[]} />)
-    const claude = linha('Claude')
-    expect(within(claude).queryByRole('button', { name: 'Salvar' })).not.toBeInTheDocument()
-    fireEvent.change(within(claude).getByLabelText('Modelo (Anthropic (Claude))'), { target: { value: 'claude-opus-5-5' } })
-    expect(within(claude).getByRole('button', { name: 'Salvar' })).toBeEnabled()
-    fireEvent.click(within(linha('Gemini barato')).getByRole('button', { name: 'Tornar "Gemini barato" a conexão padrão' }))
-    await waitFor(() => expect(acoes.definirPadraoIaAction).toHaveBeenCalledWith('c2'))
+  it('outro modelo do mesmo provedor abre a linha nova com o provedor e a chave salva', async () => {
+    acoes.conectarIaAction.mockResolvedValue({ success: true, config: tres, resultado: { ok: true, mensagem: 'Conectado: Anthropic (Claude) · claude-haiku-5-5 respondeu.', ms: 500 } })
+    render(<ConfigIaClient inicial={tres} hostsLiberados={[]} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Adicionar outro modelo de Anthropic (Claude)' }))
+    const nova = screen.getByRole('form', { name: 'Adicionar conexão de IA' })
+    expect(within(nova).getByLabelText('Modelo')).toHaveValue('claude-opus-5-5')
+    expect(within(nova).getByLabelText(/Chave de API/)).toHaveAttribute('placeholder', 'Usar a chave salva (…ab12)')
+    fireEvent.click(within(nova).getByRole('button', { name: 'Conectar' }))
+    await waitFor(() => expect(acoes.conectarIaAction).toHaveBeenCalledWith(expect.objectContaining({ provedor: 'anthropic', modelo: 'claude-opus-5-5', copiarChaveDe: 'c1', apiKey: undefined })))
+    expect(toast).toHaveBeenCalledWith(expect.stringMatching(/^Conectado/), 'success')
+  })
+
+  it('editar abre o formulário na própria linha; Salvar e testar envia a conexão', async () => {
+    acoes.conectarIaAction.mockResolvedValue({ success: true, config: tres, resultado: null })
+    render(<ConfigIaClient inicial={tres} hostsLiberados={[]} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Editar "Claude Sonnet"' }))
+    const edicao = screen.getByRole('form', { name: 'Editar Claude Sonnet' })
+    fireEvent.change(within(edicao).getByLabelText('Modelo'), { target: { value: 'claude-opus-5-5' } })
+    fireEvent.click(within(edicao).getByRole('button', { name: 'Salvar e testar' }))
+    await waitFor(() => expect(acoes.conectarIaAction).toHaveBeenCalledWith(expect.objectContaining({ id: 'c1', modelo: 'claude-opus-5-5', apiKey: undefined })))
   })
 })

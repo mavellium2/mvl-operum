@@ -5,11 +5,11 @@ import { provedorDoCatalogo } from './catalogo'
 import type { ConfigIa } from './tipos'
 
 /**
- * Configuração de IA usada por um tenant (SDD mapa-mental-ia, seção 3.3; ADR-118):
+ * Configuração de IA usada por um tenant (SDD mapa-mental-ia, seção 3.3; ADR-118), em ordem:
  * 1. a conexão pedida (ex.: a escolhida no Mapa mental), se ativa e válida;
- * 2. senão, a conexão padrão da instituição (Administração → Inteligência artificial);
- * 3. senão, a do servidor (variáveis IA_*).
- * `null` = IA desligada.
+ * 2. as conexões ativas da instituição, na ordem de uso (Administração → Inteligência artificial);
+ * 3. a do servidor (variáveis IA_*).
+ * Se uma falhar antes de responder, quem chama passa para a próxima (`gerarComReserva`).
  */
 export type OrigemConfigIa = 'instituicao' | 'servidor'
 
@@ -22,8 +22,10 @@ export interface RegistroTenantIa {
   baseUrl: string | null
   maxTokens: number | null
   ativo: boolean
-  padrao?: boolean
+  ordem?: number
 }
+
+export interface CandidatoIa { config: ConfigIa; origem: OrigemConfigIa; conexaoId?: string; nome?: string }
 
 export function configDoAmbiente(env: NodeJS.ProcessEnv = process.env): ConfigIa | null {
   const provedor = env.IA_PROVEDOR?.trim()
@@ -68,6 +70,8 @@ export function configDoRegistro(r: RegistroTenantIa, env: NodeJS.ProcessEnv = p
   if (r.apiKeyCifrada) {
     try { apiKey = decifrar(r.apiKeyCifrada, env) } catch { return null }
   }
+  // Provedor que exige chave, sem chave: falharia em toda chamada, então fica fora da ordem.
+  if (catalogo.exigeChave && !apiKey) return null
   return {
     provedor: r.provedor,
     modelo: r.modelo,
@@ -78,28 +82,33 @@ export function configDoRegistro(r: RegistroTenantIa, env: NodeJS.ProcessEnv = p
 }
 
 export interface OpcoesResolver {
-  /** Conexão escolhida pelo usuário; se não puder ser usada, vale a padrão. */
+  /** Conexão escolhida pelo usuário; vai primeiro, antes da ordem de uso. */
   conexaoId?: string | null
   env?: NodeJS.ProcessEnv
   /** Conexões ativas da instituição (injetável nos testes). */
   carregar?: (tenantId: string) => Promise<RegistroTenantIa[]>
 }
 
-const carregarConexoes = (tenantId: string) => prisma.iaConexao.findMany({ where: { tenantId, ativo: true }, orderBy: { createdAt: 'asc' } })
+const carregarConexoes = (tenantId: string) => prisma.iaConexao.findMany({ where: { tenantId, ativo: true }, orderBy: [{ ordem: 'asc' }, { createdAt: 'asc' }] })
 
-export async function resolverConfigIaComOrigem(tenantId: string, opcoes: OpcoesResolver = {}): Promise<{ config: ConfigIa; origem: OrigemConfigIa; conexaoId?: string; nome?: string } | null> {
+/** Todas as configurações utilizáveis, na ordem em que devem ser tentadas. */
+export async function resolverCandidatosIa(tenantId: string, opcoes: OpcoesResolver = {}): Promise<CandidatoIa[]> {
   const env = opcoes.env ?? process.env
   const conexoes = await (opcoes.carregar ?? carregarConexoes)(tenantId).catch(() => [] as RegistroTenantIa[])
-  const candidatas = [
-    ...(opcoes.conexaoId ? conexoes.filter(c => c.id === opcoes.conexaoId) : []),
-    ...conexoes.filter(c => c.padrao),
-  ]
-  for (const c of candidatas) {
+  const ordenadas = [...conexoes].sort((a, b) => (a.ordem ?? 0) - (b.ordem ?? 0))
+  const escolhida = opcoes.conexaoId ? ordenadas.filter(c => c.id === opcoes.conexaoId) : []
+  const candidatos: CandidatoIa[] = []
+  for (const c of [...escolhida, ...ordenadas.filter(c => !escolhida.includes(c))]) {
     const config = configDoRegistro(c, env)
-    if (config) return { config, origem: 'instituicao', conexaoId: c.id, nome: c.nome }
+    if (config) candidatos.push({ config, origem: 'instituicao', conexaoId: c.id, nome: c.nome })
   }
   const doServidor = configDoAmbiente(env)
-  return doServidor ? { config: doServidor, origem: 'servidor' } : null
+  if (doServidor) candidatos.push({ config: doServidor, origem: 'servidor' })
+  return candidatos
+}
+
+export async function resolverConfigIaComOrigem(tenantId: string, opcoes: OpcoesResolver = {}): Promise<CandidatoIa | null> {
+  return (await resolverCandidatosIa(tenantId, opcoes))[0] ?? null
 }
 
 export async function resolverConfigIa(tenantId: string, opcoes: OpcoesResolver = {}): Promise<ConfigIa | null> {

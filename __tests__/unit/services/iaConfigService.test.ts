@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 const db = vi.hoisted(() => {
-  const iaConexao = { findMany: vi.fn(), findFirst: vi.fn(), create: vi.fn(), update: vi.fn(), updateMany: vi.fn(), delete: vi.fn(), count: vi.fn() }
+  const iaConexao = { findMany: vi.fn(), findFirst: vi.fn(), create: vi.fn(), update: vi.fn(), updateMany: vi.fn(), delete: vi.fn(), count: vi.fn(), aggregate: vi.fn() }
   return {
     iaConexao,
     user: { findMany: vi.fn() },
@@ -12,14 +12,14 @@ const auditoria = vi.hoisted(() => ({ registrarAcao: vi.fn() }))
 vi.mock('server-only', () => ({}))
 vi.mock('@/lib/prisma', () => ({ default: db }))
 vi.mock('@/services/auditoriaService', () => auditoria)
-import { definirPadraoIa, excluirConexaoIa, listarModelosIa, obterConfigIa, salvarConexaoIa, testarConexaoSalvaIa, testarEntradaIa } from '@/services/iaConfigService'
+import { excluirConexaoIa, listarModelosIa, obterConfigIa, reordenarIa, salvarConexaoIa, testarConexaoSalvaIa, testarEntradaIa } from '@/services/iaConfigService'
 import { cifrar, decifrar } from '@/lib/ia/cifra'
 
 const admin = { userId: 'u', tenantId: 't', role: 'admin' }
 const membro = { ...admin, role: 'member' }
 const conexao = (c: Record<string, unknown> = {}) => ({
   id: 'c1', tenantId: 't', nome: 'Claude', provedor: 'anthropic', modelo: 'claude-sonnet-5-5', apiKeyCifrada: cifrar('antiga-1111'), apiKeyFinal: '1111',
-  baseUrl: null, maxTokens: null, ativo: true, padrao: true, ultimoTesteEm: null, ultimoTesteOk: null, ultimoTesteErro: null,
+  baseUrl: null, maxTokens: null, ativo: true, ordem: 0, ultimoTesteEm: null, ultimoTesteOk: null, ultimoTesteErro: null,
   atualizadoPorId: 'u', createdAt: new Date(), updatedAt: new Date(), ...c,
 })
 
@@ -31,6 +31,7 @@ beforeEach(() => {
   db.iaConexao.findFirst.mockResolvedValue(null)
   db.iaConexao.count.mockResolvedValue(0)
   db.iaConexao.create.mockResolvedValue({ id: 'nova' })
+  db.iaConexao.aggregate.mockResolvedValue({ _max: { ordem: null } })
   db.user.findMany.mockResolvedValue([{ id: 'u', name: 'Ana' }])
 })
 
@@ -38,25 +39,34 @@ describe('conexões de IA da instituição', () => {
   it('só o administrador lê e altera', async () => {
     await expect(obterConfigIa(membro)).rejects.toMatchObject({ status: 403 })
     await expect(salvarConexaoIa(membro, { provedor: 'gemini', modelo: 'm', apiKey: 'k' })).rejects.toMatchObject({ status: 403 })
-    await expect(definirPadraoIa(membro, 'c1')).rejects.toMatchObject({ status: 403 })
+    await expect(reordenarIa(membro, ['c1'])).rejects.toMatchObject({ status: 403 })
     await expect(excluirConexaoIa(membro, 'c1')).rejects.toMatchObject({ status: 403 })
     await expect(testarEntradaIa(membro, { provedor: 'gemini', modelo: 'm' })).rejects.toMatchObject({ status: 403 })
   })
 
-  it('a primeira conexão vira padrão; a chave é cifrada e a auditoria não a leva', async () => {
+  it('a primeira conexão entra na posição 0; a chave é cifrada e a auditoria não a leva', async () => {
     await salvarConexaoIa(admin, { provedor: 'gemini', modelo: 'gemini-2.5-pro', apiKey: ' g-chave-9876 ' })
     const { data } = db.iaConexao.create.mock.calls[0][0]
-    expect(data).toMatchObject({ tenantId: 't', nome: 'Google Gemini · gemini-2.5-pro', provedor: 'gemini', apiKeyFinal: '9876', ativo: true, padrao: true })
+    expect(data).toMatchObject({ tenantId: 't', nome: 'Google Gemini · gemini-2.5-pro', provedor: 'gemini', apiKeyFinal: '9876', ativo: true, ordem: 0 })
     expect(decifrar(data.apiKeyCifrada)).toBe('g-chave-9876')
     const auditado = JSON.stringify(auditoria.registrarAcao.mock.calls[0][0])
     expect(auditado).toContain('IA_CONEXAO_CRIAR')
     expect(auditado).not.toContain('g-chave')
   })
 
-  it('a segunda conexão não tira a padrão', async () => {
-    db.iaConexao.count.mockResolvedValue(1)
+  it('conexão nova entra no fim da ordem', async () => {
+    db.iaConexao.aggregate.mockResolvedValue({ _max: { ordem: 2 } })
     await salvarConexaoIa(admin, { nome: 'Barata', provedor: 'groq', modelo: 'llama', apiKey: 'k' })
-    expect(db.iaConexao.create.mock.calls[0][0].data).toMatchObject({ nome: 'Barata', padrao: false })
+    expect(db.iaConexao.create.mock.calls[0][0].data).toMatchObject({ nome: 'Barata', ordem: 3 })
+  })
+
+  it('outro modelo do mesmo provedor reaproveita a chave salva; de outro provedor, não', async () => {
+    db.iaConexao.findFirst.mockResolvedValue(conexao())
+    await salvarConexaoIa(admin, { provedor: 'anthropic', modelo: 'claude-haiku-5-5', copiarChaveDe: 'c1' })
+    const { data } = db.iaConexao.create.mock.calls[0][0]
+    expect(data).toMatchObject({ modelo: 'claude-haiku-5-5', apiKeyFinal: '1111' })
+    expect(decifrar(data.apiKeyCifrada)).toBe('antiga-1111')
+    await expect(salvarConexaoIa(admin, { provedor: 'openai', modelo: 'gpt-5', copiarChaveDe: 'c1' })).rejects.toThrow(/Informe a chave de API do OpenAI/)
   })
 
   it('editar com a chave em branco mantém a salva (mesmo provedor); trocar de provedor exige chave nova', async () => {
@@ -75,20 +85,20 @@ describe('conexões de IA da instituição', () => {
     expect(db.iaConexao.create.mock.calls[0][0].data).toMatchObject({ provedor: 'ollama', baseUrl: 'http://localhost:11434/v1', apiKeyCifrada: null })
   })
 
-  it('definir padrão troca a anterior; desativada não pode ser padrão', async () => {
-    db.iaConexao.findFirst.mockResolvedValue(conexao({ id: 'c2', padrao: false }))
-    await definirPadraoIa(admin, 'c2')
-    expect(db.iaConexao.updateMany).toHaveBeenCalledWith({ where: { tenantId: 't', padrao: true }, data: { padrao: false } })
-    expect(db.iaConexao.update).toHaveBeenCalledWith({ where: { id: 'c2' }, data: { padrao: true } })
-    db.iaConexao.findFirst.mockResolvedValue(conexao({ id: 'c3', ativo: false, padrao: false }))
-    await expect(definirPadraoIa(admin, 'c3')).rejects.toThrow(/Ative a conexão/)
+  it('reordenar grava a posição de cada uma; lista desatualizada é recusada', async () => {
+    const ids = [{ id: 'c1' }, { id: 'c2' }, { id: 'c3' }]
+    db.iaConexao.findMany.mockImplementation(async (args: { select?: unknown }) => (args.select ? ids : []))
+    await reordenarIa(admin, ['c3', 'c1', 'c2'])
+    expect(db.iaConexao.update.mock.calls.map(c => [c[0].where.id, c[0].data.ordem])).toEqual([['c3', 0], ['c1', 1], ['c2', 2]])
+    expect(auditoria.registrarAcao).toHaveBeenCalledWith(expect.objectContaining({ action: 'IA_CONEXAO_ORDEM' }))
+    await expect(reordenarIa(admin, ['c1', 'c2'])).rejects.toMatchObject({ status: 409 })
+    await expect(reordenarIa(admin, ['c1', 'c1', 'c2'])).rejects.toMatchObject({ status: 409 })
   })
 
-  it('excluir a padrão promove a ativa mais antiga', async () => {
-    db.iaConexao.findFirst.mockResolvedValueOnce(conexao()).mockResolvedValueOnce({ id: 'c2' })
+  it('excluir apaga a conexão', async () => {
+    db.iaConexao.findFirst.mockResolvedValue(conexao())
     await excluirConexaoIa(admin, 'c1')
     expect(db.iaConexao.delete).toHaveBeenCalledWith({ where: { id: 'c1' } })
-    expect(db.iaConexao.update).toHaveBeenCalledWith({ where: { id: 'c2' }, data: { padrao: true } })
   })
 
   it('testar a conexão salva grava o resultado no cartão; testar o formulário não grava', async () => {
@@ -106,11 +116,13 @@ describe('conexões de IA da instituição', () => {
     } finally { vi.unstubAllGlobals() }
   })
 
-  it('modelos para o Mapa mental: conexões utilizáveis e o servidor quando não há padrão', async () => {
+  it('modelos para o Mapa mental: utilizáveis na ordem (a 1ª é a padrão); servidor só sem conexões', async () => {
     vi.stubEnv('IA_PROVEDOR', 'fake')
-    db.iaConexao.findMany.mockResolvedValue([conexao({ padrao: false }), conexao({ id: 'x', provedor: 'xpto' })])
+    db.iaConexao.findMany.mockResolvedValue([conexao(), conexao({ id: 'x', provedor: 'xpto' }), conexao({ id: 'c2', nome: 'Haiku', ordem: 1 })])
     const modelos = await listarModelosIa('t')
-    expect(modelos.map(m => [m.id, m.nome, m.padrao])).toEqual([['', 'Padrão do servidor', true], ['c1', 'Claude', false]])
+    expect(modelos.map(m => [m.id, m.nome, m.padrao])).toEqual([['c1', 'Claude', true], ['c2', 'Haiku', false]])
+    db.iaConexao.findMany.mockResolvedValue([])
+    expect((await listarModelosIa('t')).map(m => [m.id, m.nome])).toEqual([['', 'Padrão do servidor']])
     expect(JSON.stringify(modelos)).not.toContain('apiKey')
   })
 })

@@ -2,13 +2,13 @@
 import { describe, expect, it, vi } from 'vitest'
 vi.mock('server-only', () => ({}))
 vi.mock('@/lib/prisma', () => ({ default: {} }))
-import { resolverConfigIa, resolverConfigIaComOrigem, validarUrlPropria, type RegistroTenantIa } from '@/lib/ia/config'
+import { resolverCandidatosIa, resolverConfigIa, resolverConfigIaComOrigem, validarUrlPropria, type RegistroTenantIa } from '@/lib/ia/config'
 import { cifrar } from '@/lib/ia/cifra'
 
 const ENV = { SESSION_SECRET: 'x'.repeat(40) } as unknown as NodeJS.ProcessEnv
 const env = (extra: Record<string, string>) => ({ ...ENV, ...extra }) as unknown as NodeJS.ProcessEnv
 const nada = async () => []
-const registro = (r: Partial<RegistroTenantIa>): RegistroTenantIa => ({ id: 'c1', nome: 'Gemini', provedor: 'gemini', modelo: 'gemini-2.5-pro', apiKeyCifrada: cifrar('g-key', ENV), baseUrl: null, maxTokens: null, ativo: true, padrao: true, ...r })
+const registro = (r: Partial<RegistroTenantIa>): RegistroTenantIa => ({ id: 'c1', nome: 'Gemini', provedor: 'gemini', modelo: 'gemini-2.5-pro', apiKeyCifrada: cifrar('g-key', ENV), baseUrl: null, maxTokens: null, ativo: true, ordem: 0, ...r })
 
 describe('resolverConfigIa (servidor)', () => {
   it('sem IA_PROVEDOR e sem configuração da instituição, a IA fica desligada', async () => {
@@ -47,18 +47,19 @@ describe('resolverConfigIa (instituição)', () => {
   })
 })
 
-describe('várias conexões', () => {
+describe('ordem de uso', () => {
   const servidor = env({ IA_PROVEDOR: 'anthropic', IA_MODELO: 'claude', IA_API_KEY: 'k' })
   const conexoes = () => [
-    registro({ id: 'gem', nome: 'Gemini', padrao: true }),
-    registro({ id: 'oai', nome: 'OpenAI', provedor: 'openai', modelo: 'gpt-5', apiKeyCifrada: cifrar('o-key', ENV), padrao: false }),
+    registro({ id: 'oai', nome: 'OpenAI', provedor: 'openai', modelo: 'gpt-5', apiKeyCifrada: cifrar('o-key', ENV), ordem: 1 }),
+    registro({ id: 'gem', nome: 'Gemini', ordem: 0 }),
+    registro({ id: 'ruim', nome: 'Sem chave', provedor: 'groq', apiKeyCifrada: null, ordem: 2 }),
   ]
-  it('usa a conexão escolhida; sem escolha, a padrão', async () => {
-    expect(await resolverConfigIaComOrigem('t', { env: servidor, carregar: async () => conexoes(), conexaoId: 'oai' })).toMatchObject({ conexaoId: 'oai', config: { provedor: 'openai', apiKey: 'o-key' } })
-    expect(await resolverConfigIaComOrigem('t', { env: servidor, carregar: async () => conexoes() })).toMatchObject({ conexaoId: 'gem' })
+  it('candidatos na ordem, sem os inutilizáveis, e o servidor por último', async () => {
+    const c = await resolverCandidatosIa('t', { env: servidor, carregar: async () => conexoes() })
+    expect(c.map(x => x.conexaoId ?? x.origem)).toEqual(['gem', 'oai', 'servidor'])
   })
-  it('conexão escolhida que não existe mais cai na padrão; sem padrão, no servidor', async () => {
+  it('a conexão escolhida vai primeiro; se não existe mais, vale a ordem', async () => {
+    expect((await resolverCandidatosIa('t', { env: servidor, carregar: async () => conexoes(), conexaoId: 'oai' })).map(x => x.conexaoId ?? x.origem)).toEqual(['oai', 'gem', 'servidor'])
     expect(await resolverConfigIaComOrigem('t', { env: servidor, carregar: async () => conexoes(), conexaoId: 'sumiu' })).toMatchObject({ conexaoId: 'gem' })
-    expect(await resolverConfigIaComOrigem('t', { env: servidor, carregar: async () => conexoes().map(c => ({ ...c, padrao: false })) })).toMatchObject({ origem: 'servidor' })
   })
 })

@@ -41,7 +41,7 @@ na tela) porque é a forma de não deixar o usuário olhando uma tela parada por
 | Fase | Entrega | Status |
 |---|---|---|
 | **1. Montagem do mapa** | Camada de IA plugável (configuração por ambiente); coleta das fontes do projeto; geração em streaming; desenho do mapa (ramos coloridos, recolher, zoom e arrasto); salvar e listar mapas do projeto. | Implementada (1.65.0) |
-| 2. Provedores por instituição | Tela em Administração para cadastrar várias conexões de IA (chave cifrada), testar, escolher a padrão; seletor de modelo no Mapa mental. Ambiente continua como reserva. | Implementada (1.65.0) |
+| 2. Provedores por instituição | Tela em Administração com as conexões de IA em ordem de uso (chave cifrada, testar, reordenar, outro modelo com a mesma chave), reserva automática se a 1ª falhar e seletor de modelo no Mapa mental. Ambiente por último. | Implementada (1.65.0) |
 | 3. Edição | Editar texto, adicionar, excluir e arrastar ramos; desfazer; ações de IA por ramo (expandir, resumir, regenerar). | Implementada (1.65.0) |
 | 4. Chat com o mapa | Chat embaixo do mapa, que responde com base nas fontes e propõe mudanças com prévia (aplicar ou descartar). | Proposta |
 | 5. Fontes extras e saída | PDFs e arquivos de Pesquisas como fonte; exportar PNG, SVG, PDF, Markdown e Xmind; abrir o mapa ao lado da EAP. | Proposta |
@@ -106,31 +106,36 @@ mudar quem o chama.
   dentro das fontes não devem ser seguidas (injeção de prompt).
 - O mapa gerado é texto não confiável: é desenhado como texto puro, sem HTML nem links ativos.
 
-### 3.5 Conexões de IA por instituição (fase 2, ADR-118)
+### 3.5 Conexões de IA por instituição, em ordem de uso (fase 2, ADR-118)
 
-- **Várias conexões:** a instituição cadastra quantos provedores quiser (ex.: Claude para mapas
-  detalhados, Gemini como alternativa barata, Ollama local). Uma é a **padrão**; as outras podem
-  ser escolhidas no Mapa mental. Desativar ou excluir a padrão promove a ativa mais antiga.
+- **Várias conexões, em ordem:** a instituição conecta quantos provedores e modelos quiser.
+  Elas ficam numa **ordem de uso**: o Mapa mental usa a 1ª ativa; se ela falhar **antes de
+  responder** (chave recusada, limite de uso, fora do ar, modelo inexistente), tenta a 2ª, e
+  assim por diante; por último, o padrão do servidor (`gerarComReserva` em `lib/ia/reserva.ts`).
+  A tela avisa a troca ("Claude falhou… Usando Gemini…") e o mapa registra quem respondeu. Uma
+  falha depois que o texto começou não troca de provedor.
 - **Tela:** Administração → **Inteligência artificial** (`/admin/inteligencia-artificial`), só
-  para o administrador, no formato das listas de chaves do Cursor e do Raycast: **uma linha por
-  provedor**, com o modelo (com sugestões) e a chave (ou a URL, para Ollama, LM Studio e serviço
-  compatível) na própria linha. Colar a chave e apertar Enter (ou "Conectar") **salva e testa
-  numa ação só** (`conectarIa`); a conexão fica salva mesmo se o teste falhar. Os conectados
-  ficam em cima, com o último teste, a estrela de padrão, liga/desliga, testar de novo e
-  excluir; mudar modelo ou chave mostra "Salvar" na linha. O cabeçalho mostra numa linha qual é a
-  padrão (ou que vale o padrão do servidor).
+  para o administrador. Um card com a lista **Ordem de uso** (posição, marca, nome, provedor,
+  modelo, final da chave, último teste; a 1ª marcada "Usada primeiro"), a linha de adicionar e,
+  por último, o padrão do servidor. Em cada conexão: arrastar ou ↑↓ para mudar a ordem, testar,
+  **outro modelo deste provedor** (abre a linha nova com o provedor e a chave salva), editar na
+  própria linha ("Salvar e testar"), liga/desliga (desativada sai da ordem) e excluir.
+  "Adicionar" abre uma linha nova no fim da lista: provedor (com descrição), modelo (com
+  sugestões), chave ou URL, e **Conectar**, que salva e testa numa ação só. Provedores não
+  conectados não aparecem como se estivessem cadastrados.
+- **Novo modelo com a mesma chave:** uma conexão nova do mesmo provedor pode reaproveitar a
+  chave salva de outra (`copiarChaveDe`), sem colar de novo.
 - **No Mapa mental:** com mais de uma conexão ativa, a caixa de chat mostra o seletor
-  **Modelo de IA** (a padrão já escolhida). A conexão usada fica em `MapaMental.opcoes.conexaoId`
-  e as ações de IA daquele mapa a reaproveitam (ou a padrão, se ela saiu).
+  **Modelo de IA** (a 1ª da ordem já escolhida). A escolhida vai na frente da ordem; o mapa
+  guarda a conexão em `opcoes.conexaoId` e as ações daquele mapa começam por ela.
 - **Chave:** cifrada (AES-256-GCM) em `IaConexao.apiKeyCifrada`, com chave mestra
   `IA_CHAVE_CIFRA` ou derivada de `SESSION_SECRET` (HKDF). Nunca volta para a tela: só os 4
   últimos caracteres. Campo em branco mantém a chave salva (no mesmo provedor).
-- **Precedência:** `resolverConfigIa(tenantId, { conexaoId })` usa a conexão escolhida, senão a
-  padrão, senão a do servidor. Conexão desativada, incompleta, com chave ilegível ou URL não
-  liberada é ignorada.
+- **Fora da ordem:** conexão desativada, incompleta, sem a chave que o provedor exige, com chave
+  ilegível ou URL não liberada.
 - **SSRF:** URL própria só para hosts em `IA_HOSTS_PERMITIDOS` (vazio = nenhum), sem usuário ou
   senha na URL, conferida ao salvar e a cada uso.
-- **Auditoria:** `IA_CONEXAO_CRIAR`, `IA_CONEXAO_EDITAR`, `IA_CONEXAO_PADRAO` e
+- **Auditoria:** `IA_CONEXAO_CRIAR`, `IA_CONEXAO_EDITAR`, `IA_CONEXAO_ORDEM` e
   `IA_CONEXAO_EXCLUIR` em `AuditLog`, nunca com a chave.
 
 ## 4. Fontes do projeto

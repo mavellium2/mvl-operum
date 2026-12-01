@@ -37,7 +37,7 @@ describe('POST /api/projetos/:id/mapas-mentais', () => {
     const markdown = lista.filter(e => e.t === 'texto').map(e => e.v).join('')
     expect(markdown.startsWith('# Mapa de exemplo')).toBe(true)
     expect(svc.iniciarGeracao).toHaveBeenCalledWith(expect.anything(), 'p', { fontes: ['projeto'], detalhe: 'medio', estrutura: 'livre' }, expect.objectContaining({ id: 'fake' }))
-    expect(svc.concluirGeracao).toHaveBeenCalledWith('m1', { markdown, situacao: 'PRONTO' })
+    expect(svc.concluirGeracao).toHaveBeenCalledWith('m1', { markdown, situacao: 'PRONTO', usado: { provedor: 'fake', modelo: '' } })
   })
 
   it('sem IA configurada responde 503; pedido inválido 400; erro do serviço mantém o status', async () => {

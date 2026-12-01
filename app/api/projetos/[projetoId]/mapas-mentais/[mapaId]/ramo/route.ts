@@ -1,8 +1,8 @@
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
 import { verifySession } from '@/lib/dal'
-import { resolverConfigIa } from '@/lib/ia/config'
-import { criarProvedor } from '@/lib/ia/registro'
+import { resolverCandidatosIa, type CandidatoIa } from '@/lib/ia/config'
+import { gerarComReserva, rotuloCandidato } from '@/lib/ia/reserva'
 import { ErroIa } from '@/lib/ia/tipos'
 import { SemPermissaoError } from '@/services/authz'
 import { LIMITE_MARKDOWN, MapaMentalError, prepararAcaoRamo } from '@/services/mapaMentalService'
@@ -18,7 +18,7 @@ const corpo = z.object({
 })
 
 /** Evento da ação de IA no ramo, em NDJSON: pedaços da lista Markdown e o fim. */
-export type EventoRamo = { t: 'texto'; v: string } | { t: 'fim' } | { t: 'erro'; v: string }
+export type EventoRamo = { t: 'texto'; v: string } | { t: 'aviso'; v: string } | { t: 'fim' } | { t: 'erro'; v: string }
 
 /**
  * Expande, resume ou regenera um ramo do mapa com a IA e devolve a lista Markdown em
@@ -29,15 +29,14 @@ export async function POST(request: Request, { params }: { params: Promise<{ pro
   const sessao = await verifySession()
   const dados = corpo.safeParse(await request.json().catch(() => null))
   if (!dados.success) return NextResponse.json({ error: 'Pedido inválido.' }, { status: 400 })
-  let provedor: ReturnType<typeof criarProvedor>
+  let candidatos: CandidatoIa[]
   let pedido: Awaited<ReturnType<typeof prepararAcaoRamo>>
   try {
     // O cliente sabe pela raiz: ali a resposta é o mapa inteiro.
     pedido = await prepararAcaoRamo(sessao, projetoId, mapaId, dados.data)
-    // As ações usam a mesma conexão da geração do mapa (ou a padrão, se ela saiu).
-    const config = await resolverConfigIa(sessao.tenantId, { conexaoId: pedido.conexaoId })
-    if (!config) return NextResponse.json({ error: 'A IA não está configurada. Peça ao administrador para conectar um provedor em Administração → Inteligência artificial.' }, { status: 503 })
-    provedor = criarProvedor(config)
+    // As ações usam primeiro a conexão da geração do mapa; depois, a ordem de uso.
+    candidatos = await resolverCandidatosIa(sessao.tenantId, { conexaoId: pedido.conexaoId })
+    if (!candidatos.length) return NextResponse.json({ error: 'A IA não está configurada. Peça ao administrador para conectar um provedor em Administração → Inteligência artificial.' }, { status: 503 })
   } catch (e) {
     if (e instanceof SemPermissaoError) return NextResponse.json({ error: e.message }, { status: 403 })
     if (e instanceof MapaMentalError) return NextResponse.json({ error: e.message }, { status: e.status })
@@ -54,7 +53,10 @@ export async function POST(request: Request, { params }: { params: Promise<{ pro
       let recebeu = false
       try {
         const { mapaInteiro: _mapaInteiro, conexaoId: _conexaoId, ...pedidoIa } = pedido
-        for await (const pedaco of provedor.gerarTexto({ ...pedidoIa, signal: abortar.signal })) {
+        const fluxo = gerarComReserva(candidatos, { ...pedidoIa, signal: abortar.signal }, (de, para, erro) => {
+          enviar({ t: 'aviso', v: `${rotuloCandidato(de)} falhou (${erro.replace(/\.$/, '')}). Usando ${rotuloCandidato(para)}…` })
+        })
+        for await (const pedaco of fluxo) {
           recebeu = true
           enviar({ t: 'texto', v: pedaco })
         }

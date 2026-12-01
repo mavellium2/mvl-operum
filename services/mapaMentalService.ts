@@ -221,7 +221,7 @@ export async function iniciarGeracao(s: SessaoAuthz, projectId: string, pedido: 
 }
 
 /** Grava o resultado (inclusive parcial) e a situação final. O título vem da raiz do mapa. */
-export async function concluirGeracao(mapaId: string, resultado: { markdown: string; situacao: 'PRONTO' | 'ERRO' | 'CANCELADO'; erro?: string }) {
+export async function concluirGeracao(mapaId: string, resultado: { markdown: string; situacao: 'PRONTO' | 'ERRO' | 'CANCELADO'; erro?: string; usado?: { provedor: string; modelo: string } }) {
   const raiz = markdownParaArvore(resultado.markdown, '')
   await prisma.mapaMental.update({
     where: { id: mapaId },
@@ -230,6 +230,8 @@ export async function concluirGeracao(mapaId: string, resultado: { markdown: str
       situacao: resultado.situacao,
       erro: resultado.erro?.slice(0, 1000) ?? null,
       ...(raiz.texto ? { titulo: raiz.texto.slice(0, 300) } : {}),
+      // Com reserva, quem respondeu pode não ser o primeiro da ordem.
+      ...(resultado.usado ? { provedor: resultado.usado.provedor.slice(0, 60), modelo: resultado.usado.modelo.slice(0, 200) } : {}),
     },
   })
 }

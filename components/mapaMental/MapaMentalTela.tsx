@@ -96,6 +96,9 @@ export default function MapaMentalTela({ projetoId, fontes, mapasIniciais, podeG
             idGerado = e.mapaId
             setAberto(a => a && { ...a, id: e.mapaId, fontes: e.fontes as FonteUsada[] })
             if (e.truncado) setAviso('As fontes passaram do limite de tamanho; o fim do texto não foi enviado à IA.')
+          } else if (e.t === 'aviso') {
+            setAviso(e.v)
+            toast(e.v, 'warning')
           } else fim = e
         }
         if (texto) setAberto(a => a && { ...a, markdown: a.markdown + texto })

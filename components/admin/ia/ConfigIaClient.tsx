@@ -2,40 +2,66 @@
 
 import './config-ia.css'
 import { useState } from 'react'
-import { Server, Sparkles } from 'lucide-react'
+import { Plus, Server } from 'lucide-react'
+import GlassButton from '@/components/ui/GlassButton'
 import { useToast } from '@/components/ui/Toast'
-import { CATALOGO_PROVEDORES } from '@/lib/ia/catalogo'
-import { conectarIaAction, definirPadraoIaAction, excluirConexaoIaAction, salvarConexaoIaAction, testarConexaoSalvaIaAction } from '@/app/actions/iaConfig'
+import { conectarIaAction, excluirConexaoIaAction, reordenarIaAction, salvarConexaoIaAction, testarConexaoSalvaIaAction } from '@/app/actions/iaConfig'
 import type { ConexaoIaVisao, VisaoConfigIa } from '@/services/iaConfigService'
-import LinhaProvedorIa, { type DadosLinhaIa } from './LinhaProvedorIa'
+import LinhaConexaoIa from './LinhaConexaoIa'
+import NovaConexaoIa from './NovaConexaoIa'
+import type { DadosConexaoIa } from './utilIa'
 
 /**
- * Administração → Inteligência artificial (ADR-118): uma linha por provedor. Colar a chave e
- * Enter conecta (salva e testa); os conectados ficam em cima, com padrão, liga/desliga e excluir.
+ * Administração → Inteligência artificial (ADR-118): a ordem de uso das conexões de IA.
+ * O Mapa mental usa a 1ª ativa; se ela falhar, a próxima; por último, o padrão do servidor.
  */
 export default function ConfigIaClient({ inicial, hostsLiberados }: { inicial: VisaoConfigIa; hostsLiberados: string[] }) {
   const { toast } = useToast()
   const [visao, setVisao] = useState(inicial)
   const [ocupado, setOcupado] = useState<string | null>(null)
+  const [adicionando, setAdicionando] = useState<{ provedor?: string } | null>(inicial.conexoes.length ? null : {})
+  const [arrastado, setArrastado] = useState<string | null>(null)
+  const conexoes = visao.conexoes
+  const ativas = conexoes.filter(c => c.ativo)
 
-  const executar = async <T extends { config?: VisaoConfigIa; error?: string }>(chave: string, acao: () => Promise<T>, ok?: (r: T) => string | null) => {
-    setOcupado(chave)
-    const r = await acao()
-    setOcupado(null)
-    if (!r.config) { toast(r.error ?? 'Não foi possível concluir.', 'error'); return }
+  const aplicar = (r: { config?: VisaoConfigIa; error?: string }, ok?: string) => {
+    if (!r.config) { toast(r.error ?? 'Não foi possível concluir.', 'error'); return false }
     setVisao(r.config)
-    const msg = ok?.(r)
-    if (msg) toast(msg, 'success')
+    if (ok) toast(ok, 'success')
+    return true
   }
 
-  const conectar = (chave: string, dados: DadosLinhaIa) => {
+  const conectar = async (chave: string, dados: DadosConexaoIa) => {
     setOcupado(chave)
-    void conectarIaAction(dados).then(r => {
-      setOcupado(null)
-      if (!('config' in r)) { toast(r.error ?? 'Não foi possível conectar.', 'error'); return }
-      setVisao(r.config)
-      if (r.resultado) toast(r.resultado.ok ? `Conectado: ${r.resultado.mensagem.replace(/^Conectado: /, '')}` : `Salvo, mas o teste falhou: ${r.resultado.mensagem}`, r.resultado.ok ? 'success' : 'error')
-    })
+    const r = await conectarIaAction(dados)
+    setOcupado(null)
+    if (!('config' in r)) { toast(r.error ?? 'Não foi possível conectar.', 'error'); return }
+    setVisao(r.config)
+    if (chave === 'nova') setAdicionando(null)
+    if (r.resultado) toast(r.resultado.ok ? r.resultado.mensagem : `Salvo, mas o teste falhou: ${r.resultado.mensagem}`, r.resultado.ok ? 'success' : 'error')
+  }
+
+  const reordenar = async (ids: string[]) => {
+    // Otimista: a lista muda na hora; se o servidor recusar, volta.
+    const anterior = visao
+    setVisao(v => ({ ...v, conexoes: ids.map((id, ordem) => ({ ...v.conexoes.find(c => c.id === id)!, ordem })) }))
+    const r = await reordenarIaAction(ids)
+    if (!('config' in r)) { setVisao(anterior); toast(r.error ?? 'Não foi possível reordenar.', 'error'); return }
+    setVisao(r.config)
+  }
+  const mover = (id: string, delta: -1 | 1) => {
+    const ids = conexoes.map(c => c.id)
+    const i = ids.indexOf(id), j = i + delta
+    if (j < 0 || j >= ids.length) return
+    ;[ids[i], ids[j]] = [ids[j], ids[i]]
+    void reordenar(ids)
+  }
+  const soltarSobre = (destino: string) => {
+    if (!arrastado || arrastado === destino) return
+    const ids = conexoes.map(c => c.id).filter(id => id !== arrastado)
+    ids.splice(ids.indexOf(destino), 0, arrastado)
+    setArrastado(null)
+    void reordenar(ids)
   }
 
   const testar = async (c: ConexaoIaVisao) => {
@@ -47,57 +73,48 @@ export default function ConfigIaClient({ inicial, hostsLiberados }: { inicial: V
     toast(r.resultado.mensagem, r.resultado.ok ? 'success' : 'error')
   }
 
-  const conectados = new Set(visao.conexoes.map(c => c.provedor))
-  const disponiveis = CATALOGO_PROVEDORES.filter(p => !conectados.has(p.nome))
-  const padrao = visao.conexoes.find(c => c.padrao)
-
   return (
     <div className="ia-pagina">
-      <div className="ia-cabecalho">
-        <span className="ia-icone-titulo" aria-hidden="true"><Sparkles size={18} /></span>
-        <div className="min-w-0 flex-1">
-          <h1>Inteligência artificial</h1>
-          <p>Provedores usados pelo Mapa mental. Cole a chave e aperte Enter para conectar e testar.</p>
+      <div className="ia-barra">
+        <div className="min-w-0">
+          <h1 className="ia-barra__titulo">Ordem de uso da IA</h1>
+          <p className="ia-barra__dica">O Mapa mental usa a 1ª; se ela falhar, tenta a próxima. Arraste para mudar a ordem.</p>
         </div>
-        <p className="ia-em-uso" role="status">
-          {padrao ? <>Padrão: <strong>{padrao.nome}</strong></>
-            : visao.servidor ? <><Server size={13} aria-hidden="true" /> Usando o padrão do servidor: <strong>{visao.servidor.rotulo}</strong></>
-            : 'Nenhuma IA ativa'}
+        {!adicionando && <GlassButton variant="primary" className="glass-button--small" onClick={() => setAdicionando({})}><Plus size={15} aria-hidden="true" /> Adicionar</GlassButton>}
+      </div>
+
+      <div className="ia-tabela">
+        {conexoes.length === 0 && !adicionando && <p className="ia-vazio">Nenhum provedor conectado.</p>}
+        {conexoes.length > 0 && (
+          <ol className="ia-ordem" aria-label="Conexões de IA em ordem de uso">
+            {conexoes.map(c => (
+              <LinhaConexaoIa key={`${c.id}:${c.atualizadoEm}`} conexao={c} posicao={c.ativo ? ativas.indexOf(c) + 1 : null} total={conexoes.length}
+                ocupado={ocupado === c.id} arrastando={arrastado === c.id}
+                onArrastar={setArrastado} onSoltar={soltarSobre} onMover={d => mover(c.id, d)}
+                onSalvar={dados => void conectar(c.id, dados)}
+                onTestar={() => void testar(c)}
+                onAtivo={async () => { setOcupado(c.id); aplicar(await salvarConexaoIaAction({ id: c.id, nome: c.nome, provedor: c.provedor, modelo: c.modelo, baseUrl: c.baseUrl ?? undefined, maxTokens: c.maxTokens, ativo: !c.ativo }), c.ativo ? 'Conexão desativada: sai da ordem de uso.' : 'Conexão ativada.'); setOcupado(null) }}
+                onOutroModelo={() => setAdicionando({ provedor: c.provedor })}
+                onExcluir={async () => { aplicar(await excluirConexaoIaAction(c.id), 'Conexão excluída.') }}
+              />
+            ))}
+          </ol>
+        )}
+        {adicionando && (
+          <NovaConexaoIa key={adicionando.provedor ?? 'nova'} conexoes={conexoes} provedorInicial={adicionando.provedor} ocupado={ocupado === 'nova'}
+            onConectar={dados => void conectar('nova', dados)} onCancelar={conexoes.length ? () => setAdicionando(null) : undefined} />
+        )}
+        <p className="ia-servidor">
+          <Server size={15} aria-hidden="true" className="shrink-0" />
+          {visao.servidor
+            ? <span>Por último: <strong>padrão do servidor</strong> · {visao.servidor.rotulo}{visao.servidor.modelo ? ` · ${visao.servidor.modelo}` : ''}</span>
+            : <span>Sem padrão do servidor: se nenhuma conexão acima funcionar, o Mapa mental fica sem IA.</span>}
         </p>
       </div>
 
-      {visao.conexoes.length > 0 && (
-        <section aria-labelledby="ia-conectados">
-          <h2 id="ia-conectados" className="ia-secao-titulo">Conectados</h2>
-          <ul className="ia-tabela">
-            {visao.conexoes.map(c => (
-              <LinhaProvedorIa key={`${c.id}:${c.atualizadoEm}`} provedor={c.provedor} conexao={c} ocupado={ocupado === c.id}
-                onConectar={dados => conectar(c.id, dados)}
-                onTestar={() => void testar(c)}
-                onPadrao={() => void executar(c.id, () => definirPadraoIaAction(c.id), () => `"${c.nome}" agora é a padrão.`)}
-                onAtivo={() => void executar(c.id, () => salvarConexaoIaAction({ id: c.id, nome: c.nome, provedor: c.provedor, modelo: c.modelo, baseUrl: c.baseUrl ?? undefined, maxTokens: c.maxTokens, ativo: !c.ativo }), () => (c.ativo ? 'Conexão desativada.' : 'Conexão ativada.'))}
-                onExcluir={() => executar(c.id, () => excluirConexaoIaAction(c.id), () => 'Conexão excluída.')}
-              />
-            ))}
-          </ul>
-        </section>
-      )}
-
-      {disponiveis.length > 0 && (
-        <section aria-labelledby="ia-disponiveis">
-          <h2 id="ia-disponiveis" className="ia-secao-titulo">{visao.conexoes.length ? 'Adicionar provedor' : 'Conecte um provedor'}</h2>
-          <ul className="ia-tabela">
-            {disponiveis.map(p => (
-              <LinhaProvedorIa key={p.nome} provedor={p.nome} ocupado={ocupado === p.nome} onConectar={dados => conectar(p.nome, dados)} />
-            ))}
-          </ul>
-        </section>
-      )}
-
       <p className="ia-rodape">
-        A chave fica cifrada e só o final aparece aqui.{' '}
-        {hostsLiberados.length ? `Ollama, LM Studio e serviços próprios: hosts liberados ${hostsLiberados.join(', ')}.` : 'Para Ollama, LM Studio ou serviço próprio, o operador precisa liberar o host em IA_HOSTS_PERMITIDOS.'}
-        {visao.servidor && ` Sem conexão ativa, vale o padrão do servidor (${visao.servidor.rotulo}).`}
+        Chaves cifradas; só o final aparece aqui.{' '}
+        {hostsLiberados.length ? `Hosts liberados para Ollama, LM Studio e serviço próprio: ${hostsLiberados.join(', ')}.` : 'Ollama, LM Studio e serviço próprio exigem o host liberado em IA_HOSTS_PERMITIDOS.'}
       </p>
     </div>
   )

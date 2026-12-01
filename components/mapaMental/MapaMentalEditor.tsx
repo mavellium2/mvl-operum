@@ -207,7 +207,7 @@ export default function MapaMentalEditor({ projetoId, mapaId, markdownInicial, v
         for (const l of linhas) {
           if (!l.trim()) continue
           const e = JSON.parse(l) as EventoRamo
-          if (e.t === 'texto') { texto += e.v; mudou = true } else fim = e
+          if (e.t === 'texto') { texto += e.v; mudou = true } else if (e.t === 'aviso') toast(e.v, 'warning'); else fim = e
         }
         if (mudou) {
           const previa = montar(false)
