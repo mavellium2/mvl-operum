@@ -1,5 +1,7 @@
 packages: []
 overrides:
+  # GHSA-ghv9-86vm-4v8m (injeção de comando no Windows ao iniciar arquivos .bat): correção dentro da v7.
+  "cross-spawn@>=7.0.0 <7.1.0": ">=7.1.0 <8.0.0"
   # GHSA-27r3-jxmh-p828 (DoS no body-parser): correção dentro de cada major.
   "body-parser@<1.20.9": ">=1.20.9 <2.0.0"
   "body-parser@>=2.0.0 <2.4.0": ">=2.4.0 <3.0.0"
