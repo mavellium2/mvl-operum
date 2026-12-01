@@ -21,6 +21,8 @@ funcionalidade depois disso é uma versão MINOR.
 - **Menu Documentação só expande:** clicar em "Documentação" no menu do projeto agora apenas abre ou fecha a lista de documentos, sem abrir nenhuma tela. A tela abre quando a pessoa escolhe um documento.
 - **Planilha de custos, painel acompanha a atividade nova:** com o painel de detalhes aberto, criar uma atividade (pelo "+" da linha ou da macrofase) passa o painel para a atividade recém-criada. Com o painel fechado, nada muda.
 - **EAP mantém a seleção:** ao voltar para a EAP depois de trocar de janela (Alt+Tab, outra aba) ou de tela no Operum, a fase ou o elemento selecionado continua selecionado, e os atalhos funcionam sem clicar de novo. Antes, a atualização da árvore ao voltar limpava a seleção.
+- **Planilha de custos, Ctrl+Z de verdade:** Ctrl+Z (ou o botão Desfazer) volta a última alteração em campos, elaboradores, nomes e estrutura (criar, mover, excluir). Antes o histórico era apagado a cada salvamento automático e, na prática, não desfazia nada. Campos e nomes já salvos voltam ao valor anterior e são salvos de novo; digitação seguida no mesmo campo volta de uma vez; mudanças de estrutura só desfazem enquanto pendentes (depois, pelo Histórico da planilha).
+- **Planilha de custos, elaborador em lote:** cada atividade tem um círculo de seleção (Shift+clique marca um intervalo; o círculo da macrofase marca todas dela). Com atividades selecionadas, uma barra embaixo permite marcar ou desmarcar um elaborador em todas de uma vez, sem tirar os outros elaboradores de cada linha. Esc limpa a seleção, e o lote volta inteiro com um Ctrl+Z.
 - **Banco:** nova tabela `MapaMental` (migration `20261201120000_mapa_mental`).
 
 ## [1.64.0] — 2026-11-25

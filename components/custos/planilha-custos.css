@@ -500,3 +500,25 @@ svg[data-entered="true"] .planilha-chart-rise { animation-play-state: running; }
 .planilha-pie-tabela-total > * { position: sticky; bottom: 0; z-index: 1; background: var(--pt-total); font-weight: 700; border-bottom: 0; border-top: 1px solid color-mix(in srgb, var(--ap-accent) 35%, var(--ap-border)); }
 .planilha-pie-tabela .planilha-pie-tabela-total th { text-align: right; text-transform: uppercase; letter-spacing: .04em; font-size: 11px; }
 @media (prefers-reduced-motion: reduce) { .planilha-pie-tabela tbody tr[data-atividade] { transition: none; } }
+
+/* Seleção de atividades para ações em lote (círculo de ListaArquivos, com a cor da planilha). */
+.planilha-theme { --arq-sel: var(--ap-accent, #007aff); --arq-anel: color-mix(in srgb, var(--ap-text, #3c3c43) 34%, transparent); }
+.planilha-activity-row:hover .planilha-selecao, .planilha-activity-row:focus-within .planilha-selecao, .planilha-phase-row:hover .planilha-selecao, .planilha-phase-row:focus-within .planilha-selecao { opacity: 1; }
+.planilha-activity-row[data-selecionada] > td { background: color-mix(in srgb, var(--ap-accent, #007aff) 9%, transparent); }
+/* Barra das selecionadas: fixa embaixo, no material do card, sem cobrir a tabela inteira. */
+.planilha-lote {
+  position: fixed; left: 50%; bottom: 20px; z-index: 40; transform: translateX(-50%);
+  display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; max-width: calc(100vw - 32px);
+  padding: 8px 10px 8px 14px; border: 1px solid var(--ap-border); border-radius: 14px;
+  background: var(--ap-surface, #fff); color: var(--ap-text); box-shadow: 0 10px 30px rgb(0 0 0 / .16);
+  font-size: 12px;
+}
+.planilha-lote-contagem { font-weight: 600; }
+.planilha-lote-campo { display: inline-flex; align-items: center; gap: 8px; min-width: 220px; }
+.planilha-lote-rotulo { color: var(--ap-muted); white-space: nowrap; }
+.planilha-lote-parcial { color: var(--ap-muted); max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (prefers-reduced-motion: no-preference) {
+  .planilha-lote { animation: planilha-lote-entra 180ms ease-out; }
+  @keyframes planilha-lote-entra { from { opacity: 0; transform: translate(-50%, 8px); } }
+}
+@media (prefers-reduced-transparency: reduce) { .planilha-lote { box-shadow: 0 2px 8px rgb(0 0 0 / .2); } }

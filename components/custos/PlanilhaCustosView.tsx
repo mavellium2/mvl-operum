@@ -19,6 +19,8 @@ import MoedaInput from '@/components/ui/MoedaInput'
 import { parseMoeda as parseMoedaLib } from '@/lib/dinheiro'
 import Dica from '@/components/ui/Tooltip'
 import ElaboradoresSelect from './ElaboradoresSelect'
+import AcoesEmLotePlanilha from './AcoesEmLotePlanilha'
+import { CirculoSelecao } from '@/components/arquivos/ListaArquivos'
 import ConfirmDialog from '@/components/ui/ConfirmDialog'
 import ExcluirFaseDialog from '@/components/projetos/ExcluirFaseDialog'
 import type { AtividadeDetalhe } from '@/components/custos/AtividadeDetalhesPainel'
@@ -26,7 +28,7 @@ const AtividadeDetalhesPainel = dynamic(() => import('./AtividadeDetalhesPainel'
 import PrioridadeAtividade from './PrioridadeAtividade'
 import { menorJornada, somaValoresPorMinuto } from '@/lib/elaboradores'
 
-import { Fragment, memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, startTransition, type DragEvent } from 'react'
+import { Fragment, memo, useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, startTransition, type DragEvent } from 'react'
 import { useRouter } from 'next/navigation'
 import { Download, History, Undo2, Plus, CircleHelp, Trash2, Save, ListChecks, GripVertical, PanelRightOpen } from 'lucide-react'
 import { useToast } from '@/components/ui/Toast'
@@ -74,6 +76,19 @@ type CampoLinha = Partial<{
   elaboradoPorUserIds: string
   elaboradoPor: string
 }>
+
+/**
+ * Um passo do Ctrl+Z da planilha. Campos e nomes guardam o valor de antes (não um
+ * retrato do rascunho): assim o desfazer funciona também depois do salvamento
+ * automático, gravando o valor anterior de novo. Estrutura só desfaz enquanto pendente.
+ */
+type PassoDesfazer =
+  | { tipo: 'campos'; mudancas: { nodeId: string; campo: keyof CampoLinha; antes: string }[]; chave?: string; em: number }
+  | { tipo: 'nome'; nodeId: string; antes: string }
+  | { tipo: 'estrutura'; opIds: string[] }
+
+/** Digitação seguida no mesmo campo vira um passo só do desfazer. */
+const JANELA_AGRUPAR_MS = 1500
 
 type StructureOp =
   | { id: string; kind: 'create-phase'; title: string; tempId: string; positionChosen?: boolean }
@@ -232,11 +247,21 @@ export default function PlanilhaCustosView({
   const { toast } = useToast()
 
   const [rascunho, setRascunho] = useState<Record<string, CampoLinha>>({})
-  const [historia, setHistoria] = useState<Record<string, CampoLinha>[]>([])
+  const [pilhaDesfazer, setPilhaDesfazer] = useState<PassoDesfazer[]>([])
+  const pilhaRef = useRef(pilhaDesfazer)
+  const registrarPasso = useCallback((passo: PassoDesfazer) => {
+    const atual = pilhaRef.current
+    const ultimo = atual.at(-1)
+    // Teclas seguidas no mesmo campo: mantém o "antes" do primeiro toque.
+    if (passo.tipo === 'campos' && passo.chave && ultimo?.tipo === 'campos' && ultimo.chave === passo.chave && passo.em - ultimo.em < JANELA_AGRUPAR_MS) {
+      pilhaRef.current = [...atual.slice(0, -1), { ...ultimo, em: passo.em }]
+    } else pilhaRef.current = [...atual.slice(-99), passo]
+    setPilhaDesfazer(pilhaRef.current)
+  }, [])
+  const limparDesfazer = useCallback(() => { pilhaRef.current = []; setPilhaDesfazer([]) }, [])
   const [salvando, setSalvando] = useState(false)
   const [salvo, setSalvo] = useState<Record<string, CampoLinha>>({})
   const [nameDrafts, setNameDrafts] = useState<Record<string, string>>({})
-  const [nameHistory, setNameHistory] = useState<Record<string, string>[]>([])
   const [showNameChanges, setShowNameChanges] = useState(false)
   const [reviewAnchor, setReviewAnchor] = useState<{ left: number; top: number; width: number } | undefined>()
   const [savingNames, setSavingNames] = useState(false)
@@ -277,54 +302,142 @@ export default function PlanilhaCustosView({
     const original = originalNames.get(nodeId)
     return original && original.titulo !== depois ? [{ chave: nodeId, rotulo: original.codigo, antes: original.titulo, depois }] : []
   })
-  const setNameDraft = useCallback((nodeId: string, value: string) => {
+  const aplicarNomeDraft = useCallback((nodeId: string, value: string) => {
     const original = originalNames.get(nodeId)?.titulo
-    if (value === (nameDrafts[nodeId] ?? original)) return
-    setNameHistory(previous => [...previous.slice(-49), nameDrafts])
     setNameDrafts(previous => {
       const next = { ...previous }
       if (value === original) delete next[nodeId]
       else next[nodeId] = value
       return next
     })
-  }, [nameDrafts, originalNames])
-  const undoNameDraft = useCallback(() => {
-    setNameHistory(previous => {
-      if (!previous.length) return previous
-      setNameDrafts(previous.at(-1) ?? {})
-      return previous.slice(0, -1)
-    })
-  }, [])
+  }, [originalNames])
+  const setNameDraft = useCallback((nodeId: string, value: string) => {
+    const antes = nameDrafts[nodeId] ?? originalNames.get(nodeId)?.titulo
+    if (antes === undefined || value === antes) return
+    registrarPasso({ tipo: 'nome', nodeId, antes })
+    aplicarNomeDraft(nodeId, value)
+  }, [nameDrafts, originalNames, registrarPasso, aplicarNomeDraft])
 
   // ── Undo (Ctrl+Z) ────────────────────────────────────────────────────────────
-  const setCampo = useCallback((nodeId: string, campo: keyof CampoLinha, valor: string) => {
-    setSaveStatus('idle')
-    setSaveErrors(previous => { if (!previous[nodeId]) return previous; const next = { ...previous }; delete next[nodeId]; return next })
-    setRascunho(prev => {
-      setHistoria(h => [...h.slice(-99), prev])
-      return { ...prev, [nodeId]: { ...(prev[nodeId] ?? {}), [campo]: valor } }
-    })
+  // Valor de um campo como veio do servidor (o mesmo texto que a célula mostra sem rascunho).
+  const fasesRef = useRef(fasesAtuais)
+  const rascunhoRef = useRef(rascunho)
+  const salvoRef = useRef(salvo)
+  const structureOpsRef = useRef(structureOps)
+  useLayoutEffect(() => { fasesRef.current = fasesAtuais; rascunhoRef.current = rascunho; salvoRef.current = salvo; structureOpsRef.current = structureOps })
+  const valorServidor = useCallback((nodeId: string, campo: keyof CampoLinha): string => {
+    const a = fasesRef.current.flatMap(f => f.atividades).find(x => x.nodeId === nodeId)
+    if (!a) return ''
+    if (campo === 'elaboradoPorUserIds') return idsDaLinha(a).join(',')
+    const v = (a as unknown as Record<string, unknown>)[campo]
+    return v === null || v === undefined ? '' : String(v)
   }, [])
+  /** Grava vários campos de uma vez (ex.: elaborador em lote) como um passo só do desfazer. */
+  const setCampos = useCallback((mudancas: { nodeId: string; campo: keyof CampoLinha; valor: string }[]) => {
+    if (!mudancas.length) return
+    const anterior = rascunhoRef.current
+    const passo = mudancas.map(m => ({ nodeId: m.nodeId, campo: m.campo, antes: anterior[m.nodeId]?.[m.campo] ?? valorServidor(m.nodeId, m.campo) }))
+    const reais = mudancas.filter((m, i) => m.valor !== passo[i].antes)
+    if (!reais.length) return
+    registrarPasso({ tipo: 'campos', mudancas: passo.filter((_, i) => mudancas[i].valor !== passo[i].antes), chave: mudancas.length === 1 ? `${mudancas[0].nodeId}:${mudancas[0].campo}` : undefined, em: Date.now() })
+    const ids = new Set(reais.map(m => m.nodeId))
+    setSaveStatus('idle')
+    setSaveErrors(previous => { if (![...ids].some(id => previous[id])) return previous; const next = { ...previous }; for (const id of ids) delete next[id]; return next })
+    const next = { ...anterior }
+    for (const m of reais) next[m.nodeId] = { ...(next[m.nodeId] ?? {}), [m.campo]: m.valor }
+    rascunhoRef.current = next
+    setRascunho(next)
+  }, [registrarPasso, valorServidor])
+  const setCampo = useCallback((nodeId: string, campo: keyof CampoLinha, valor: string) => setCampos([{ nodeId, campo, valor }]), [setCampos])
 
   const desfazer = useCallback(() => {
-    setHistoria(h => {
-      if (h.length === 0) return h
-      const prev = h[h.length - 1]
-      setRascunho(prev)
-      return h.slice(0, -1)
-    })
-  }, [])
+    const passo = pilhaRef.current.at(-1)
+    if (!passo) return
+    pilhaRef.current = pilhaRef.current.slice(0, -1)
+    setPilhaDesfazer(pilhaRef.current)
+    if (passo.tipo === 'campos') {
+      const next = { ...rascunhoRef.current }
+      for (const m of passo.mudancas) {
+        const row = { ...(next[m.nodeId] ?? {}) }
+        // De volta ao valor do servidor e nunca salvo: sai do rascunho (nada a gravar).
+        if (m.antes === valorServidor(m.nodeId, m.campo) && salvoRef.current[m.nodeId]?.[m.campo] === undefined) delete row[m.campo]
+        else row[m.campo] = m.antes
+        if (Object.keys(row).length) next[m.nodeId] = row
+        else delete next[m.nodeId]
+      }
+      rascunhoRef.current = next
+      setRascunho(next)
+      setSaveStatus('idle')
+    } else if (passo.tipo === 'nome') {
+      aplicarNomeDraft(passo.nodeId, passo.antes)
+    } else {
+      if (!passo.opIds.some(id => structureOpsRef.current.some(op => op.id === id))) {
+        toast('Essa mudança na estrutura já foi salva. Para voltar, use o Histórico da planilha.', 'warning')
+        return
+      }
+      setStructureOps(previous => previous.filter(op => !passo.opIds.includes(op.id)))
+    }
+  }, [valorServidor, aplicarNomeDraft, toast])
 
   useEffect(() => {
     const handle = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
-        e.preventDefault()
-        desfazer()
-      }
+      if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || e.key.toLowerCase() !== 'z') return
+      const alvo = e.target instanceof HTMLElement ? e.target : null
+      // Diálogos, descrição (texto longo) e o editor de nome usam o desfazer do próprio campo.
+      if (alvo?.closest('[role="dialog"]') || alvo?.isContentEditable || alvo?.tagName === 'TEXTAREA') return
+      if (alvo?.tagName === 'INPUT' && (!alvo.closest('.planilha-activity-row') || alvo.closest('.planilha-activity-name'))) return
+      e.preventDefault()
+      desfazer()
     }
     window.addEventListener('keydown', handle)
     return () => window.removeEventListener('keydown', handle)
   }, [desfazer])
+
+  // ── Seleção de atividades (ações em lote, ex.: elaborador) ───────────────────
+  const [selecionadas, setSelecionadas] = useState<string[]>([])
+  const ordemAtividades = useMemo(() => fasesAtuais.flatMap(f => f.atividades.map(a => a.nodeId)), [fasesAtuais])
+  // Atividades excluídas ou recriadas saem da seleção sozinhas.
+  const selecionadasValidas = useMemo(() => ordemAtividades.filter(id => selecionadas.includes(id)), [ordemAtividades, selecionadas])
+  const ordemRef = useRef(ordemAtividades)
+  useLayoutEffect(() => { ordemRef.current = ordemAtividades })
+  const ancoraRef = useRef<string | null>(null)
+  const alternarSelecao = useCallback((nodeId: string, intervalo: boolean) => {
+    const ordem = ordemRef.current
+    const ancora = ancoraRef.current
+    if (intervalo && ancora && ordem.includes(ancora)) {
+      // Shift+clique: marca da última atividade clicada até esta, como numa lista de arquivos.
+      const [de, ate] = [ordem.indexOf(ancora), ordem.indexOf(nodeId)].sort((x, y) => x - y)
+      const faixa = ordem.slice(de, ate + 1)
+      setSelecionadas(previous => [...new Set([...previous, ...faixa])])
+    } else setSelecionadas(previous => previous.includes(nodeId) ? previous.filter(id => id !== nodeId) : [...previous, nodeId])
+    ancoraRef.current = nodeId
+  }, [])
+  const alternarSelecaoFase = useCallback((ids: string[]) => {
+    setSelecionadas(previous => ids.every(id => previous.includes(id)) ? previous.filter(id => !ids.includes(id)) : [...new Set([...previous, ...ids])])
+  }, [])
+  const limparSelecao = useCallback(() => { setSelecionadas([]); ancoraRef.current = null }, [])
+  useEffect(() => {
+    if (!selecionadasValidas.length) return
+    const handle = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || (e.target instanceof Element && e.target.closest('[role="dialog"]'))) return
+      limparSelecao()
+    }
+    window.addEventListener('keydown', handle)
+    return () => window.removeEventListener('keydown', handle)
+  }, [selecionadasValidas.length, limparSelecao])
+  const atividadesPorId = useMemo(() => new Map(fasesAtuais.flatMap(f => f.atividades).map(a => [a.nodeId, a])), [fasesAtuais])
+  const idsDasSelecionadas = selecionadasValidas.map(id => { const a = atividadesPorId.get(id); return a ? idsAtuais(a, rascunho) : [] })
+  const elaboradoresEmTodas = elaboradores.map(e => e.userId).filter(id => idsDasSelecionadas.length > 0 && idsDasSelecionadas.every(ids => ids.includes(id)))
+  const elaboradoresEmAlgumas = elaboradores.map(e => e.userId).filter(id => !elaboradoresEmTodas.includes(id) && idsDasSelecionadas.some(ids => ids.includes(id)))
+  const alternarElaboradorEmLote = (userId: string, adicionar: boolean) => {
+    setCampos(selecionadasValidas.flatMap(nodeId => {
+      const a = atividadesPorId.get(nodeId)
+      if (!a) return []
+      const ids = idsAtuais(a, rascunho)
+      if (adicionar === ids.includes(userId)) return []
+      return [{ nodeId, campo: 'elaboradoPorUserIds' as const, valor: (adicionar ? [...ids, userId] : ids.filter(id => id !== userId)).join(',') }]
+    }))
+  }
 
   // Campos financeiros e responsáveis ficam em rascunho até Salvar.
   async function salvarCampos(excluidos: ReadonlySet<string>): Promise<boolean> {
@@ -363,7 +476,6 @@ export default function PlanilhaCustosView({
         document.querySelector(`[data-planilha-node="${CSS.escape(primeiro)}"]`)?.scrollIntoView?.({ behavior: 'smooth', block: 'center' })
         return false
       }
-      setHistoria([])
       return true
   }
 
@@ -402,11 +514,15 @@ export default function PlanilhaCustosView({
     if (!fase) return
     // O id provisório nasce fora do updater: o painel precisa do mesmo id que entra na fila.
     const tempId = `novo-${crypto.randomUUID()}`
-    setStructureOps(previous => [...previous, { id: crypto.randomUUID(), kind: 'create-activity', title: 'Nova atividade', tempId, refId: linha.tipo === 'irmao' ? linha.refId : fase.nodeId, relation: linha.tipo }])
+    const opId = crypto.randomUUID()
+    setStructureOps(previous => [...previous, { id: opId, kind: 'create-activity', title: 'Nova atividade', tempId, refId: linha.tipo === 'irmao' ? linha.refId : fase.nodeId, relation: linha.tipo }])
+    registrarPasso({ tipo: 'estrutura', opIds: [opId] })
     mostrarNovaNoPainel(tempId)
-  }, [structureSource, structureOps, mostrarNovaNoPainel])
+  }, [structureSource, structureOps, mostrarNovaNoPainel, registrarPasso])
   const acoes = useMemoAcoes(canEditLinhas, inserirAtividade, setExcluindo, pedirExclusaoFase, (nodeId, targetId, position) => {
-    setStructureOps(previous => [...previous, { id: crypto.randomUUID(), kind: 'move', nodeId, targetId, position }])
+    const opId = crypto.randomUUID()
+    setStructureOps(previous => [...previous, { id: opId, kind: 'move', nodeId, targetId, position }])
+    registrarPasso({ tipo: 'estrutura', opIds: [opId] })
     return Promise.resolve(true)
   })
   const dropOn = useCallback((event: DragEvent<HTMLElement>, targetId: string, kind: 'phase' | 'activity') => {
@@ -423,26 +539,32 @@ export default function PlanilhaCustosView({
   const criarMacrofase = useCallback(async (titulo: string): Promise<boolean> => {
     if (!rootId) { toast('Abra a EAP para iniciar a estrutura do projeto.', 'error'); return false }
     const tempId = `novo-${crypto.randomUUID()}`
+    const opIds = [crypto.randomUUID(), crypto.randomUUID()]
     setStructureOps(previous => {
       const first = previewStructure(structureSource, previous)[0]
-      const creation: StructureOp = { id: crypto.randomUUID(), kind: 'create-phase', title: titulo, tempId }
+      const creation: StructureOp = { id: opIds[0], kind: 'create-phase', title: titulo, tempId }
       return first
-        ? [...previous, creation, { id: crypto.randomUUID(), kind: 'move', nodeId: tempId, targetId: first.nodeId, position: 'BEFORE' }]
+        ? [...previous, creation, { id: opIds[1], kind: 'move', nodeId: tempId, targetId: first.nodeId, position: 'BEFORE' }]
         : [...previous, creation]
     })
+    registrarPasso({ tipo: 'estrutura', opIds })
     return true
-  }, [rootId, toast, structureSource])
+  }, [rootId, toast, structureSource, registrarPasso])
   const confirmarNovaLinha = useCallback(async (titulo: string) => {
     if (!novaLinha) return
     const tempId = `novo-${crypto.randomUUID()}`
-    setStructureOps(previous => [...previous, { id: crypto.randomUUID(), kind: 'create-activity', title: titulo, tempId, refId: novaLinha.refId, relation: novaLinha.tipo }])
+    const opId = crypto.randomUUID()
+    setStructureOps(previous => [...previous, { id: opId, kind: 'create-activity', title: titulo, tempId, refId: novaLinha.refId, relation: novaLinha.tipo }])
+    registrarPasso({ tipo: 'estrutura', opIds: [opId] })
     setNovaLinha(null)
     mostrarNovaNoPainel(tempId)
-  }, [novaLinha, mostrarNovaNoPainel])
+  }, [novaLinha, mostrarNovaNoPainel, registrarPasso])
   const cancelarNovaLinha = useCallback(() => setNovaLinha(null), [])
   async function confirmarExclusao() {
     if (!excluindo) return
-    setStructureOps(previous => [...previous, { id: crypto.randomUUID(), kind: 'delete', nodeId: excluindo.nodeId }])
+    const opId = crypto.randomUUID()
+    setStructureOps(previous => [...previous, { id: opId, kind: 'delete', nodeId: excluindo.nodeId }])
+    registrarPasso({ tipo: 'estrutura', opIds: [opId] })
     setExcluindo(null)
   }
 
@@ -582,7 +704,6 @@ export default function PlanilhaCustosView({
         setSavingNames(false)
         if (salvos.length) setNameDrafts(previous => Object.fromEntries(Object.entries(previous).filter(([id, title]) => !salvos.includes(id) || nameDrafts[id] !== title)))
         if (falhas.length) { toast(falhas[0], 'error'); return }
-        setNameHistory(previous => previous.filter(item => !nameHistory.includes(item)))
         setShowNameChanges(false)
       }
       if (detalheId && tempIds.current.has(detalheId)) setDetalheId(tempIds.current.get(detalheId)!)
@@ -655,7 +776,7 @@ export default function PlanilhaCustosView({
 
   const { dialogo: dialogoSaida } = useGuardaSaida(nameChanges.length || dirtyCount || structureOps.length || Object.values(fileDrafts).some(files => files.length > 0) || Object.keys(priorityDrafts).length ? {
     contexto: 'projeto', pendente: true, salvar: () => { void salvarManual() },
-    descartar: () => { setFileDrafts({}); setPriorityDrafts({}); setSavedStructure(null); setStructureOps([]); tempIds.current.clear(); setRascunho({}); setSalvo({}); setSaveErrors({}); setNameDrafts({}); setNameHistory([]); setShowNameChanges(false) },
+    descartar: () => { setFileDrafts({}); setPriorityDrafts({}); setSavedStructure(null); setStructureOps([]); tempIds.current.clear(); setRascunho({}); setSalvo({}); setSaveErrors({}); setNameDrafts({}); limparDesfazer(); setShowNameChanges(false) },
   } : undefined)
 
   return (
@@ -691,7 +812,7 @@ export default function PlanilhaCustosView({
           </div>
           <span className="planilha-action-divider" aria-hidden="true" />
           <div className="planilha-action-group">
-          <OperumButton variant="default" type="button" onClick={() => nameHistory.length ? undoNameDraft() : desfazer()} disabled={nameHistory.length === 0 && historia.length === 0} className="planilha-action planilha-tool rounded-lg" aria-label="Desfazer última alteração" title="Desfazer última alteração">
+          <OperumButton variant="default" type="button" onClick={desfazer} disabled={pilhaDesfazer.length === 0} className="planilha-action planilha-tool rounded-lg" aria-label="Desfazer última alteração" title="Desfazer última alteração (Ctrl+Z)" aria-keyshortcuts="Control+Z">
             <Undo2 className="h-4 w-4" />
           </OperumButton>
           {reviewChanges.length > 0 && <OperumButton variant="default" type="button" onClick={event => {
@@ -806,6 +927,9 @@ export default function PlanilhaCustosView({
                     novaLinha={novaLinha && (novaLinha.refId === fase.nodeId || fase.atividades.some(a => a.nodeId === novaLinha.refId)) ? novaLinha : null}
                     onConfirmarNovaLinha={confirmarNovaLinha}
                     onCancelarNovaLinha={cancelarNovaLinha}
+                    selecionadas={canEdit ? selecionadasValidas : undefined}
+                    onSelecionar={alternarSelecao}
+                    onSelecionarFase={alternarSelecaoFase}
                   />
                 ))}
                 <LinhaSoma rotulo="Total do projeto" orcado={somaFases('orcado')} real={somaFases('real')} dataFim={dataFimProjeto} destaque />
@@ -813,6 +937,14 @@ export default function PlanilhaCustosView({
             </table>
           </div>
         )}
+        {canEdit && selecionadasValidas.length > 0 && <AcoesEmLotePlanilha
+          quantidade={selecionadasValidas.length}
+          emTodas={elaboradoresEmTodas}
+          emAlgumas={elaboradoresEmAlgumas}
+          options={elaboradores}
+          onAlternarElaborador={alternarElaboradorEmLote}
+          onLimpar={limparSelecao}
+        />}
         {atividadeDetalhe && <AtividadeDetalhesPainel draftEditor={atividadeDetalhe.nodeId.startsWith('novo-') ? <AtividadeRascunho
           atividade={atividadeDetalhe} files={fileDrafts[atividadeDetalhe.nodeId] ?? []}
           onFilesChange={files => setFileDrafts(previous => ({ ...previous, [atividadeDetalhe.nodeId]: files }))}
@@ -858,7 +990,7 @@ export default function PlanilhaCustosView({
           recarregar()
         }}
       />
-      {showHistory && <HistoricoPlanilha projectId={projetoId} canRestore={canEditLinhas && canUsarCards} onClose={() => setShowHistory(false)} onRestored={numero => { setLastVersion(numero); setRascunho({}); setSalvo({}); setStructureOps([]); setNameDrafts({}); setNameHistory([]); setPriorityDrafts({}); setFileDrafts({}); setDetalheId(null); setSaveStatus('saved'); router.refresh() }} />}
+      {showHistory && <HistoricoPlanilha projectId={projetoId} canRestore={canEditLinhas && canUsarCards} onClose={() => setShowHistory(false)} onRestored={numero => { setLastVersion(numero); setRascunho({}); setSalvo({}); setStructureOps([]); setNameDrafts({}); limparDesfazer(); setPriorityDrafts({}); setFileDrafts({}); setDetalheId(null); setSaveStatus('saved'); router.refresh() }} />}
       {dialogoSaida}
     </div></ProjectAppearance>
   )
@@ -967,7 +1099,12 @@ function DragHandle({ label, nodeId, kind, onStart, onEnd }: { label: string; no
 const FaseFragment = memo(function FaseFragment({
   fase, fases, nameDrafts, saveErrors, onNameDraft, onPhasePosition, dragged, dragOverId, onDragStartNode, onDragEndNode, onDragOverNode, onDropNode, rascunho, canEdit, currentUserId, canEditOwnActual, canEditAllActual, elaboradores, onCampoChange, horasPorDiaPadrao,
   acoes, priorityDrafts, onPriorityDraft, canEditPriority, onPriorityChanged, detalheId, onAbrirDetalhes, novaLinha, onConfirmarNovaLinha, onCancelarNovaLinha,
+  selecionadas, onSelecionar, onSelecionarFase,
 }: {
+  /** Atividades marcadas para ações em lote; sem ele (sem permissão), não há seleção. */
+  selecionadas?: string[]
+  onSelecionar: (nodeId: string, intervalo: boolean) => void
+  onSelecionarFase: (ids: string[]) => void
   priorityDrafts: Record<string, string>
   onPriorityDraft: (nodeId: string, value: string) => void
   canEditPriority: boolean
@@ -1130,6 +1267,11 @@ const FaseFragment = memo(function FaseFragment({
       <tr className="planilha-phase-row bg-gray-100 font-semibold text-gray-800" data-planilha-node={fase.nodeId} data-save-error={!!saveErrors[fase.nodeId] || undefined} data-drop-target={dragOverId === fase.nodeId || undefined} onDragOver={event => { if (dragged && dragged.nodeId !== fase.nodeId) { event.preventDefault(); onDragOverNode(fase.nodeId) } }} onDragLeave={() => { if (dragOverId === fase.nodeId) onDragOverNode(null) }} onDrop={event => onDropNode(event, fase.nodeId, 'phase')}>
         <td colSpan={18} className="planilha-phase-title border border-gray-200 px-3 py-1">
           <div className="planilha-phase-content flex items-center gap-2">
+            {selecionadas && fase.atividades.length > 0 && (() => {
+              const ids = fase.atividades.map(a => a.nodeId)
+              const marcadas = ids.filter(id => selecionadas.includes(id)).length
+              return <CirculoSelecao className="planilha-selecao" marcado={marcadas === ids.length} parcial={marcadas > 0 && marcadas < ids.length} rotulo={`Selecionar as atividades da macrofase ${fase.titulo}`} onAlternar={() => onSelecionarFase(ids)} />
+            })()}
             <InlineNodeName onCommitted={() => { if (fase.nodeId.startsWith('novo-')) setChoosingPosition(true) }} initiallyEditing={!!acoes && fase.nodeId.startsWith('novo-')} codigo={fase.codigo} titulo={nameDrafts[fase.nodeId] ?? fase.titulo} onDraft={acoes ? title => onNameDraft(fase.nodeId, title) : undefined} />
             {choosingPosition && <label className="inline-flex items-center gap-2 text-xs">
               Número da macrofase
@@ -1183,9 +1325,10 @@ const FaseFragment = memo(function FaseFragment({
           : <span className="planilha-node-label" title={nomeExibido}>{nomeExibido}</span>
         return (
           <Fragment key={a.nodeId}>
-          <tr className="planilha-activity-row group bg-white align-middle hover:bg-blue-50/30" data-planilha-node={a.nodeId} data-detalhe-aberto={detalheId === a.nodeId || undefined} data-save-error={!!saveErrors[a.nodeId] || undefined} data-drop-target={dragOverId === a.nodeId || undefined} onDragOver={event => { if (dragged?.kind === 'activity' && dragged.nodeId !== a.nodeId) { event.preventDefault(); onDragOverNode(a.nodeId) } }} onDragLeave={() => { if (dragOverId === a.nodeId) onDragOverNode(null) }} onDrop={event => onDropNode(event, a.nodeId, 'activity')}>
+          <tr className="planilha-activity-row group bg-white align-middle hover:bg-blue-50/30" data-planilha-node={a.nodeId} data-detalhe-aberto={detalheId === a.nodeId || undefined} data-selecionada={selecionadas?.includes(a.nodeId) || undefined} data-save-error={!!saveErrors[a.nodeId] || undefined} data-drop-target={dragOverId === a.nodeId || undefined} onDragOver={event => { if (dragged?.kind === 'activity' && dragged.nodeId !== a.nodeId) { event.preventDefault(); onDragOverNode(a.nodeId) } }} onDragLeave={() => { if (dragOverId === a.nodeId) onDragOverNode(null) }} onDrop={event => onDropNode(event, a.nodeId, 'activity')}>
             <td className="border border-gray-100 px-1 py-1">
               <div className="flex items-center justify-center gap-1">
+                {selecionadas && <CirculoSelecao className="planilha-selecao" marcado={selecionadas.includes(a.nodeId)} rotulo={`Selecionar ${nome}`} onAlternar={event => onSelecionar(a.nodeId, event.shiftKey)} />}
 
                 {acoes && (
                   <div className="planilha-node-controls flex items-center justify-center gap-0.5">
