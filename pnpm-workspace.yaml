@@ -25,6 +25,8 @@ overrides:
   "brace-expansion@<1.1.20": ">=1.1.20 <2.0.0"
   "brace-expansion@>=2.0.0 <2.1.6": ">=2.1.6 <3.0.0"
   "brace-expansion@>=4.0.0 <5.0.11": ">=5.0.11 <6.0.0"
+  # GHSA-ghv9-86vm-4v8m (injeção de comando no Windows ao iniciar arquivos .bat): correção dentro da v7.
+  "cross-spawn@>=7.0.0 <7.1.0": ">=7.1.0 <8.0.0"
   js-yaml: ">=4.3.0"
   sharp: ">=0.35.5"
   source-map-js: ">=1.2.2"
