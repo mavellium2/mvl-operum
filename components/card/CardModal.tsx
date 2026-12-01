@@ -301,7 +301,8 @@ export default function CardModal({
   const [isEditingDesc, setIsEditingDesc]       = useState(false)
 
   // Datas no formato do <input type="datetime-local"> (fuso do navegador).
-  const [startLocal, setStartLocal] = useState(() => toDatetimeLocal(initialCard?.startDate))
+  // Início deixou de ser editado no card (Previsto/Realizado seguem a Planilha de Custos); o valor salvo é preservado.
+  const [startLocal] = useState(() => toDatetimeLocal(initialCard?.startDate))
   const [endLocal, setEndLocal]     = useState(() => toDatetimeLocal(initialCard?.endDate))
 
   const commentListRef = useRef<HTMLDivElement>(null)
@@ -381,12 +382,10 @@ export default function CardModal({
   const resetDescAutosave = descAutosave.reset
 
   const datasValue = `${startLocal}|${endLocal}`
-  const datasInvalidas = !!startLocal && !!endLocal && endLocal < startLocal
   const datasAutosave = useAutosave(
     datasValue,
     async (value: string) => {
       const [inicio, fim] = value.split('|')
-      if (inicio && fim && fim < inicio) throw new Error('O prazo não pode ser antes do início.')
       const res = await onPatch?.({ startDate: fromDatetimeLocal(inicio), endDate: fromDatetimeLocal(fim) })
       if (res && res.error) throw new Error(res.error)
     },
@@ -438,7 +437,6 @@ export default function CardModal({
   const handleSave = async () => {
     if (savingRef.current) return
     if (!title.trim()) { setError('O título é obrigatório para salvar.'); return }
-    if (datasInvalidas) { setError('O prazo não pode ser antes do início.'); return }
     savingRef.current = true
     setSaving(true); setError('')
     try {
@@ -1248,36 +1246,40 @@ export default function CardModal({
                   <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1.5">Datas</p>
                   {readOnly ? (
                     <div className="text-xs text-slate-600 space-y-0.5">
-                      <p>Início: {startLocal ? new Date(startLocal).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : '—'}</p>
-                      <p>Prazo: {endLocal ? new Date(endLocal).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : '—'}</p>
+                      <p>Previsto: {endLocal ? new Date(endLocal).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : '—'}</p>
+                      <p>Realizado: {fmtDataBR(linhaPlanilha?.dataRealizacao ?? null) || '—'}</p>
                     </div>
                   ) : (
                     <div className="space-y-2">
-                      {([
-                        { id: 'card-start', label: 'Início', value: startLocal, set: setStartLocal },
-                        { id: 'card-end', label: 'Prazo (entrega)', value: endLocal, set: setEndLocal },
-                      ] as const).map(f => (
-                        <div key={f.id}>
-                          <label htmlFor={f.id} className="block text-[11px] text-slate-500 mb-0.5">{f.label}</label>
-                          <div className="flex items-center gap-1">
-                            <OperumInput
-                              id={f.id}
-                              type="datetime-local"
-                              value={f.value}
-                              onChange={e => { f.set(e.target.value); setError('') }}
-                              onBlur={() => { if (!datasInvalidas) void datasAutosave.flush() }}
-                              className="flex-1 min-w-0 bg-white border border-slate-200 rounded-md px-2 py-1 text-xs text-slate-700 focus:outline-none focus:ring-1 focus:ring-blue-400"
-                            />
-                            {f.value && (
-                              <OperumCloseButton type="button" onClick={() => f.set('')} aria-label={`Remover ${f.label.toLowerCase()}`} className="p-1   rounded cursor-pointer" />
-                            )}
-                          </div>
+                      <div>
+                        <label htmlFor="card-end" className="block text-[11px] text-slate-500 mb-0.5">Previsto</label>
+                        <div className="flex items-center gap-1">
+                          <OperumInput
+                            id="card-end"
+                            type="datetime-local"
+                            value={endLocal}
+                            onChange={e => { setEndLocal(e.target.value); setError('') }}
+                            onBlur={() => { void datasAutosave.flush() }}
+                            className="flex-1 min-w-0 bg-white border border-slate-200 rounded-md px-2 py-1 text-xs text-slate-700 focus:outline-none focus:ring-1 focus:ring-blue-400"
+                          />
+                          {endLocal && (
+                            <OperumCloseButton type="button" onClick={() => setEndLocal('')} aria-label="Remover previsto" className="p-1   rounded cursor-pointer" />
+                          )}
                         </div>
-                      ))}
-                      {datasInvalidas && (
-                        <p role="alert" className="text-[11px] text-red-600">O prazo não pode ser antes do início.</p>
-                      )}
-                      {!datasInvalidas && autosaveEnabled && datasAutosave.status === 'error' && (
+                      </div>
+                      <div>
+                        <label htmlFor="card-realizado" className="block text-[11px] text-slate-500 mb-0.5">Realizado</label>
+                        <OperumInput
+                          id="card-realizado"
+                          readOnly
+                          value={fmtDataBR(linhaPlanilha?.dataRealizacao ?? null) || ''}
+                          placeholder="Registrado ao concluir"
+                          aria-describedby="card-realizado-dica"
+                          className="w-full bg-white border border-slate-200 rounded-md px-2 py-1 text-xs text-slate-700"
+                        />
+                        <p id="card-realizado-dica" className="mt-0.5 text-[10px] text-slate-400">Vem da Data de Realização da Planilha de Custos.</p>
+                      </div>
+                      {autosaveEnabled && datasAutosave.status === 'error' && (
                         <OperumButton variant="danger" type="button" onClick={() => { void datasAutosave.flush() }} className="text-[11px] text-red-600 hover:underline cursor-pointer">
                           Erro ao salvar as datas. Tentar de novo
                         </OperumButton>

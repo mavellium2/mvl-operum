@@ -1,0 +1,12 @@
+/* Prioridade selecionada: troca as variáveis do GlassButton (bg-* do Tailwind não vence .glass-button). */
+.card-priority-option { flex: 1; min-height: 32px; padding: 6px 8px; font-size: 12px; border-radius: 8px; }
+.card-priority-option[aria-pressed='true'] { font-weight: 600; box-shadow: inset 0 0 0 1px var(--gb-edge); }
+.card-priority-option[aria-pressed='true'][data-priority='baixa'] { --gb-text: #334155; --gb-fill: #64748b2e; --gb-edge: #64748b99; }
+.card-priority-option[aria-pressed='true'][data-priority='media'] { --gb-text: #854d0e; --gb-fill: #eab30838; --gb-edge: #ca8a04a6; }
+.card-priority-option[aria-pressed='true'][data-priority='alta'] { --gb-text: #b91c1c; --gb-fill: #ef444430; --gb-edge: #dc2626a6; }
+body[data-operum-period='night'] .card-priority-option[aria-pressed='true'][data-priority='baixa'] { --gb-text: #e2e8f0; --gb-fill: #94a3b83d; --gb-edge: #cbd5e1a6; }
+body[data-operum-period='night'] .card-priority-option[aria-pressed='true'][data-priority='media'] { --gb-text: #fde68a; --gb-fill: #eab30833; --gb-edge: #facc15a6; }
+body[data-operum-period='night'] .card-priority-option[aria-pressed='true'][data-priority='alta'] { --gb-text: #fecaca; --gb-fill: #ef444433; --gb-edge: #f87171a6; }
+@media (prefers-reduced-transparency: reduce) {
+  .card-priority-option[aria-pressed='true'] { background: var(--gb-fill); }
+}

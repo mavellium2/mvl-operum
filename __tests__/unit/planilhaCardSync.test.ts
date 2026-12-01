@@ -3,12 +3,15 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 const tx = vi.hoisted(() => ({
   $executeRaw: vi.fn(),
   wbsNode: { findMany: vi.fn() },
-  card: { findMany: vi.fn(), update: vi.fn(), aggregate: vi.fn() },
+  card: { findMany: vi.fn(), update: vi.fn(), updateMany: vi.fn() },
+  ligados: vi.fn(),
+  naColuna: vi.fn(),
   sprintColumn: { findMany: vi.fn() },
   cardMovement: { create: vi.fn(), findMany: vi.fn() },
 }))
 vi.mock('@/lib/prisma', () => ({ default: { $transaction: (fn: (db: typeof tx) => unknown) => fn(tx) } }))
 import {
+  compararCodigoWbs, posicaoPorCodigo,
   concluidaNaPlanilha, chaveDaConclusao, decidirConclusao, diaDaPlanilha, sincronizarCardsDaPlanilha,
   MOTIVO_CONCLUSAO, MOTIVO_REABERTURA,
 } from '@/services/planilhaCardSync'
@@ -28,10 +31,11 @@ const cardEm = (coluna: string, extra: Record<string, unknown> = {}) => ({
 beforeEach(() => {
   vi.clearAllMocks()
   tx.wbsNode.findMany.mockResolvedValue([{ properties: { cardId: 'c', dataPrevista: '2026-10-20', dataRealizacao: '2026-10-19', materiaisReal: 45 } }])
-  tx.card.findMany.mockResolvedValue([{ ...cardEm('todo'), endDate: null }])
+  tx.card.findMany.mockImplementation((args: { where: { id?: { in?: string[] } } }) => (args.where.id?.in ? tx.ligados(args) : tx.naColuna(args)))
+  tx.ligados.mockResolvedValue([{ ...cardEm('todo'), endDate: null }])
   tx.sprintColumn.findMany.mockResolvedValue(COLUNAS)
   tx.cardMovement.findMany.mockResolvedValue([])
-  tx.card.aggregate.mockResolvedValue({ _max: { sprintPosition: 4 } })
+  tx.naColuna.mockResolvedValue([{ id: 'outro', sprintPosition: 4 }])
 })
 
 describe('Planilha de Custos → cards', () => {
@@ -49,25 +53,25 @@ describe('Planilha de Custos → cards', () => {
     expect(await sincronizarCardsDaPlanilha('p', 't')).toMatchObject({ updated: 1 })
     expect(tx.card.update).toHaveBeenCalledWith({ where: { id: 'c' }, data: { endDate: new Date('2026-10-20T00:00:00-03:00'), sprintColumnId: 'done', sprintPosition: 5 } })
     expect(tx.cardMovement.create).toHaveBeenCalledWith({ data: expect.objectContaining({ fromColumnId: 'todo', toColumnId: 'done', reason: `${MOTIVO_CONCLUSAO} [data:2026-10-19]` }) })
-    expect(tx.card.findMany).toHaveBeenCalledTimes(1)
-    expect(tx.card.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ id: { in: ['c'] }, sprint: expect.objectContaining({ projectId: 'p', project: { tenantId: 't' } }) }) }))
+    expect(tx.ligados).toHaveBeenCalledTimes(1)
+    expect(tx.ligados).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ id: { in: ['c'] }, sprint: expect.objectContaining({ projectId: 'p', project: { tenantId: 't' } }) }) }))
   })
 
   it('repetir a leitura de um card já sincronizado não grava nem duplica histórico', async () => {
-    tx.card.findMany.mockResolvedValue([cardEm('done')])
+    tx.ligados.mockResolvedValue([cardEm('done')])
     expect(await sincronizarCardsDaPlanilha('p', 't')).toMatchObject({ updated: 0 })
     expect(tx.cardMovement.create).not.toHaveBeenCalled()
     expect(tx.card.update).not.toHaveBeenCalled()
   })
 
   it('vínculo inexistente ou de outro tenant não altera nenhum card', async () => {
-    tx.card.findMany.mockResolvedValue([])
+    tx.ligados.mockResolvedValue([])
     expect(await sincronizarCardsDaPlanilha('p', 't')).toMatchObject({ updated: 0 })
     expect(tx.card.update).not.toHaveBeenCalled()
   })
 
   it('sem responsável ativo só sincroniza o prazo, preservando a regra do quadro', async () => {
-    tx.card.findMany.mockResolvedValue([{ ...cardEm('todo'), endDate: null, responsibles: [] }])
+    tx.ligados.mockResolvedValue([{ ...cardEm('todo'), endDate: null, responsibles: [] }])
     expect(await sincronizarCardsDaPlanilha('p', 't')).toMatchObject({ semResponsavel: 1 })
     expect(tx.card.update).toHaveBeenCalledWith({ where: { id: 'c' }, data: { endDate: new Date('2026-10-20T00:00:00-03:00') } })
     expect(tx.cardMovement.create).not.toHaveBeenCalled()
@@ -100,7 +104,7 @@ describe('reabertura e origem da conclusão', () => {
 
   it('retirar a conclusão na planilha reabre o card concluído por ela, de volta à coluna de origem', async () => {
     tx.wbsNode.findMany.mockResolvedValue([{ properties: { cardId: 'c', dataPrevista: '2026-10-20', dataRealizacao: null } }])
-    tx.card.findMany.mockResolvedValue([cardEm('done')])
+    tx.ligados.mockResolvedValue([cardEm('done')])
     tx.cardMovement.findMany.mockResolvedValue([conclusaoDaPlanilha('data:2026-10-19', 'test')])
     expect(await sincronizarCardsDaPlanilha('p', 't')).toMatchObject({ reabertos: 1, updated: 1 })
     expect(tx.card.update).toHaveBeenCalledWith({ where: { id: 'c' }, data: { sprintColumnId: 'test', sprintPosition: 5 } })
@@ -113,7 +117,7 @@ describe('reabertura e origem da conclusão', () => {
   })
 
   it('card reaberto à mão com a mesma conclusão na planilha não volta para Concluído', async () => {
-    tx.card.findMany.mockResolvedValue([cardEm('doing')])
+    tx.ligados.mockResolvedValue([cardEm('doing')])
     tx.cardMovement.findMany.mockResolvedValue([manual('doing', 'done'), conclusaoDaPlanilha('data:2026-10-19')])
     expect(await sincronizarCardsDaPlanilha('p', 't')).toMatchObject({ mantidosManual: 1, updated: 0 })
     expect(tx.cardMovement.create).not.toHaveBeenCalled()
@@ -129,7 +133,7 @@ describe('reabertura e origem da conclusão', () => {
 
   it('coluna de origem excluída: reabre na coluna anterior à de conclusão', async () => {
     tx.wbsNode.findMany.mockResolvedValue([{ properties: { cardId: 'c', percentualConclusao: 50 } }])
-    tx.card.findMany.mockResolvedValue([cardEm('done')])
+    tx.ligados.mockResolvedValue([cardEm('done')])
     tx.cardMovement.findMany.mockResolvedValue([conclusaoDaPlanilha('pct:100', 'coluna-apagada')])
     await sincronizarCardsDaPlanilha('p', 't')
     expect(tx.card.update).toHaveBeenCalledWith({ where: { id: 'c' }, data: { sprintColumnId: 'test', sprintPosition: 5 } })
@@ -137,9 +141,39 @@ describe('reabertura e origem da conclusão', () => {
 
   it('reabrir não mexe em responsáveis e repetir não duplica', async () => {
     tx.wbsNode.findMany.mockResolvedValue([{ properties: { cardId: 'c' } }])
-    tx.card.findMany.mockResolvedValue([cardEm('test')])
+    tx.ligados.mockResolvedValue([cardEm('test')])
     tx.cardMovement.findMany.mockResolvedValue([{ reason: MOTIVO_REABERTURA, toColumnId: 'test', fromColumnId: 'done' }, conclusaoDaPlanilha('pct:100')])
     expect(await sincronizarCardsDaPlanilha('p', 't')).toMatchObject({ updated: 0, reabertos: 0 })
     expect(tx.card.update).not.toHaveBeenCalled()
+  })
+})
+
+describe('ordem dos códigos da EAP na coluna', () => {
+  it('compara por segmento numérico', () => {
+    expect(compararCodigoWbs('1.1.2', '1.1.10')).toBeLessThan(0)
+    expect(compararCodigoWbs('1.2', '1.1.9')).toBeGreaterThan(0)
+    expect(compararCodigoWbs('1.1', '1.1.1')).toBeLessThan(0)
+    expect(compararCodigoWbs('1.1.3', '1.1.3')).toBe(0)
+  })
+
+  it('posiciona antes do primeiro card com código maior; sem ele, ao final', () => {
+    const codigos = new Map([['a', '1.1.1'], ['b', '1.1.2'], ['d', '1.1.4']])
+    const coluna = [{ id: 'a', sprintPosition: 0 }, { id: 'b', sprintPosition: 1 }, { id: 'd', sprintPosition: 2 }]
+    expect(posicaoPorCodigo('1.1.3', coluna, codigos)).toEqual({ posicao: 2, abrir: true })
+    expect(posicaoPorCodigo('1.1.5', coluna, codigos)).toEqual({ posicao: 3, abrir: false })
+    expect(posicaoPorCodigo(undefined, coluna, codigos)).toEqual({ posicao: 3, abrir: false })
+  })
+
+  it('card reaberto pela planilha volta na ordem dos códigos, não no fim', async () => {
+    tx.wbsNode.findMany.mockResolvedValue([
+      { code: '1.1.3', properties: { cardId: 'c', dataPrevista: '2026-10-20' } },
+      { code: '1.1.4', properties: { cardId: 'd' } },
+    ])
+    tx.ligados.mockResolvedValue([cardEm('done')])
+    tx.cardMovement.findMany.mockResolvedValue([{ reason: `${MOTIVO_CONCLUSAO} [data:2026-10-19]`, toColumnId: 'done', fromColumnId: 'todo' }])
+    tx.naColuna.mockResolvedValue([{ id: 'x', sprintPosition: 0 }, { id: 'd', sprintPosition: 1 }])
+    await sincronizarCardsDaPlanilha('p', 't')
+    expect(tx.card.updateMany).toHaveBeenCalledWith({ where: expect.objectContaining({ sprintColumnId: 'todo', sprintPosition: { gte: 1 } }), data: { sprintPosition: { increment: 1 } } })
+    expect(tx.card.update).toHaveBeenCalledWith({ where: { id: 'c' }, data: { sprintColumnId: 'todo', sprintPosition: 1 } })
   })
 })
