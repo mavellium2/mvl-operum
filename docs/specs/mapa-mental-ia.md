@@ -2,6 +2,9 @@
 
 > **Status:** fases 1, 2 e 3 implementadas na 1.65.0 (01/12/2026; decisões em ADR-117 e ADR-118). Fases 4 e 5 são propostas.
 >
+> **Próximos passos** (levar para a EAP, exportação, triagem com rastro, citações, mais fontes,
+> versões, MCP, chat e qualidade): [`mapa-mental-eap-e-proximos-passos.md`](mapa-mental-eap-e-proximos-passos.md).
+>
 > **Pedido:** o cliente usa o Mapify e quer a mesma experiência dentro do Operum. A IA lê
 > as informações e os documentos do projeto e monta um mapa mental. O usuário consulta o
 > mapa para montar a EAP **à mão**: a IA não cria nem altera a EAP.
