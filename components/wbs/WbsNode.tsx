@@ -138,8 +138,9 @@ const WbsNodeCard = React.memo(function WbsNodeCard({
               }}
               onKeyDown={e => {
                 if (e.key === 'Tab') {
-                  // Tab durante a edição: confirma o texto e navega níveis
-                  // (Tab = desce, cria filho; Shift+Tab = sobe, vai ao pai).
+                  // Tab durante a edição: confirma o texto e cria um irmão
+                  // (Shift+Tab = sobe, vai ao pai). Enter apenas confirma;
+                  // com o card selecionado, Enter cria um filho.
                   e.preventDefault()
                   e.stopPropagation()
                   e.currentTarget.blur()
@@ -149,8 +150,8 @@ const WbsNodeCard = React.memo(function WbsNodeCard({
                       dispatch({ type: 'SET_SELECTION', payload: { nodeIds: [parentId] } })
                       dispatch({ type: 'SET_EDITING', payload: { nodeId: parentId } })
                     }
-                  } else {
-                    dispatch({ type: 'INSERT_CHILD', payload: { parentId: node.id } })
+                  } else if (node.parentId) {
+                    dispatch({ type: 'INSERT_SIBLING', payload: { siblingId: node.id } })
                   }
                   return
                 }

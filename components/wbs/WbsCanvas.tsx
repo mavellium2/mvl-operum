@@ -423,8 +423,8 @@ function WbsCanvasInner({ projetoId, tenantId, userId, canEdit, initialView = 'c
         dispatch({ type: 'SET_EDITING', payload: { nodeId: sel, initialText: e.key } })
       }
       else if (e.key === 'Tab' && e.shiftKey) { e.preventDefault(); const p = s.nodes[sel]?.parentId; if (p) dispatch({ type: 'SET_SELECTION', payload: { nodeIds: [p] } }) }
-      else if (e.key === 'Tab') { e.preventDefault(); dispatch({ type: 'INSERT_CHILD', payload: { parentId: sel } }) }
-      else if (e.key === 'Enter') { e.preventDefault(); dispatch({ type: 'INSERT_SIBLING', payload: { siblingId: sel } }) }
+      else if (e.key === 'Tab') { e.preventDefault(); if (s.nodes[sel]?.parentId) dispatch({ type: 'INSERT_SIBLING', payload: { siblingId: sel } }) }
+      else if (e.key === 'Enter') { e.preventDefault(); dispatch({ type: 'INSERT_CHILD', payload: { parentId: sel } }) }
       else if (e.key === 'F2') { e.preventDefault(); dispatch({ type: 'SET_EDITING', payload: { nodeId: sel } }) }
       else if (e.key === 'Delete' || e.key === 'Backspace') { if (s.selectedNodeIds.some(id => s.nodes[id]?.parentId)) requestDelete() }
       else if (ctrl && e.key === 'c') { e.preventDefault(); dispatch({ type: 'COPY', payload: { nodeIds: s.selectedNodeIds } }) }
@@ -873,7 +873,7 @@ function WbsCanvasInner({ projetoId, tenantId, userId, canEdit, initialView = 'c
           {state.rootId && Object.keys(state.nodes).length === 1 && (
             <div className="absolute bottom-8 left-1/2 -translate-x-1/2 pointer-events-none">
               <p className="wbs-shortcut-hint text-xs px-3 py-1.5 rounded-full">
-                Tab = filho • Shift+Tab = volta • Enter = irmão • F2 = renomear • Shift+arrastar = selecionar
+                Enter = filho • Tab = irmão • Shift+Tab = volta • F2 = renomear • Shift+arrastar = selecionar
               </p>
             </div>
           )}

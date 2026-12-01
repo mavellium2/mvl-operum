@@ -16,6 +16,7 @@ funcionalidade depois disso é uma versão MINOR.
 - **Mapa mental na tela inteira:** o painel lateral de mapas saiu e o mapa ocupa toda a área. A troca de mapa e o "Novo mapa" ficam num seletor no topo, junto de uma barra fina com desfazer, análise da equipe e status de salvamento. Novo botão **Tela cheia**, que esconde também o menu do Operum.
 - **Novo mapa com cara de chat:** a tela de novo mapa segue o padrão do ChatGPT, do Claude e do Gemini. No centro, a pergunta "O que vamos mapear?" e sugestões prontas (tarefas para a EAP, visão geral, riscos, exemplo do Mapify); embaixo, a caixa de chat com os documentos, a organização, o detalhe e o botão Gerar na mesma linha do pedido. Enter gera o mapa.
 - **IA plugável:** qualquer provedor pode ser conectado pelas variáveis `IA_PROVEDOR`, `IA_MODELO`, `IA_API_KEY` e, opcionalmente, `IA_BASE_URL` e `IA_MAX_TOKENS`: Claude (Anthropic), OpenAI, Gemini, Groq, OpenRouter, DeepSeek, Mistral, modelos locais (Ollama, LM Studio) ou qualquer serviço compatível com OpenAI. Sem dependência nova de produção. Sem `IA_PROVEDOR`, a tela avisa que a IA está desligada.
+- **EAP, atalhos invertidos:** com um elemento selecionado, **Enter** cria um filho e **Tab** cria um irmão (antes era o contrário). Durante a edição do nome, Tab confirma e cria um irmão, e Enter só confirma. Shift+Tab continua voltando ao pai. Menus, ajuda e dica da tela mostram os novos atalhos.
 - **Banco:** nova tabela `MapaMental` (migration `20261201120000_mapa_mental`).
 
 ## [1.64.0] — 2026-11-25

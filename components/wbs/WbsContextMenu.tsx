@@ -96,8 +96,8 @@ export default function WbsContextMenu({
 
   if (node) {
     items = [
-      { label: 'Inserir Filho', shortcut: 'Tab', action: () => dispatch({ type: 'INSERT_CHILD', payload: { parentId: node.id } }), disabled: !canEdit },
-      { label: 'Inserir Irmão', shortcut: 'Enter', action: () => dispatch({ type: 'INSERT_SIBLING', payload: { siblingId: node.id } }), disabled: !canEdit || !node.parentId },
+      { label: 'Inserir Filho', shortcut: 'Enter', action: () => dispatch({ type: 'INSERT_CHILD', payload: { parentId: node.id } }), disabled: !canEdit },
+      { label: 'Inserir Irmão', shortcut: 'Tab', action: () => dispatch({ type: 'INSERT_SIBLING', payload: { siblingId: node.id } }), disabled: !canEdit || !node.parentId },
       { label: 'Renomear', shortcut: 'F2', action: () => dispatch({ type: 'SET_EDITING', payload: { nodeId: node.id } }) },
       isParent
         ? { label: node.collapsed ? 'Expandir' : 'Recolher', shortcut: '[ / ]', action: () => dispatch({ type: 'SET_COLLAPSED', payload: { nodeId: node.id, collapsed: !node.collapsed } }) }
