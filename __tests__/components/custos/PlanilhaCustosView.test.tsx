@@ -485,6 +485,21 @@ describe('PlanilhaCustosView — ajustes de 19/10', () => {
     expect(updateNodePropertiesAction).not.toHaveBeenCalled()
   })
 
+  it('com o painel aberto, criar uma atividade passa o painel para a atividade nova', async () => {
+    render(<ToastProvider><PlanilhaCustosView {...props} canEditLinhas /></ToastProvider>)
+    fireEvent.click(screen.getByRole('button', { name: 'Detalhes de 1.1.1 Atividade 1' }))
+    await screen.findByRole('region', { name: 'Detalhes de 1.1.1 Atividade 1' }, { timeout: 3000 })
+    fireEvent.click(screen.getByRole('button', { name: 'Adicionar atividade abaixo de 1.1.1 Atividade 1' }))
+    expect(await screen.findByRole('region', { name: /Detalhes de 1\.1\.2/ }, { timeout: 3000 })).toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'Detalhes de 1.1.1 Atividade 1' })).toBeNull()
+  })
+
+  it('com o painel fechado, criar uma atividade não abre o painel', () => {
+    render(<ToastProvider><PlanilhaCustosView {...props} canEditLinhas /></ToastProvider>)
+    fireEvent.click(screen.getByRole('button', { name: 'Adicionar atividade abaixo de 1.1.1 Atividade 1' }))
+    expect(screen.queryByRole('region', { name: /Detalhes de/ })).toBeNull()
+  })
+
   it('atividade nova salva os campos usando o ID definitivo retornado pela EAP', async () => {
     render(<ToastProvider><PlanilhaCustosView {...props} canEditLinhas /></ToastProvider>)
     fireEvent.click(screen.getByRole('button', { name: 'Adicionar atividade abaixo de 1.1.1 Atividade 1' }))

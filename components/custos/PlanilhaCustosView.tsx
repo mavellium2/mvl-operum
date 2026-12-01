@@ -394,14 +394,17 @@ export default function PlanilhaCustosView({
     }
     setFaseAExcluir(fase)
   }, [toast])
+  // Com o painel de detalhes aberto, a atividade recém-criada passa a ser a do painel.
+  const mostrarNovaNoPainel = useCallback((tempId: string) => setDetalheId(atual => atual ? tempId : atual), [])
   const inserirAtividade = useCallback((linha: { tipo: 'irmao' | 'filho'; refId: string } | null) => {
     if (!linha) return
-    setStructureOps(previous => {
-      const fase = previewStructure(structureSource, previous).find(f => f.nodeId === linha.refId || f.atividades.some(a => a.nodeId === linha.refId))
-      if (!fase) return previous
-      return [...previous, { id: crypto.randomUUID(), kind: 'create-activity', title: 'Nova atividade', tempId: `novo-${crypto.randomUUID()}`, refId: linha.tipo === 'irmao' ? linha.refId : fase.nodeId, relation: linha.tipo }]
-    })
-  }, [structureSource])
+    const fase = previewStructure(structureSource, structureOps).find(f => f.nodeId === linha.refId || f.atividades.some(a => a.nodeId === linha.refId))
+    if (!fase) return
+    // O id provisório nasce fora do updater: o painel precisa do mesmo id que entra na fila.
+    const tempId = `novo-${crypto.randomUUID()}`
+    setStructureOps(previous => [...previous, { id: crypto.randomUUID(), kind: 'create-activity', title: 'Nova atividade', tempId, refId: linha.tipo === 'irmao' ? linha.refId : fase.nodeId, relation: linha.tipo }])
+    mostrarNovaNoPainel(tempId)
+  }, [structureSource, structureOps, mostrarNovaNoPainel])
   const acoes = useMemoAcoes(canEditLinhas, inserirAtividade, setExcluindo, pedirExclusaoFase, (nodeId, targetId, position) => {
     setStructureOps(previous => [...previous, { id: crypto.randomUUID(), kind: 'move', nodeId, targetId, position }])
     return Promise.resolve(true)
@@ -431,9 +434,11 @@ export default function PlanilhaCustosView({
   }, [rootId, toast, structureSource])
   const confirmarNovaLinha = useCallback(async (titulo: string) => {
     if (!novaLinha) return
-    setStructureOps(previous => [...previous, { id: crypto.randomUUID(), kind: 'create-activity', title: titulo, tempId: `novo-${crypto.randomUUID()}`, refId: novaLinha.refId, relation: novaLinha.tipo }])
+    const tempId = `novo-${crypto.randomUUID()}`
+    setStructureOps(previous => [...previous, { id: crypto.randomUUID(), kind: 'create-activity', title: titulo, tempId, refId: novaLinha.refId, relation: novaLinha.tipo }])
     setNovaLinha(null)
-  }, [novaLinha])
+    mostrarNovaNoPainel(tempId)
+  }, [novaLinha, mostrarNovaNoPainel])
   const cancelarNovaLinha = useCallback(() => setNovaLinha(null), [])
   async function confirmarExclusao() {
     if (!excluindo) return

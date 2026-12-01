@@ -18,6 +18,7 @@ funcionalidade depois disso é uma versão MINOR.
 - **IA plugável:** qualquer provedor pode ser conectado pelas variáveis `IA_PROVEDOR`, `IA_MODELO`, `IA_API_KEY` e, opcionalmente, `IA_BASE_URL` e `IA_MAX_TOKENS`: Claude (Anthropic), OpenAI, Gemini, Groq, OpenRouter, DeepSeek, Mistral, modelos locais (Ollama, LM Studio) ou qualquer serviço compatível com OpenAI. Sem dependência nova de produção. Sem `IA_PROVEDOR`, a tela avisa que a IA está desligada.
 - **EAP, atalhos invertidos:** com um elemento selecionado, **Enter** cria um filho e **Tab** cria um irmão (antes era o contrário). Durante a edição do nome, Tab confirma e cria um irmão, e Enter só confirma. Shift+Tab continua voltando ao pai. Menus, ajuda e dica da tela mostram os novos atalhos.
 - **Menu Documentação só expande:** clicar em "Documentação" no menu do projeto agora apenas abre ou fecha a lista de documentos, sem abrir nenhuma tela. A tela abre quando a pessoa escolhe um documento.
+- **Planilha de custos, painel acompanha a atividade nova:** com o painel de detalhes aberto, criar uma atividade (pelo "+" da linha ou da macrofase) passa o painel para a atividade recém-criada. Com o painel fechado, nada muda.
 - **Banco:** nova tabela `MapaMental` (migration `20261201120000_mapa_mental`).
 
 ## [1.64.0] — 2026-11-25
