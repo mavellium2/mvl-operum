@@ -702,7 +702,9 @@ export function wbsReducer(state: WbsTreeState, action: WbsAction): WbsTreeState
         ...state,
         nodes: action.payload.nodes,
         rootId: action.payload.rootId,
-        selectedNodeIds: [],
+        // A árvore do servidor chega ao voltar para a aba (Alt+Tab, outra janela): a seleção
+        // continua nos elementos que ainda existem, para os atalhos seguirem sem novo clique.
+        selectedNodeIds: state.selectedNodeIds.filter(id => id in action.payload.nodes),
         editingNodeId: null,
         focusNodeId: null,
         clipboard: { nodes: [], copiedStyle: null, actionType: null },

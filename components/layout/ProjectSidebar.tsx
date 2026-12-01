@@ -3,7 +3,7 @@
 import { Fragment, useState } from 'react'
 import SidebarNavLink from './SidebarNavLink'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
-import { Building2, Briefcase, LayoutDashboard, Columns3, UsersRound, Files, Network, Wallet, Settings2 } from 'lucide-react'
+import { Building2, Briefcase, BrainCircuit, LayoutDashboard, Columns3, UsersRound, Files, Network, Wallet, Settings2, Sparkles } from 'lucide-react'
 import { SECOES_ARQUIVOS } from '@/lib/arquivosProjeto'
 import { useProjectPermissions } from '@/components/permissoes/ProjectPermissions'
 import DocumentSidebar from '@/components/projetos/documentacao/DocumentSidebar'
@@ -29,19 +29,20 @@ export default function ProjectSidebar({ projetoId, projectName, canManageMember
     pathname === href || pathname.startsWith(href + '/') || (href === `/projetos/${projetoId}/documentacao` && (isAta || !!secaoArquivos))
   const docsHref = `/projetos/${projetoId}/documentacao`
   const naDocumentacao = isActive(docsHref)
-  // Clicar de novo em "Documentação" recolhe os documentos; volta a abrir ao clicar outra vez
-  // ou ao entrar de novo na Documentação vindo de outra tela.
-  const [docsRecolhidos, setDocsRecolhidos] = useState(false)
+  // Clicar em "Documentação" só expande ou recolhe a lista de documentos, sem abrir tela
+  // (ajustes de 01/12/2026); a tela abre ao escolher um documento. Entrar na Documentação
+  // por outro caminho (link, voltar do navegador) já mostra a lista aberta.
+  const [docsAbertos, setDocsAbertos] = useState(naDocumentacao)
   const [estavaNaDocumentacao, setEstavaNaDocumentacao] = useState(naDocumentacao)
   if (estavaNaDocumentacao !== naDocumentacao) {
     setEstavaNaDocumentacao(naDocumentacao)
-    if (!naDocumentacao) setDocsRecolhidos(false)
+    if (naDocumentacao) setDocsAbertos(true)
   }
-  const docsAbertos = naDocumentacao && !docsRecolhidos
 
   const navItems = [
     { href: `/projetos/${projetoId}/dashboard`, label: 'Dashboard', Icon: LayoutDashboard },
     { href: `/projetos/${projetoId}/sprints`, label: 'Sprints', Icon: Columns3 },
+    { href: `/projetos/${projetoId}/mapa-mental`, label: 'Mapa mental', Icon: BrainCircuit },
     { href: `/projetos/${projetoId}/wbs`, label: 'EAP / WBS', Icon: Network },
     { href: `/projetos/${projetoId}/documentacao`, label: 'Documentação', Icon: Files },
     { href: `/projetos/${projetoId}/planilha-custos`, label: 'Planilha de Custos', Icon: Wallet },
@@ -54,10 +55,11 @@ export default function ProjectSidebar({ projetoId, projectName, canManageMember
     ...(canManageGlobalCatalogs ? [
       { href: '/admin/cadastros/departamentos', label: 'Departamentos', Icon: Building2 },
       { href: '/admin/cadastros/funcoes', label: 'Funções', Icon: Briefcase },
+      { href: '/admin/inteligencia-artificial', label: 'Inteligência artificial', Icon: Sparkles },
     ] : []),
   ].filter(item => {
     if (item.label === 'Sprints' || item.label === 'Dashboard') return permissions.has('quadro:ver')
-    if (item.label === 'Documentação') return permissions.has('documentos:ver')
+    if (item.label === 'Documentação' || item.label === 'Mapa mental') return permissions.has('documentos:ver')
     if (item.label === 'Planilha de Custos') return permissions.has('planilha:ver')
     if (item.label === 'Stakeholders') return canManageMembers
     return true
@@ -97,17 +99,17 @@ export default function ProjectSidebar({ projetoId, projectName, canManageMember
                 label={label}
                 active={isActive(href)}
                 expanded={documentacao ? docsAbertos : undefined}
-                onClick={documentacao && naDocumentacao ? event => { event.preventDefault(); setDocsRecolhidos(v => !v) } : undefined}
+                onClick={documentacao ? event => { event.preventDefault(); setDocsAbertos(v => !v) } : undefined}
               ><Icon /></SidebarNavLink>
               {/* Documentos logo abaixo do item Documentação, quando ele está aberto. */}
               {documentacao && permissions.has('documentos:ver') && docsAbertos && (
                 <DocumentSidebar
                   embedded
                   projetoId={projetoId}
-                  activeDoc={secaoArquivos?.slug ?? (isAta ? 'atas' : searchParams.get('doc') ?? 'stakeholder')}
+                  activeDoc={!naDocumentacao ? '' : secaoArquivos?.slug ?? (isAta ? 'atas' : searchParams.get('doc') ?? 'stakeholder')}
                   onSelect={doc => {
                     if (Object.values(SECOES_ARQUIVOS).some(s => s.slug === doc)) router.push(`/projetos/${projetoId}/${doc}`)
-                    else if (secaoArquivos || isAta) router.push(`/projetos/${projetoId}/documentacao?doc=${encodeURIComponent(doc)}`)
+                    else if (!naDocumentacao || secaoArquivos || isAta) router.push(`/projetos/${projetoId}/documentacao?doc=${encodeURIComponent(doc)}`)
                     else router.replace(`/projetos/${projetoId}/documentacao?doc=${encodeURIComponent(doc)}`)
                   }}
                 />

@@ -198,8 +198,8 @@ PostgreSQL → auditoriaService → revalidatePath('/projetos/[projetoId]/wbs')
 
 | Tecla | Ação |
 | :-- | :-- |
-| `Enter` | Inserir irmão abaixo do selecionado |
-| `Tab` | Inserir filho do selecionado |
+| `Enter` | Inserir filho do selecionado |
+| `Tab` | Inserir irmão abaixo do selecionado |
 | `F2` / duplo-clique | Renomear inline (usa `components/ui/InlineEdit`) |
 | `Delete` / `Backspace` | Excluir nó (+ subárvore) com confirmação (`ConfirmDialog`) |
 | `↑ ↓ ← →` | Navegar entre nós |
@@ -341,7 +341,7 @@ Constantes: `W=160 H=60 DX=40 DY=60`.
 
 ### 6.3 Estados
 
-- **Vazio / primeira visita:** árvore com só o nó raiz "1" já criado + dica "Tab para filho, Enter para irmão".
+- **Vazio / primeira visita:** árvore com só o nó raiz "1" já criado + dica "Enter para filho, Tab para irmão".
 - **Carregando:** skeleton do canvas.
 - **Salvando:** indicador discreto na toolbar (não bloqueia edição — é otimista).
 - **Erro de save:** toast + reversão ao último snapshot.

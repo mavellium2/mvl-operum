@@ -330,6 +330,8 @@ Não existe database-per-service: **todos os 5 microsserviços apontam para o me
 | `Ata`, `AtaPresente`, `AtaAcao`, `AtaAnexo` | Atas de reunião: presentes (com assinatura), ações, anexos |
 | `WbsNode` (+ enum `WbsLayoutOrientation`) | Nós do canvas interativo de EAP/WBS |
 | `EapTemplate`, `EapDocument` | Templates e documentos gerados de EAP |
+| `IaConexao` | Conexões de IA da instituição, em ordem de uso (`ordem`): nome, provedor, modelo, chave de API cifrada (nunca exibida, nem o final), URL própria, limite de tokens, ativo, último teste (ADR-118) |
+| `MapaMental` (+ enum `MapaMentalSituacao`) | Mapas mentais gerados por IA a partir das fontes do projeto; Markdown como fonte de verdade, fontes citadas, provedor e modelo usados |
 
 ### Tabelas herdadas da versão anterior (ver detalhamento completo no histórico do doc)
 
@@ -569,6 +571,8 @@ Além das rotas acima (via gateway), o Next.js expõe rotas próprias para `Form
 | GET/PUT/POST | `/api/projects/:projetoId/eap` | Geração/edição do documento EAP |
 | GET/POST | `/api/projects/:projetoId/macro-fases` · PATCH/DELETE `/:faseId` | Macro-fases |
 | GET | `/api/projetos/:projetoId/planilha-custos/export` | Exportar planilha de custos |
+| POST | `/api/projetos/:projetoId/mapas-mentais` | Gera um mapa mental com a IA configurada e devolve o texto em streaming (NDJSON: `inicio`, `texto`, `fim`/`erro`); exige `documentos:editar` |
+| POST | `/api/projetos/:projetoId/mapas-mentais/:mapaId/ramo` | Expande, resume ou regenera um ramo do mapa com a IA, em streaming (NDJSON); não grava; exige `documentos:editar` |
 
 ---
 
@@ -646,6 +650,17 @@ Ao sair de um documento com alterações que ainda não viraram versão, o `Edit
 
 ### `/projetos/:id/wbs`
 Canvas interativo de EAP/WBS: árvore de nós com layout dinâmico, pan/scroll, cálculo de código hierárquico, rollup de custos/prazos, export SVG/MSPDI.
+
+### `/projetos/:id/mapa-mental`
+Mapa mental com IA (SDD `docs/specs/mapa-mental-ia.md`, ADR-117), na experiência do Mapify. Fase 1 implementada: o usuário escolhe as fontes do projeto, a estrutura (Base para EAP, Visão geral, Livre), o nível de detalhe e uma instrução livre. A IA devolve Markdown hierárquico com citações `[F1]`, que o navegador desenha enquanto chega: raiz no centro, ramos coloridos dos dois lados, recolher e expandir, zoom e arrasto (`components/mapaMental/`, `lib/mapaMental/markdown.ts` e `layout.ts`). A IA não cria nem altera a EAP: o usuário consulta o mapa e monta a EAP à mão. Visível com `documentos:ver`; gerar e excluir exigem `documentos:editar`.
+
+- **Fontes** (`services/mapaMentalService.ts`): cadastro do projeto, versões **aprovadas** de Termo de Abertura, Declaração do Escopo, Canvas, Lições aprendidas e de cada risco, e as atas com ações. Avaliação de R.H., Registro de Stakeholders, Capa e EAP nunca são enviados. O conteúdo vira texto (`lib/mapaMental/fontesTexto.ts`), delimitado em `<fonte ref="F1">` e limitado a 150 mil caracteres; o prompt manda ignorar instruções dentro das fontes.
+- **Geração:** a rota cria `MapaMental` em `GERANDO`, transmite os pedaços e grava o resultado como `PRONTO`, `ERRO` ou `CANCELADO` (o cancelamento do navegador aborta a chamada ao provedor e guarda o que chegou). Uma geração `GERANDO` do mesmo usuário com menos de 10 min bloqueia outra.
+- **IA plugável** (`lib/ia/`): o contrato `ProvedorIa.gerarTexto` (streaming) é o único que a funcionalidade conhece. Adaptadores com `fetch`, sem SDK: `anthropic` (Messages API) e o compatível com OpenAI, com presets `openai`, `gemini`, `groq`, `openrouter`, `deepseek`, `mistral`, `ollama`, `lmstudio` e `openai-compativel`; `fake` devolve um mapa de exemplo fora de produção. `resolverConfigIa(tenantId)` (`lib/ia/config.ts`) é o único ponto que decide a configuração: `resolverCandidatosIa` devolve, em ordem, a conexão escolhida no Mapa mental, as conexões ativas da instituição pela ordem de uso (`IaConexao.ordem`, cadastradas em `/admin/inteligencia-artificial` pelo administrador, com a chave cifrada em AES-256-GCM, ADR-118) e, por último, a do servidor; `gerarComReserva` (`lib/ia/reserva.ts`) passa para a próxima se uma falhar antes de responder e a falha é gravada na conexão, que sai da frente da fila até ser corrigida e testada (`ordemEfetiva`) (`IA_PROVEDOR`, `IA_MODELO`, `IA_API_KEY`, `IA_BASE_URL`, `IA_MAX_TOKENS`). Sem nenhuma, a tela avisa que a IA está desligada. URL própria de instituição só para hosts em `IA_HOSTS_PERMITIDOS`. A chave nunca vai ao navegador. Pendente (fases 4 e 5 do SDD): chat com o mapa, PDFs como fonte e exportação.
+- **Edição (fase 3):** com `documentos:editar`, o mapa aberto vira editor (`components/mapaMental/MapaMentalEditor.tsx`): selecionar, editar o texto, criar, excluir, arrastar um tópico para outro ramo, atalhos de teclado do Xmind e desfazer/refazer na sessão. As operações são funções puras sobre a árvore com ids estáveis (`lib/mapaMental/edicao.ts`), serializada de volta para Markdown. O salvamento é automático (`salvarMapaMentalAction` → `salvarMapa`) e usa `updatedAt` como versão: se outra pessoa salvou antes, responde conflito e o editor oferece recarregar, sem sobrescrever.
+- **Triagem:** a equipe marca cada tópico como "entra no projeto" ou "descartado" (`NoMapa.situacao`), gravado no próprio Markdown como `[x]`/`[-]` no início do texto (`lerSituacao` em `lib/mapaMental/markdown.ts`). Descendentes de um ramo descartado aparecem descartados; o editor mostra o progresso (`resumoTriagem`) e oculta os descartados (`semDescartados`). É dessa seleção que a equipe monta a EAP.
+- **Pedido livre e barra do assistente (como no Mapify):** o pedido escrito é a entrada principal (`opcoes.instrucoes`); fontes do projeto são opcionais. Na raiz, as ações resumir, detalhar, traduzir, regenerar e pedido livre valem para o mapa inteiro: o prompt de sistema é o da geração e a resposta é o mapa completo, que substitui a árvore com desfazer.
+- **IA por ramo:** `POST /api/projetos/:projetoId/mapas-mentais/:mapaId/ramo` (`prepararAcaoRamo`) expande, resume ou regenera um ramo. Recebe o Markdown atual do editor e o id posicional do ramo, envia à IA o caminho, o ramo, o mapa e as mesmas fontes da geração, e devolve a lista em streaming (NDJSON). Não grava: o editor mostra os tópicos enquanto chegam, aplica no fim com desfazer e salva pelo fluxo normal.
 
 ### `/projetos/:id/atas`, `/atas/nova`, `/atas/:ataId`
 Atas de reunião: lista, criação e detalhe com presentes (assinatura), ações e anexos. Exportável via `/api/atas/:ataId/export`.

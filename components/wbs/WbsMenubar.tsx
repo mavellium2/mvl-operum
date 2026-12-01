@@ -86,9 +86,9 @@ function ShortcutsTable() {
       title: 'Navegação',
       rows: [
         ['↑ ↓ ← →', 'Navegar entre elementos'],
-        ['Tab', 'Inserir elemento filho (desce nível)'],
+        ['Enter', 'Inserir elemento filho (desce nível)'],
+        ['Tab', 'Inserir elemento irmão'],
         ['Shift+Tab', 'Voltar ao nível pai'],
-        ['Enter', 'Inserir elemento irmão'],
         ['F2 / Duplo clique', 'Renomear elemento'],
         ['[ / ]', 'Recolher / expandir elemento'],
         ['Digitar', 'Clicar e digitar já troca o texto'],
@@ -208,8 +208,8 @@ function ManualContent() {
           <ol className="space-y-5">
             {[
               ['O elemento raiz', 'Ao abrir a ferramenta, um elemento raiz já existe com o código 1. Clique nele para selecioná-lo e pressione F2 para renomear com o nome do seu projeto.'],
-              ['Criar o primeiro nível', 'Com o elemento raiz selecionado, pressione Tab para criar um filho (código 1.1). Repita para cada entrega principal do projeto.'],
-              ['Decompor em pacotes de trabalho', 'Selecione qualquer elemento e pressione Tab para adicionar um filho, ou Enter para adicionar um irmão no mesmo nível. Continue até que cada folha represente um pacote de trabalho mensurável.'],
+              ['Criar o primeiro nível', 'Com o elemento raiz selecionado, pressione Enter para criar um filho (código 1.1). Repita para cada entrega principal do projeto.'],
+              ['Decompor em pacotes de trabalho', 'Selecione qualquer elemento e pressione Enter para adicionar um filho, ou Tab para adicionar um irmão no mesmo nível. Continue até que cada folha represente um pacote de trabalho mensurável.'],
               ['Definir custos e duração', 'Selecione um elemento folha (sem filhos) e abra Elemento → Propriedades. Informe custo e duração em dias. Os elementos pai calculam automaticamente o total dos filhos.'],
               ['Ajustar o visual', 'Selecione um ou mais elementos e acesse Elemento → Estilo para personalizar cores, bordas e fonte. Use Ctrl+Shift+C para copiar o estilo a outros elementos.'],
               ['Exportar', 'Use Download → Figura para exportar como imagem (.svg ou .png). Use Download → MS Project XML para importar no Microsoft Project ou ferramentas compatíveis com o formato MSPDI.'],
@@ -389,8 +389,8 @@ export default function WbsMenubar({
     {
       title: 'Elemento',
       items: [
-        { label: 'Inserir Filho (Tab)', icon: <CornerDownRight className="w-4 h-4" />, onClick: () => { if (firstSelected) dispatch({ type: 'INSERT_CHILD', payload: { parentId: firstSelected } }) }, disabled: !firstSelected || !canEdit },
-        { label: 'Inserir Irmão (Enter)', icon: <Plus className="w-4 h-4" />, onClick: () => { if (firstSelected && selectedNode?.parentId) dispatch({ type: 'INSERT_SIBLING', payload: { siblingId: firstSelected } }) }, disabled: !firstSelected || !selectedNode?.parentId || !canEdit },
+        { label: 'Inserir Filho (Enter)', icon: <CornerDownRight className="w-4 h-4" />, onClick: () => { if (firstSelected) dispatch({ type: 'INSERT_CHILD', payload: { parentId: firstSelected } }) }, disabled: !firstSelected || !canEdit },
+        { label: 'Inserir Irmão (Tab)', icon: <Plus className="w-4 h-4" />, onClick: () => { if (firstSelected && selectedNode?.parentId) dispatch({ type: 'INSERT_SIBLING', payload: { siblingId: firstSelected } }) }, disabled: !firstSelected || !selectedNode?.parentId || !canEdit },
         { label: 'Renomear (F2)', icon: <PencilLine className="w-4 h-4" />, onClick: () => { if (firstSelected) dispatch({ type: 'SET_EDITING', payload: { nodeId: firstSelected } }) }, disabled: !firstSelected },
         { label: 'Recolher/Expandir ([ / ])', icon: <ChevronsUpDown className="w-4 h-4" />, onClick: () => { if (firstSelected && selectedNode) dispatch({ type: 'SET_COLLAPSED', payload: { nodeId: firstSelected, collapsed: !selectedNode.collapsed } }) }, disabled: !selectedNode?.childrenIds.length || !canEdit },
         { label: 'Remover (Delete)', icon: <Trash2 className="w-4 h-4" />, onClick: onRequestDelete, disabled: !canDelete || !canEdit },

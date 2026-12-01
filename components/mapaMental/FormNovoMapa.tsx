@@ -1,0 +1,150 @@
+'use client'
+
+import './mapa-mental.css'
+import { useRef, useState, type KeyboardEvent } from 'react'
+import { ArrowUp, BrainCircuit, Compass, FileText, Network, ShieldAlert, Sparkles } from 'lucide-react'
+import GlassButton from '@/components/ui/GlassButton'
+import GlassPopover from '@/components/ui/GlassPopover'
+import OpcoesMultiplas from '@/components/ui/OpcoesMultiplas'
+import Select from '@/components/ui/Select'
+import { FieldGroup, Textarea } from '@/components/ui/Field'
+import { DETALHES, ESTRUTURAS, type Detalhe, type Estrutura } from '@/lib/mapaMental/prompt'
+import type { FonteDisponivel } from '@/services/mapaMentalService'
+import type { OpcaoModeloIa } from '@/services/iaConfigService'
+
+export interface PedidoNovoMapa { fontes: string[]; detalhe: Detalhe; estrutura: Estrutura; instrucoes?: string; conexaoId?: string }
+
+const EXEMPLO_PEDIDO = `Personagem: você é um gerente de projetos experiente.
+Ação: liste as tarefas necessárias para entregar o aplicativo da horta comunitária.
+Contexto: inclua levantamento de requisitos, protótipo, desenvolvimento, testes e implantação.
+Expectativa: dicas para não atrasar a entrega e riscos a acompanhar.`
+
+/** Sugestões de partida, como na tela inicial do ChatGPT, Claude e Gemini. Só preenchem o pedido. */
+const SUGESTOES: { Icone: typeof Network; titulo: string; descricao: string; pedido: string; estrutura: Estrutura; documentos: boolean }[] = [
+  { Icone: Network, titulo: 'Tarefas para montar a EAP', descricao: 'Entregas, fases e tarefas a partir dos documentos', estrutura: 'eap', documentos: true,
+    pedido: 'Liste as entregas, fases e tarefas necessárias para realizar este projeto, para a equipe analisar e montar a EAP.' },
+  { Icone: Compass, titulo: 'Visão geral do projeto', descricao: 'Objetivos, escopo, cronograma e envolvidos', estrutura: 'visao', documentos: true,
+    pedido: 'Resuma o projeto: objetivos, escopo, requisitos, cronograma, partes interessadas, premissas e restrições.' },
+  { Icone: ShieldAlert, titulo: 'Riscos e como evitá-los', descricao: 'O que pode dar errado e o que fazer', estrutura: 'livre', documentos: true,
+    pedido: 'Mapeie os riscos do projeto, agrupados por tema, com causas, sinais de alerta e ações para evitar ou reduzir cada um.' },
+  { Icone: Sparkles, titulo: 'Exemplo no estilo Mapify', descricao: 'Personagem, ação, contexto e expectativa', estrutura: 'livre', documentos: false,
+    pedido: EXEMPLO_PEDIDO },
+]
+
+export default function FormNovoMapa({ fontes, modelos = [], gerando, onGerar }: {
+  fontes: FonteDisponivel[]
+  /** Conexões de IA da instituição: o seletor aparece quando há mais de uma. */
+  modelos?: OpcaoModeloIa[]
+  gerando: boolean
+  onGerar: (pedido: PedidoNovoMapa) => void
+}) {
+  const [selecionadas, setSelecionadas] = useState<string[]>([])
+  const [detalhe, setDetalhe] = useState<Detalhe>('medio')
+  const [estrutura, setEstrutura] = useState<Estrutura>('livre')
+  const [pedido, setPedido] = useState('')
+  const [conexaoId, setConexaoId] = useState(() => (modelos.find(m => m.padrao) ?? modelos[0])?.id ?? '')
+  const [docsAberto, setDocsAberto] = useState(false)
+  const botaoDocs = useRef<HTMLButtonElement>(null)
+  const campo = useRef<HTMLTextAreaElement>(null)
+
+  const pode = !gerando && (!!pedido.trim() || selecionadas.length > 0)
+  const enviar = () => {
+    if (!pode) return
+    onGerar({ fontes: selecionadas, detalhe, estrutura, instrucoes: pedido.trim() || undefined, ...(conexaoId ? { conexaoId } : {}) })
+  }
+  const grupos = [...fontes.reduce((m, f) => m.set(f.grupo, [...(m.get(f.grupo) ?? []), f]), new Map<string, FonteDisponivel[]>())]
+
+  const usarSugestao = (s: typeof SUGESTOES[number]) => {
+    setPedido(s.pedido)
+    setEstrutura(s.estrutura)
+    setSelecionadas(s.documentos ? fontes.filter(f => f.padrao).map(f => f.id) : [])
+    campo.current?.focus()
+  }
+
+  return (
+    <form className="mm-novo" aria-busy={gerando} onSubmit={e => { e.preventDefault(); enviar() }}>
+      <div className="mm-novo__centro">
+        <span className="mm-novo__marca" aria-hidden="true"><BrainCircuit size={26} /></span>
+        <h2 className="mm-novo__titulo">O que vamos mapear?</h2>
+        <p className="mm-novo__subtitulo">A IA organiza as ideias num mapa mental: o norte da equipe e a base para a EAP.</p>
+        <ul className="mm-novo__sugestoes" aria-label="Sugestões">
+          {SUGESTOES.map(s => (
+            <li key={s.titulo}>
+              <GlassButton variant="custom" className="mm-sugestao" disabled={gerando} onClick={() => usarSugestao(s)}>
+                <s.Icone size={18} aria-hidden="true" className="mm-sugestao__icone" />
+                <span className="mm-sugestao__titulo">{s.titulo}</span>
+                <span className="mm-sugestao__descricao">{s.descricao}</span>
+              </GlassButton>
+            </li>
+          ))}
+        </ul>
+      </div>
+
+      {/* Campo composto: a moldura, o foco e o hover vêm do FieldGroup (Field.css). */}
+      <FieldGroup className="mm-composer" aria-disabled={gerando || undefined}>
+        <label htmlFor="mm-pedido" className="sr-only">O que você quer mapear?</label>
+        <Textarea
+          ref={campo}
+          data-field-embedded
+          id="mm-pedido"
+          rows={3}
+          maxLength={4000}
+          value={pedido}
+          disabled={gerando}
+          onChange={e => setPedido(e.target.value)}
+          onKeyDown={(e: KeyboardEvent<HTMLTextAreaElement>) => {
+            if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); enviar() }
+          }}
+          placeholder="Descreva o que você quer mapear: quem a IA deve ser, o que fazer, o contexto e o que espera do resultado…"
+          className="mm-composer__campo"
+        />
+        <div className="mm-composer__barra">
+          <GlassButton ref={botaoDocs} variant="custom" className="mm-pilula" disabled={gerando || !fontes.length}
+            aria-haspopup="dialog" aria-expanded={docsAberto} onClick={() => setDocsAberto(v => !v)}
+            title={fontes.length ? 'Usar documentos do projeto como contexto' : 'O projeto ainda não tem documentos para a IA ler'}>
+            <FileText size={14} aria-hidden="true" />
+            Documentos
+            {selecionadas.length > 0 && <span className="mm-pilula__contador">{selecionadas.length}</span>}
+          </GlassButton>
+          <div className="mm-pilula-select" title="Como organizar o mapa">
+            <Select compact searchable={false} ariaLabel="Organização do mapa" value={estrutura} disabled={gerando}
+              onChange={v => { if (v) setEstrutura(v as Estrutura) }}
+              options={(Object.keys(ESTRUTURAS) as Estrutura[]).map(v => ({ value: v, label: ESTRUTURAS[v] }))} />
+          </div>
+          <div className="mm-pilula-select" title="Nível de detalhe">
+            <Select compact searchable={false} ariaLabel="Nível de detalhe" value={detalhe} disabled={gerando}
+              onChange={v => { if (v) setDetalhe(v as Detalhe) }}
+              options={(Object.keys(DETALHES) as Detalhe[]).map(v => ({ value: v, label: DETALHES[v] }))} />
+          </div>
+          <span className="flex-1" />
+          {modelos.length > 1 && (
+            <div className="mm-pilula-select mm-pilula-select--modelo" title="Modelo de IA">
+              <Select compact searchable={false} ariaLabel="Modelo de IA" value={conexaoId} disabled={gerando}
+                onChange={v => setConexaoId(v)}
+                options={modelos.map(m => ({ value: m.id, label: m.nome, description: `${m.rotulo} · ${m.modelo}${m.padrao ? ' · padrão' : ''}`, icone: <Sparkles size={13} aria-hidden="true" /> }))} />
+            </div>
+          )}
+          <GlassButton type="submit" variant="custom" className="mm-enviar" disabled={!pode} aria-label="Gerar mapa" title="Gerar mapa (Enter)">
+            {gerando ? <span className="mm-enviar__girando" aria-hidden="true" /> : <ArrowUp size={18} strokeWidth={2.5} aria-hidden="true" />}
+          </GlassButton>
+        </div>
+      </FieldGroup>
+
+      <GlassPopover open={docsAberto} onClose={() => setDocsAberto(false)} anchor={botaoDocs} label="Documentos do projeto">
+        <div className="mb-3 flex items-baseline justify-between gap-3">
+          <p className="text-sm font-semibold text-slate-800">Documentos do projeto</p>
+          <GlassButton variant="ghost" className="glass-button--small" onClick={() => setSelecionadas(selecionadas.length === fontes.length ? [] : fontes.map(f => f.id))}>
+            {selecionadas.length === fontes.length ? 'Limpar' : 'Marcar todos'}
+          </GlassButton>
+        </div>
+        <p className="mb-3 text-xs text-slate-500">A IA usa os documentos marcados como contexto, além do seu pedido. Só versões aprovadas entram.</p>
+        {grupos.map(([grupo, itens]) => (
+          <OpcoesMultiplas key={grupo} legenda={grupo}
+            opcoes={itens.map(f => ({ value: f.id, label: f.titulo }))}
+            valores={selecionadas.filter(id => itens.some(f => f.id === id))}
+            onChange={marcadas => setSelecionadas(atual => [...atual.filter(id => !itens.some(f => f.id === id)), ...marcadas])} />
+        ))}
+      </GlassPopover>
+    </form>
+  )
+}

@@ -1,0 +1,256 @@
+'use client'
+
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { ArrowLeft, Maximize2, Minimize2, PanelLeftOpen, Square, SquarePen } from 'lucide-react'
+import GlassButton from '@/components/ui/GlassButton'
+import EmptyState from '@/components/ui/EmptyState'
+import HistoricoMapas, { useHistoricoAberto } from './HistoricoMapas'
+import { useToast } from '@/components/ui/Toast'
+import MapaMentalCanvas from './MapaMentalCanvas'
+import MapaMentalEditor from './MapaMentalEditor'
+import FormNovoMapa, { type PedidoNovoMapa } from './FormNovoMapa'
+import { markdownParaArvore } from '@/lib/mapaMental/markdown'
+import { excluirMapaMentalAction, listarMapasMentaisAction, obterMapaMentalAction } from '@/app/actions/mapaMental'
+import type { FonteDisponivel, FonteUsada, MapaMentalResumo } from '@/services/mapaMentalService'
+import type { OpcaoModeloIa } from '@/services/iaConfigService'
+import type { EventoGeracao } from '@/app/api/projetos/[projetoId]/mapas-mentais/route'
+
+
+interface Aberto { id: string | null; markdown: string; fontes: FonteUsada[]; erro: string | null; situacao: MapaMentalResumo['situacao']; versao?: string }
+
+export default function MapaMentalTela({ projetoId, fontes, mapasIniciais, podeGerar, provedor, modelos = [] }: {
+  projetoId: string
+  fontes: FonteDisponivel[]
+  mapasIniciais: MapaMentalResumo[]
+  podeGerar: boolean
+  /** Provedor configurado ("Anthropic (Claude) · modelo"); null = IA desligada. */
+  provedor: string | null
+  /** Conexões de IA para o seletor de modelo (a padrão primeiro). */
+  modelos?: OpcaoModeloIa[]
+}) {
+  const { toast } = useToast()
+  const [mapas, setMapas] = useState(mapasIniciais)
+  const [modo, setModo] = useState<'novo' | 'mapa'>(mapasIniciais.length && mapasIniciais[0].situacao !== 'GERANDO' ? 'mapa' : 'novo')
+  const [aberto, setAberto] = useState<Aberto | null>(null)
+  const [carregando, setCarregando] = useState(false)
+  const [gerando, setGerando] = useState(false)
+  const [aviso, setAviso] = useState('')
+  const cancelar = useRef<AbortController | null>(null)
+
+  useEffect(() => () => cancelar.current?.abort(), [])
+
+  const atualizarLista = useCallback(async () => {
+    const r = await listarMapasMentaisAction(projetoId)
+    if ('mapas' in r) setMapas(r.mapas)
+  }, [projetoId])
+
+  const abrir = useCallback(async (id: string) => {
+    if (gerando) return
+    setModo('mapa'); setCarregando(true); setAviso('')
+    const r = await obterMapaMentalAction(projetoId, id)
+    setCarregando(false)
+    if ('error' in r) { toast(r.error ?? 'Erro ao abrir o mapa mental', 'error'); return }
+    setAberto({ id: r.mapa.id, markdown: r.mapa.markdown, fontes: r.mapa.fontes, erro: r.mapa.erro, situacao: r.mapa.situacao, versao: r.mapa.versao })
+  }, [gerando, projetoId, toast])
+
+  // Abre o mapa mais recente ao entrar na tela.
+  const abriuInicial = useRef(false)
+  useEffect(() => {
+    if (abriuInicial.current || modo !== 'mapa' || !mapasIniciais[0]) return
+    abriuInicial.current = true
+    void abrir(mapasIniciais[0].id)
+  }, [abrir, mapasIniciais, modo])
+
+  const gerar = async (pedido: PedidoNovoMapa) => {
+    if (gerando) return
+    const controle = new AbortController()
+    cancelar.current = controle
+    let idGerado: string | null = null
+    setGerando(true); setAviso(''); setModo('mapa')
+    setAberto({ id: null, markdown: '', fontes: [], erro: null, situacao: 'GERANDO' })
+    try {
+      const res = await fetch(`/api/projetos/${projetoId}/mapas-mentais`, {
+        method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(pedido), signal: controle.signal,
+      })
+      if (!res.ok || !res.body) {
+        const msg = ((await res.json().catch(() => null)) as { error?: string } | null)?.error ?? 'Não foi possível gerar o mapa mental.'
+        setAberto(null); setModo('novo'); toast(msg, 'error')
+        return
+      }
+      const leitor = res.body.getReader()
+      const decoder = new TextDecoder()
+      let buffer = ''
+      let fim: EventoGeracao | null = null
+      while (true) {
+        const { value, done } = await leitor.read()
+        if (done) break
+        buffer += decoder.decode(value, { stream: true })
+        const linhas = buffer.split('\n')
+        buffer = linhas.pop() ?? ''
+        let texto = ''
+        for (const linha of linhas) {
+          if (!linha.trim()) continue
+          const e = JSON.parse(linha) as EventoGeracao
+          if (e.t === 'texto') texto += e.v
+          else if (e.t === 'inicio') {
+            idGerado = e.mapaId
+            setAberto(a => a && { ...a, id: e.mapaId, fontes: e.fontes as FonteUsada[] })
+            if (e.truncado) setAviso('As fontes passaram do limite de tamanho; o fim do texto não foi enviado à IA.')
+          } else if (e.t === 'aviso') {
+            setAviso(e.v)
+            toast(e.v, 'warning')
+          } else fim = e
+        }
+        if (texto) setAberto(a => a && { ...a, markdown: a.markdown + texto })
+      }
+      if (fim?.t === 'erro') { setAberto(a => a && { ...a, situacao: 'ERRO', erro: fim.v }); toast(fim.v, 'error') }
+      else if (fim?.t === 'fim') { setAberto(a => a && { ...a, situacao: 'PRONTO' }); toast('Mapa mental gerado.', 'success') }
+    } catch (e) {
+      if (controle.signal.aborted) { setAberto(a => a && { ...a, situacao: 'CANCELADO' }); toast('Geração cancelada. O que já chegou foi guardado.', 'warning') }
+      else toast(e instanceof Error ? e.message : 'Falha ao gerar o mapa mental.', 'error')
+    } finally {
+      cancelar.current = null
+      setGerando(false)
+      void atualizarLista()
+      // Depois de gravado, lê a versão para o editor poder salvar as edições.
+      const mapaId = idGerado
+      if (mapaId) {
+        const r = await obterMapaMentalAction(projetoId, mapaId)
+        if ('mapa' in r) setAberto(a => a && a.id === mapaId ? { ...a, markdown: r.mapa.markdown, situacao: r.mapa.situacao, erro: r.mapa.erro, versao: r.mapa.versao } : a)
+      }
+    }
+  }
+
+  const excluir = async (id: string) => {
+    const r = await excluirMapaMentalAction(projetoId, id)
+    if ('error' in r) { toast(r.error ?? 'Erro ao excluir', 'error'); return }
+    setMapas(m => m.filter(x => x.id !== id))
+    if (aberto?.id === id) { setAberto(null); setModo('novo') }
+  }
+
+  const raiz = useMemo(() => aberto ? markdownParaArvore(aberto.markdown, gerando ? 'Lendo as fontes…' : 'Mapa mental') : null, [aberto, gerando])
+  const titulosFontes = useMemo(() => Object.fromEntries((aberto?.fontes ?? []).map(f => [f.ref, f.titulo])), [aberto?.fontes])
+
+  // Tela cheia: o mapa cobre a janela (esconde o menu do Operum) e o navegador entra em tela
+  // cheia na página inteira, para os menus em portal (seletor, idiomas) continuarem visíveis.
+  const [foco, setFoco] = useState(false)
+  useEffect(() => {
+    const sair = () => { if (!document.fullscreenElement) setFoco(false) }
+    document.addEventListener('fullscreenchange', sair)
+    return () => document.removeEventListener('fullscreenchange', sair)
+  }, [])
+  useEffect(() => {
+    if (!foco) return
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape' && !document.fullscreenElement && !e.defaultPrevented) setFoco(false) }
+    document.addEventListener('keydown', esc)
+    return () => document.removeEventListener('keydown', esc)
+  }, [foco])
+  const alternarFoco = () => {
+    if (foco) { setFoco(false); if (document.fullscreenElement) void document.exitFullscreen().catch(() => {}) }
+    else { setFoco(true); void document.documentElement.requestFullscreen?.().catch(() => {}) }
+  }
+
+  const tituloAtual = modo === 'novo' ? 'Novo mapa' : mapas.find(m => m.id === aberto?.id)?.titulo ?? (gerando ? 'Gerando…' : 'Mapa mental')
+  // Histórico lateral (como o do ChatGPT e do Gemini), que se recolhe como o menu do Operum.
+  const [historicoAberto, setHistoricoAberto] = useHistoricoAberto()
+  const podeCriar = podeGerar && !!provedor
+  const novoMapa = () => { setModo('novo'); setAberto(null) }
+  /** Início da barra do topo: com o histórico recolhido, abrir e Novo mapa ficam aqui. */
+  const seletor = (
+    <span className="flex min-w-0 items-center gap-1">
+      {!historicoAberto && (
+        <>
+          <GlassButton variant="icon" className="h-8 w-8" aria-label="Abrir a lista de mapas" title="Abrir a lista de mapas" aria-expanded={false} aria-controls="mm-historico" onClick={() => setHistoricoAberto(true)}>
+            <PanelLeftOpen size={16} aria-hidden="true" />
+          </GlassButton>
+          {podeCriar && modo !== 'novo' && (
+            <GlassButton variant="icon" className="h-8 w-8" aria-label="Novo mapa" title="Novo mapa" disabled={gerando} onClick={novoMapa}>
+              <SquarePen size={15} aria-hidden="true" />
+            </GlassButton>
+          )}
+        </>
+      )}
+      <span className="mm-topo__titulo" title={tituloAtual}>{tituloAtual}</span>
+    </span>
+  )
+  const botaoFoco = (
+    <GlassButton variant="icon" className="h-8 w-8" aria-pressed={foco} aria-label={foco ? 'Sair da tela cheia' : 'Tela cheia'} title={foco ? 'Sair da tela cheia (Esc)' : 'Tela cheia'} onClick={alternarFoco}>
+      {foco ? <Minimize2 size={15} aria-hidden="true" /> : <Maximize2 size={15} aria-hidden="true" />}
+    </GlassButton>
+  )
+  const aviso_ = gerando ? `Gerando com ${provedor ?? 'a IA'}… os ramos aparecem conforme chegam.${aviso ? ` ${aviso}` : ''}`
+    : aberto?.erro ? `A geração falhou: ${aberto.erro}`
+    : aberto?.situacao === 'CANCELADO' ? 'Geração cancelada: o mapa mostra só o que chegou.'
+    : aviso
+
+  return (
+    <section className={`mm-tela ${foco ? 'mm-tela--foco' : ''}`} aria-label="Mapa mental">
+      {/* Um só card: histórico e mapa dividem a moldura, separados por uma linha (como no ChatGPT). */}
+      <div className="mm-tela__card">
+      {historicoAberto && (
+        <HistoricoMapas
+          mapas={mapas} atualId={modo === 'mapa' ? aberto?.id ?? null : null} bloqueado={gerando} podeCriar={podeCriar}
+          onAbrir={id => void abrir(id)} onNovo={novoMapa} onExcluir={podeGerar ? excluir : undefined}
+          onFechar={() => setHistoricoAberto(false)}
+        />
+      )}
+      <div className="mm-tela__principal">
+      {modo === 'novo' ? (
+        <div className="mm-tela-novo">
+          <div className="mm-tela-novo__topo">
+            {seletor}
+            {mapas.length > 0 && (
+              <GlassButton variant="ghost" className="glass-button--small" onClick={() => void abrir(mapas[0].id)}><ArrowLeft size={14} aria-hidden="true" /> Voltar ao mapa</GlassButton>
+            )}
+            <span className="flex-1" />
+            {botaoFoco}
+          </div>
+          {!provedor ? (
+            <div className="grid flex-1 place-items-center"><EmptyState heading="A IA não está configurada" subtext="Peça ao administrador da instituição para conectar um provedor (Claude, OpenAI, Gemini, Ollama…) em Administração → Inteligência artificial." /></div>
+          ) : !podeGerar ? (
+            <div className="grid flex-1 place-items-center"><EmptyState heading="Sem permissão para gerar mapas" subtext="Gerar mapas mentais exige a permissão de editar documentos do projeto." /></div>
+          ) : (
+            <FormNovoMapa fontes={fontes} modelos={modelos} gerando={gerando} onGerar={p => void gerar(p)} />
+          )}
+        </div>
+      ) : carregando || !raiz ? (
+        <div className="flex h-full flex-col">
+          <div className="flex items-center gap-2 px-3 py-2">{seletor}<span className="flex-1" />{botaoFoco}</div>
+          <p className="grid flex-1 place-items-center text-sm text-[var(--ap-muted,#64748b)]">{carregando ? 'Abrindo o mapa…' : 'Escolha um mapa.'}</p>
+        </div>
+      ) : !gerando && podeGerar && aberto?.id && aberto.versao ? (
+        <MapaMentalEditor
+          key={`${aberto.id}:${aberto.versao}`}
+          projetoId={projetoId}
+          mapaId={aberto.id}
+          markdownInicial={aberto.markdown}
+          versaoInicial={aberto.versao}
+          titulosFontes={titulosFontes}
+          provedor={provedor}
+          cabecalho={seletor}
+          extras={botaoFoco}
+          aviso={aviso_ || undefined}
+          onTituloAlterado={titulo => setMapas(ms => ms.map(m => (m.id === aberto.id ? { ...m, titulo } : m)))}
+          onRecarregar={() => void abrir(aberto.id!)}
+        />
+      ) : (
+        <div className="relative h-full">
+          <MapaMentalCanvas key={aberto?.id ?? 'gerando'} raiz={raiz} titulosFontes={titulosFontes} gerando={gerando} className="h-full" />
+          <div className="mm-topo">
+            {seletor}
+            {aviso_ && <span role="status" className="mm-topo__aviso">{aviso_}</span>}
+            {gerando && (
+              <GlassButton variant="danger" className="glass-button--small" onClick={() => cancelar.current?.abort()}>
+                <Square size={13} aria-hidden="true" /> Cancelar
+              </GlassButton>
+            )}
+            <span className="flex-1" />
+            {botaoFoco}
+          </div>
+        </div>
+      )}
+      </div>
+      </div>
+    </section>
+  )
+}

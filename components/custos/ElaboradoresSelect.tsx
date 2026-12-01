@@ -21,7 +21,7 @@ interface Props {
  */
 export default function ElaboradoresSelect({ tarefa, value, options, onChange }: Props) {
   const [open, setOpen] = useState(false)
-  const [pos, setPos] = useState<{ top: number; left: number } | null>(null)
+  const [pos, setPos] = useState<{ top?: number; bottom?: number; left: number } | null>(null)
   const rootRef = useRef<HTMLDivElement>(null)
   const buttonRef = useRef<HTMLButtonElement>(null)
   const panelRef = useRef<HTMLDivElement>(null)
@@ -52,7 +52,8 @@ export default function ElaboradoresSelect({ tarefa, value, options, onChange }:
 
   function abrir() {
     const r = buttonRef.current?.getBoundingClientRect()
-    setPos(r ? { top: r.bottom + 4, left: r.left } : null)
+    // Perto da borda de baixo (ex.: barra de ações em lote), a lista abre para cima.
+    setPos(r ? (r.bottom + 280 > window.innerHeight && r.top > 280 ? { bottom: window.innerHeight - r.top + 4, left: r.left } : { top: r.bottom + 4, left: r.left }) : null)
     setOpen(true)
   }
 
@@ -67,7 +68,8 @@ export default function ElaboradoresSelect({ tarefa, value, options, onChange }:
         type="button"
         onClick={() => (open ? setOpen(false) : abrir())}
         onKeyDown={event => {
-          if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+          // Alt+↓ ou F4 abre (como uma lista no Excel); ↑ ↓ sozinhas andam entre as linhas da planilha.
+          if ((event.altKey && event.key === 'ArrowDown') || event.key === 'F4') {
             event.preventDefault()
             abrir()
           }
@@ -118,7 +120,7 @@ export default function ElaboradoresSelect({ tarefa, value, options, onChange }:
               items[current].click()
             }
           }}
-          style={pos ? { top: pos.top, left: pos.left } : undefined}
+          style={pos ? { top: pos.top, bottom: pos.bottom, left: pos.left } : undefined}
           className="fixed z-50 max-h-64 min-w-[12rem] overflow-y-auto rounded-md border border-gray-200 bg-white py-1 shadow-lg"
         >
           {options.length === 0 && <p className="px-3 py-2 text-xs text-gray-500">Nenhum membro no projeto.</p>}

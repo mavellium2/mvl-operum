@@ -8,7 +8,7 @@ function Probe() {
 }
 describe('contexto de navegação do projeto', () => {
   it('mantém telas auxiliares e encerra o contexto ao voltar aos projetos ou administração da plataforma', () => {
-    for (const path of ['/admin/cadastros/departamentos', '/admin/cadastros/funcoes', '/configuracoes/perfil', '/configuracoes/aparencia', '/configuracoes', '/sobre', '/notificacoes']) expect(keepsProjectNavigation(path)).toBe(true)
+    for (const path of ['/admin/cadastros/departamentos', '/admin/cadastros/funcoes', '/admin/inteligencia-artificial', '/configuracoes/perfil', '/configuracoes/aparencia', '/configuracoes', '/sobre', '/notificacoes']) expect(keepsProjectNavigation(path)).toBe(true)
     for (const path of ['/projetos', '/admin/tenants', '/admin/users', '/login', '/dashboard']) expect(keepsProjectNavigation(path)).toBe(false)
   })
   it('inicia global, lembra o projeto e limpa ao trocar de instituição', () => {

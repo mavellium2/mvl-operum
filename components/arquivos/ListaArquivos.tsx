@@ -89,12 +89,13 @@ function TituloOrdenavel({ coluna, rotulo, ordem, onOrdenar, alinhar = 'left' }:
  * (cabeçalho). Nas linhas e blocos fica fora da ordem do Tab (`tabIndex={-1}`): o teclado usa Espaço na própria linha.
  */
 export function CirculoSelecao({ marcado, parcial = false, rotulo, onAlternar, className = '', tabIndex }: {
-  marcado: boolean; parcial?: boolean; rotulo: string; onAlternar: () => void; className?: string; tabIndex?: number
+  /** Recebe o clique (ex.: Shift para marcar um intervalo); quem não precisa ignora. */
+  marcado: boolean; parcial?: boolean; rotulo: string; onAlternar: (event: MouseEvent<HTMLButtonElement>) => void; className?: string; tabIndex?: number
 }) {
   return (
     <GlassButton variant="custom" type="button" role="checkbox" aria-checked={parcial ? 'mixed' : marcado} aria-label={rotulo} title={rotulo}
       tabIndex={tabIndex}
-      onClick={e => { e.stopPropagation(); onAlternar() }}
+      onClick={e => { e.stopPropagation(); onAlternar(e) }}
       onDoubleClick={e => e.stopPropagation()}
       data-marcado={marcado || parcial || undefined}
       className={`arq-circulo pressionavel ${className}`}>

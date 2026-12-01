@@ -8,3 +8,18 @@ body .project-appearance[data-period] .glass-segmented [role='tab']:active { tra
  body .project-appearance[data-period] .glass-segmented [role='tab'] { transition: background-color 200ms ease, box-shadow 240ms ease; }
 }
 @media (prefers-reduced-motion: reduce) { body .project-appearance[data-period] .glass-segmented > .pointer-events-none { transition: none; } }
+
+/* Base do modo compacto fora do tema de aparência do projeto: sem ela as opções viravam texto
+   solto. :where() mantém especificidade zero, então as regras de appearance.css continuam valendo. */
+:where(.glass-segmented.period-glass-tabs) {
+  background: color-mix(in srgb, var(--ap-muted, #64748b) 9%, transparent);
+  border: 1px solid var(--glass-edge, #e2e8f0);
+}
+:where(.glass-segmented) > :where(.period-glass-lens) {
+  background: var(--ap-surface, #fff);
+  border: 1px solid var(--glass-edge, #e2e8f0);
+  box-shadow: 0 2px 8px -3px #1824432e;
+}
+:where(.glass-segmented .period-glass-option) { cursor: pointer; }
+:where(.glass-segmented .period-glass-option[aria-checked='false']:hover) { background: color-mix(in srgb, var(--ap-muted, #64748b) 10%, transparent); }
+:where(.glass-segmented .period-glass-option:focus-visible) { outline: 2px solid var(--ap-accent, #8a63c9); outline-offset: -2px; }

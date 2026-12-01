@@ -15,8 +15,18 @@ function createClient() {
   return new PrismaClient({ adapter })
 }
 
-const globalForPrisma = globalThis as unknown as { prisma: PrismaClient }
-export const prisma = globalForPrisma.prisma ?? createClient()
-if (process.env.NODE_ENV !== 'production') globalForPrisma.prisma = prisma
+const globalForPrisma = globalThis as unknown as { prisma?: PrismaClient; prismaClass?: typeof PrismaClient }
+
+// Em desenvolvimento a instância fica em globalThis para sobreviver ao HMR. Depois de um
+// `prisma generate` com o servidor rodando, a classe gerada muda e a instância antiga não
+// conhece os modelos novos ("Cannot read properties of undefined (reading 'findMany')"):
+// nesse caso, descarta a antiga e cria outra com o cliente atual.
+const desatualizado = globalForPrisma.prisma && globalForPrisma.prismaClass !== PrismaClient
+if (desatualizado) void globalForPrisma.prisma!.$disconnect().catch(() => {})
+export const prisma = (!desatualizado && globalForPrisma.prisma) || createClient()
+if (process.env.NODE_ENV !== 'production') {
+  globalForPrisma.prisma = prisma
+  globalForPrisma.prismaClass = PrismaClient
+}
 
 export default prisma

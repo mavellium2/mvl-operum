@@ -1,0 +1,131 @@
+// @vitest-environment node
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+const db = vi.hoisted(() => ({
+  project: { findFirst: vi.fn(), findUniqueOrThrow: vi.fn() },
+  documentVersion: { findMany: vi.fn() },
+  risco: { findMany: vi.fn() },
+  ata: { findMany: vi.fn() },
+  mapaMental: { findFirst: vi.fn(), create: vi.fn(), update: vi.fn() },
+}))
+const authz = vi.hoisted(() => ({ exigirPermissao: vi.fn() }))
+vi.mock('server-only', () => ({}))
+vi.mock('@/lib/prisma', () => ({ default: db }))
+vi.mock('@/services/authz', () => authz)
+import { concluirGeracao, iniciarGeracao, listarFontes, prepararAcaoRamo, salvarMapa } from '@/services/mapaMentalService'
+
+const s = { userId: 'u', tenantId: 't', role: 'MEMBER' }
+const provedor = { id: 'anthropic', modelo: 'claude', async *gerarTexto() { yield '' } }
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  db.project.findFirst.mockResolvedValue({ name: 'Robô', description: null, justificativa: '<p>Feira</p>', objetivos: null, metodologia: null, descricaoProduto: null, premissas: null, restricoes: null, limitesAutoridade: null, startDate: null, endDate: null })
+  db.project.findUniqueOrThrow.mockResolvedValue({ name: 'Robô' })
+  db.documentVersion.findMany.mockResolvedValue([
+    { documentType: 'CHARTER', resourceId: '', versao: '1.0', payload: { objetivos: 'Construir o robô' } },
+    { documentType: 'RISCOS', resourceId: 'r1', versao: '1.0', payload: { denominacao: 'Atraso de peças', descricao: 'Fornecedor' } },
+  ])
+  db.risco.findMany.mockResolvedValue([{ id: 'r1', numero: 1 }])
+  db.ata.findMany.mockResolvedValue([{ id: 'a1', numero: 2, data: new Date('2026-11-10T12:00:00Z'), assuntosTratados: 'Kickoff', decisoesTomadas: null, observacoes: null, acoes: [{ acao: 'Comprar motor', responsavel: 'Ana', prazo: null }] }])
+  db.mapaMental.findFirst.mockResolvedValue(null)
+  db.mapaMental.create.mockResolvedValue({ id: 'm1' })
+})
+
+describe('mapaMentalService', () => {
+  it('lista cadastro, documentos aprovados, riscos e atas, exigindo ver documentos', async () => {
+    const fontes = await listarFontes(s, 'p')
+    expect(fontes.map(f => [f.id, f.titulo, f.padrao])).toEqual([
+      ['projeto', 'Cadastro do projeto', true],
+      ['doc:CHARTER', 'Termo de Abertura (v1.0)', true],
+      ['risco:r1', 'Risco 1 – Atraso de peças', true],
+      ['ata:a1', 'Ata 2 – 10/11/2026', false],
+    ])
+    expect(authz.exigirPermissao).toHaveBeenCalledWith(s, 'p', 'documentos:ver')
+    // Só tipos permitidos são consultados (nunca Avaliação de R.H., Stakeholders, Capa ou EAP).
+    expect(db.documentVersion.findMany.mock.calls[0][0].where.documentType.in).toEqual(['CHARTER', 'ESCOPO', 'CANVAS', 'LICOES', 'RISCOS'])
+  })
+
+  it('inicia a geração com as fontes numeradas e o registro GERANDO', async () => {
+    const r = await iniciarGeracao(s, 'p', { fontes: ['doc:CHARTER', 'ata:a1', 'inexistente'], detalhe: 'medio', estrutura: 'eap' }, provedor)
+    expect(authz.exigirPermissao).toHaveBeenCalledWith(s, 'p', 'documentos:editar')
+    expect(r.fontes).toEqual([
+      { ref: 'F1', id: 'doc:CHARTER', tipo: 'CHARTER', titulo: 'Termo de Abertura (v1.0)' },
+      { ref: 'F2', id: 'ata:a1', tipo: 'ATA', titulo: 'Ata 2 – 10/11/2026' },
+    ])
+    const prompt = r.pedidoIa.mensagens[0].content
+    expect(prompt).toContain('<fonte ref="F1" titulo="Termo de Abertura (v1.0)">\nObjetivos: Construir o robô')
+    expect(prompt).toContain('- Comprar motor (responsável: Ana)')
+    expect(db.mapaMental.create).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ tenantId: 't', projectId: 'p', provedor: 'anthropic', modelo: 'claude', criadoPorId: 'u' }) }))
+  })
+
+  it('bloqueia uma segunda geração do mesmo usuário e fontes vazias', async () => {
+    db.mapaMental.findFirst.mockResolvedValueOnce({ id: 'outro' })
+    await expect(iniciarGeracao(s, 'p', { fontes: ['projeto'], detalhe: 'medio', estrutura: 'eap' }, provedor)).rejects.toMatchObject({ status: 409 })
+    await expect(iniciarGeracao(s, 'p', { fontes: ['inexistente'], detalhe: 'medio', estrutura: 'eap' }, provedor)).rejects.toThrow(/Escreva o que você quer mapear/)
+  })
+
+  it('gera só com o pedido escrito, sem fontes do projeto', async () => {
+    const r = await iniciarGeracao(s, 'p', { fontes: [], detalhe: 'medio', estrutura: 'livre', instrucoes: 'Pizza de calabresa para jantar em família' }, provedor)
+    expect(r.fontes).toEqual([])
+    expect(db.documentVersion.findMany).not.toHaveBeenCalled()
+    expect(r.pedidoIa.mensagens[0].content).toContain('<pedido>\nPizza de calabresa para jantar em família\n</pedido>')
+  })
+
+  it('ao concluir, o título vem da raiz do mapa', async () => {
+    await concluirGeracao('m1', { markdown: '# Robô de feira\n## Entregas', situacao: 'PRONTO' })
+    expect(db.mapaMental.update).toHaveBeenCalledWith({ where: { id: 'm1' }, data: { markdown: '# Robô de feira\n## Entregas', situacao: 'PRONTO', erro: null, titulo: 'Robô de feira' } })
+  })
+})
+
+describe('mapaMentalService — edição e ações no ramo', () => {
+  const versao = '2026-12-01T12:00:00.000Z'
+  it('salva com a versão lida e devolve a nova; título vem da raiz', async () => {
+    Object.assign(db.mapaMental, { updateMany: vi.fn().mockResolvedValue({ count: 1 }), findUniqueOrThrow: vi.fn().mockResolvedValue({ updatedAt: new Date('2026-12-01T12:05:00Z') }) })
+    const r = await salvarMapa(s, 'p', 'm1', '# Robô\n## A\n', versao)
+    expect(r).toEqual({ versao: '2026-12-01T12:05:00.000Z', titulo: 'Robô' })
+    expect(db.mapaMental.updateMany).toHaveBeenCalledWith({ where: expect.objectContaining({ id: 'm1', updatedAt: new Date(versao), situacao: { not: 'GERANDO' } }), data: { markdown: '# Robô\n## A\n', titulo: 'Robô' } })
+    expect(authz.exigirPermissao).toHaveBeenCalledWith(s, 'p', 'documentos:editar')
+  })
+
+  it('versão antiga dá conflito 409, sem sobrescrever', async () => {
+    Object.assign(db.mapaMental, { updateMany: vi.fn().mockResolvedValue({ count: 0 }) })
+    db.mapaMental.findFirst.mockResolvedValueOnce({ situacao: 'PRONTO' })
+    await expect(salvarMapa(s, 'p', 'm1', '# R', versao)).rejects.toMatchObject({ status: 409, message: expect.stringMatching(/Outra pessoa salvou/) })
+    await expect(salvarMapa(s, 'p', 'm1', '## sem raiz', versao)).rejects.toThrow(/tema central/)
+  })
+
+  it('ação no ramo usa o caminho, o ramo atual e as mesmas fontes [Fn] do mapa', async () => {
+    db.mapaMental.findFirst.mockResolvedValueOnce({ situacao: 'PRONTO', fontes: [{ ref: 'F1', id: 'ata:a1', tipo: 'ATA', titulo: 'Ata 2' }, { ref: 'F2', id: 'sumiu', tipo: 'ATA', titulo: 'X' }] })
+    const pedido = await prepararAcaoRamo(s, 'p', 'm1', { markdown: '# Robô\n## Entregas\n- Motor\n## Riscos\n', alvo: '0.0', acao: 'expandir' })
+    const prompt = pedido.mensagens[0].content
+    expect(prompt).toContain('Ramo alvo: Robô > Entregas')
+    expect(prompt).toContain('- Entregas\n  - Motor')
+    expect(prompt).toContain('<fonte ref="F1" titulo="Ata 2 – 10/11/2026">')
+    expect(prompt).not.toContain('ref="F2"')
+    expect(pedido.conexaoId).toBeNull()
+    expect(pedido.sistema).toMatch(/lista Markdown/)
+  })
+
+  it('na raiz, as ações valem para o mapa inteiro, com o pedido original; traduzir e pedido livre', async () => {
+    db.mapaMental.findFirst.mockResolvedValue({ situacao: 'PRONTO', fontes: [], opcoes: { instrucoes: 'Pizza de calabresa', conexaoId: 'c2' } })
+    const regenerar = await prepararAcaoRamo(s, 'p', 'm1', { markdown: '# R\n## [x] A', alvo: '0', acao: 'regenerar' })
+    expect(regenerar.mapaInteiro).toBe(true)
+    // As ações reaproveitam a conexão de IA usada na geração.
+    expect(regenerar.conexaoId).toBe('c2')
+    expect(regenerar.sistema).toMatch(/a primeira linha é "# "/)
+    expect(regenerar.mensagens[0].content).toContain('Pedido que originou o mapa: <pedido>Pizza de calabresa</pedido>')
+    const traduzir = await prepararAcaoRamo(s, 'p', 'm1', { markdown: '# R\n## A', alvo: '0', acao: 'traduzir', idioma: 'es' })
+    expect(traduzir.mensagens[0].content).toMatch(/Traduza o mapa inteiro para Espanhol/)
+    expect(traduzir.mensagens[0].content).toMatch(/Mantenha as marcas "\[x\]"/)
+    const pedido = await prepararAcaoRamo(s, 'p', 'm1', { markdown: '# R\n## A', alvo: '0', acao: 'pedido', pedido: 'separe por semestre' })
+    expect(pedido.mensagens[0].content).toContain('<pedido>separe por semestre</pedido>')
+    expect((await prepararAcaoRamo(s, 'p', 'm1', { markdown: '# R\n## A', alvo: '0', acao: 'expandir' })).mapaInteiro).toBe(false)
+  })
+
+  it('ramo inexistente, pedido vazio e mapa gerando são recusados', async () => {
+    db.mapaMental.findFirst.mockResolvedValue({ situacao: 'PRONTO', fontes: [] })
+    await expect(prepararAcaoRamo(s, 'p', 'm1', { markdown: '# R\n## A', alvo: '0.5', acao: 'resumir' })).rejects.toThrow(/não existe mais/)
+    await expect(prepararAcaoRamo(s, 'p', 'm1', { markdown: '# R\n## A', alvo: '0', acao: 'pedido', pedido: '  ' })).rejects.toThrow(/Escreva o que mudar/)
+    db.mapaMental.findFirst.mockResolvedValue({ situacao: 'GERANDO', fontes: [] })
+    await expect(prepararAcaoRamo(s, 'p', 'm1', { markdown: '# R', alvo: '0', acao: 'expandir' })).rejects.toMatchObject({ status: 409 })
+  })
+})

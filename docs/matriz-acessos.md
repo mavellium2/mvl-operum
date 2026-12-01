@@ -37,6 +37,7 @@ do token, com as mesmas permissões. Um token sem o escopo `write` só lê.
 | Instituições: criar, mudar status, renomear, entrar, provisionar admin (`/admin/tenants`) | Sim¹ | Não | Não | Não | Não |
 | Painel `/admin`: usuários, funções, departamentos, projetos da instituição | Só se admin | Sim | Não | Não | Não |
 | Definir permissões das funções e ajustes por usuário | Só se admin | Sim | Não | Não | Não |
+| Configurar as conexões de IA da instituição: provedores, modelos, chaves e a ordem de uso (`/admin/inteligencia-artificial`, 1.65.0) | Só se admin | Sim | Não | Não | Não |
 | Atribuir cargos e o papel de gerente | Só se admin | Sim | Não | Não | Não |
 | Editar nome, foto, telefone, endereço, observações, empresa, departamento e assinatura de membro ativo do projeto (e os próprios) e o cadastro dos externos do projeto³ | Só se admin | Sim | Sim | Não | Não |
 | Alterar e-mail de login, remuneração/horas, senha, ativo da conta ou a conta de um admin | Só se admin | Sim | Não | Não | Não |

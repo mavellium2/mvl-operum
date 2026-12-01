@@ -122,6 +122,7 @@ model Project {
   arquivos             ArquivoProjeto[]
   sincronizacao        ProjetoSincronizacao?
   eapDocument          EapDocument?
+  mapasMentais         MapaMental[]
 
   @@unique([name, tenantId])
 }
@@ -426,6 +427,7 @@ model User {
   atasPresentes         AtaPresente[]
   atasAcoesResponsaveis AtaAcao[]     @relation("AtaAcaoResponsavel")
   atasElaboradas        Ata[]         @relation("AtaElaboradoPor")
+  mapasMentaisCriados   MapaMental[]  @relation("MapaMentalCriadoPor")
   arquivosEnviados      ArquivoProjeto[] @relation("ArquivoProjetoEnviadoPor")
   arquivosFavoritos     ArquivoProjetoFavorito[]
   atasAprovadas         Ata[]         @relation("AtaAprovadoPor")
@@ -1091,4 +1093,65 @@ model ProjectStakeholderFuncao {
 
   @@unique([projectStakeholderId, roleId])
   @@index([roleId])
+}
+
+// ── Mapa mental com IA (SDD docs/specs/mapa-mental-ia.md) ──────────────
+
+enum MapaMentalSituacao {
+  GERANDO
+  PRONTO
+  ERRO
+  CANCELADO
+}
+
+/// Mapa mental gerado por IA a partir das fontes do projeto. O Markdown é a fonte de verdade.
+model MapaMental {
+  id          String             @id @default(cuid())
+  tenantId    String
+  projectId   String
+  titulo      String             @db.VarChar(300)
+  markdown    String             @default("") @db.Text
+  situacao    MapaMentalSituacao @default(GERANDO)
+  erro        String?            @db.VarChar(1000)
+  /// [{ ref: "F1", id, tipo, titulo }]
+  fontes      Json
+  /// { detalhe, estrutura, instrucoes }
+  opcoes      Json
+  provedor    String             @db.VarChar(60)
+  modelo      String             @db.VarChar(200)
+  criadoPorId String?
+  createdAt   DateTime           @default(now())
+  updatedAt   DateTime           @updatedAt
+  deletedAt   DateTime?
+
+  project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  criadoPor User?   @relation("MapaMentalCriadoPor", fields: [criadoPorId], references: [id], onDelete: SetNull)
+
+  @@index([tenantId, projectId, deletedAt, createdAt])
+  @@index([criadoPorId, situacao])
+}
+
+/// Conexões de IA da instituição (SDD mapa-mental-ia, fase 2; ADR-118): várias por instituição,
+/// em ordem de uso. Depois delas, a configuração do servidor (IA_*). Chave cifrada (AES-GCM).
+model IaConexao {
+  id              String    @id @default(cuid())
+  tenantId        String
+  /// Nome dado pela instituição ("Claude para mapas detalhados").
+  nome            String    @db.VarChar(80)
+  provedor        String    @db.VarChar(60)
+  modelo          String    @db.VarChar(200)
+  apiKeyCifrada   String?   @db.Text
+  baseUrl         String?   @db.VarChar(500)
+  maxTokens       Int?
+  ativo           Boolean   @default(true)
+  /// Ordem de uso (0 = primeira). O Mapa mental tenta na ordem e passa para a próxima se falhar.
+  ordem           Int       @default(0)
+  ultimoTesteEm   DateTime?
+  ultimoTesteOk   Boolean?
+  ultimoTesteErro String?   @db.VarChar(500)
+  atualizadoPorId String?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@index([tenantId, ativo, ordem])
 }

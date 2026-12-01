@@ -485,6 +485,21 @@ describe('PlanilhaCustosView — ajustes de 19/10', () => {
     expect(updateNodePropertiesAction).not.toHaveBeenCalled()
   })
 
+  it('com o painel aberto, criar uma atividade passa o painel para a atividade nova', async () => {
+    render(<ToastProvider><PlanilhaCustosView {...props} canEditLinhas /></ToastProvider>)
+    fireEvent.click(screen.getByRole('button', { name: 'Detalhes de 1.1.1 Atividade 1' }))
+    await screen.findByRole('region', { name: 'Detalhes de 1.1.1 Atividade 1' }, { timeout: 3000 })
+    fireEvent.click(screen.getByRole('button', { name: 'Adicionar atividade abaixo de 1.1.1 Atividade 1' }))
+    expect(await screen.findByRole('region', { name: /Detalhes de 1\.1\.2/ }, { timeout: 3000 })).toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'Detalhes de 1.1.1 Atividade 1' })).toBeNull()
+  })
+
+  it('com o painel fechado, criar uma atividade não abre o painel', () => {
+    render(<ToastProvider><PlanilhaCustosView {...props} canEditLinhas /></ToastProvider>)
+    fireEvent.click(screen.getByRole('button', { name: 'Adicionar atividade abaixo de 1.1.1 Atividade 1' }))
+    expect(screen.queryByRole('region', { name: /Detalhes de/ })).toBeNull()
+  })
+
   it('atividade nova salva os campos usando o ID definitivo retornado pela EAP', async () => {
     render(<ToastProvider><PlanilhaCustosView {...props} canEditLinhas /></ToastProvider>)
     fireEvent.click(screen.getByRole('button', { name: 'Adicionar atividade abaixo de 1.1.1 Atividade 1' }))
@@ -728,4 +743,154 @@ it('monta atividades em blocos sem perder rascunhos ao carregar mais', () => {
   expect(screen.getByText('1.1.31 Tarefa 31')).toBeInTheDocument()
   expect(first.getByDisplayValue('91')).toBeInTheDocument()
   expect(screen.queryByText('1.1.61 Tarefa 61')).not.toBeInTheDocument()
+})
+
+describe('PlanilhaCustosView — Ctrl+Z', () => {
+  const ctrlZ = () => fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true })
+
+  it('desfaz um campo mesmo depois de salvo, gravando o valor anterior de novo', async () => {
+    renderizar()
+    fireEvent.change(screen.getByDisplayValue('90'), { target: { value: '120' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar agora' }))
+    await waitFor(() => expect(updateNodePropertiesAction).toHaveBeenCalledWith('p1', 'a1', { tempoMinutos: 120 }, { background: true }))
+    ctrlZ()
+    expect(screen.getByDisplayValue('90')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar agora' }))
+    await waitFor(() => expect(updateNodePropertiesAction).toHaveBeenLastCalledWith('p1', 'a1', { tempoMinutos: 90 }, { background: true }))
+  })
+
+  it('digitação seguida no mesmo campo volta de uma vez; o botão Desfazer faz o mesmo', () => {
+    renderizar()
+    const campo = screen.getByDisplayValue('90')
+    fireEvent.change(campo, { target: { value: '9' } })
+    fireEvent.change(campo, { target: { value: '91' } })
+    fireEvent.change(campo, { target: { value: '912' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Desfazer última alteração' }))
+    expect(screen.getByDisplayValue('90')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Desfazer última alteração' })).toBeDisabled()
+  })
+})
+
+describe('PlanilhaCustosView — elaborador em lote', () => {
+  const atividade = (nodeId: string, codigo: string, titulo: string, ids: string[]) => ({
+    ...planilha.macrofases[0].atividades[0], nodeId, codigo, titulo, descricao: '',
+    elaboradoPor: ids.length ? 'Maria' : '', elaboradoPorUserId: ids[0] ?? null, elaboradoPorUserIds: ids,
+  })
+  const tres: PlanilhaDeCustos = { ...planilha, macrofases: [{ ...planilha.macrofases[0], atividades: [
+    atividade('a1', '1.1.1', 'Atividade 1', ['u1']),
+    atividade('a2', '1.1.2', 'Atividade 2', []),
+    atividade('a3', '1.1.3', 'Atividade 3', []),
+  ] }] }
+  const pessoas: Elaborador[] = [...elaboradores, { userId: 'u2', name: 'João', remuneracao: 14400, horasDiarias: 8 }]
+  const renderizarLote = () => render(<ToastProvider><PlanilhaCustosView {...props} planilha={tres} elaboradores={pessoas} /></ToastProvider>)
+
+  it('Shift+clique seleciona um intervalo e a barra atribui o elaborador a todas de uma vez; Ctrl+Z desfaz o lote', () => {
+    renderizarLote()
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Selecionar 1.1.2 Atividade 2' }))
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Selecionar 1.1.3 Atividade 3' }), { shiftKey: true })
+    const barra = screen.getByRole('toolbar', { name: 'Ações para as atividades selecionadas' })
+    expect(within(barra).getByText('2 atividades selecionadas')).toBeInTheDocument()
+    fireEvent.click(within(barra).getByRole('button', { name: /Elaborado por — 2 atividades selecionadas/ }))
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'Elaborado por — 2 atividades selecionadas' })).getByRole('checkbox', { name: 'João' }))
+    expect(screen.getByRole('button', { name: 'Elaborado por — Atividade 2: João' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Elaborado por — Atividade 3: João' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Elaborado por — Atividade 1: Maria' })).toBeInTheDocument()
+    fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true })
+    expect(screen.getByRole('button', { name: 'Elaborado por — Atividade 2: ninguém' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Elaborado por — Atividade 3: ninguém' })).toBeInTheDocument()
+  })
+
+  it('quem saiu do projeto e ficou gravado na linha não vai no salvamento (o servidor recusaria a linha)', async () => {
+    const comExMembro: PlanilhaDeCustos = { ...tres, macrofases: [{ ...tres.macrofases[0], atividades: [atividade('a1', '1.1.1', 'Atividade 1', ['u1', 'saiu-do-projeto'])] }] }
+    render(<ToastProvider><PlanilhaCustosView {...props} planilha={comExMembro} elaboradores={pessoas} /></ToastProvider>)
+    fireEvent.click(screen.getByRole('button', { name: 'Elaborado por — Atividade 1: Maria' }))
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'Elaborado por — Atividade 1' })).getByRole('checkbox', { name: 'João' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar agora' }))
+    await waitFor(() => expect(updateNodePropertiesAction).toHaveBeenCalledWith('p1', 'a1', { elaboradoPorUserIds: ['u1', 'u2'] }, { background: true }))
+  })
+
+  it('adicionar mantém os outros elaboradores da linha; o círculo da macrofase seleciona todas; Esc limpa', () => {
+    renderizarLote()
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Selecionar as atividades da macrofase Fase 1' }))
+    const barra = screen.getByRole('toolbar', { name: 'Ações para as atividades selecionadas' })
+    expect(within(barra).getByText('3 atividades selecionadas')).toBeInTheDocument()
+    expect(within(barra).getByText('Em parte: Maria')).toBeInTheDocument()
+    fireEvent.click(within(barra).getByRole('button', { name: /Elaborado por — 3 atividades selecionadas/ }))
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'Elaborado por — 3 atividades selecionadas' })).getByRole('checkbox', { name: 'João' }))
+    expect(screen.getByRole('button', { name: 'Elaborado por — Atividade 1: Maria, João' })).toBeInTheDocument()
+    fireEvent.keyDown(document.body, { key: 'Escape' })
+    expect(screen.queryByRole('toolbar', { name: 'Ações para as atividades selecionadas' })).toBeNull()
+  })
+})
+
+describe('PlanilhaCustosView — teclado como no Excel', () => {
+  const atividade = (nodeId: string, codigo: string, titulo: string, minOrcado: number) => ({
+    ...planilha.macrofases[0].atividades[0], nodeId, codigo, titulo, descricao: '', minOrcado,
+  })
+  const tres: PlanilhaDeCustos = { ...planilha, macrofases: [{ ...planilha.macrofases[0], atividades: [
+    atividade('a1', '1.1.1', 'Atividade 1', 90),
+    atividade('a2', '1.1.2', 'Atividade 2', 30),
+    atividade('a3', '1.1.3', 'Atividade 3', 45),
+  ] }] }
+  const celula = (nodeId: string, coluna: string) =>
+    document.querySelector<HTMLElement>(`tr[data-planilha-node="${nodeId}"] td[data-coluna="${coluna}"] :is(input, button)`)!
+  const renderizarGrade = () => render(<ToastProvider><PlanilhaCustosView {...props} planilha={tres} /></ToastProvider>)
+
+  it('Enter desce na mesma coluna e Shift+Enter sobe', () => {
+    renderizarGrade()
+    celula('a1', 'minOrcado').focus()
+    fireEvent.keyDown(celula('a1', 'minOrcado'), { key: 'Enter' })
+    expect(celula('a2', 'minOrcado')).toHaveFocus()
+    fireEvent.keyDown(celula('a2', 'minOrcado'), { key: 'Enter', shiftKey: true })
+    expect(celula('a1', 'minOrcado')).toHaveFocus()
+  })
+
+  it('Tab anda para a célula ao lado e, no fim da linha, vai para a primeira da linha de baixo', () => {
+    renderizarGrade()
+    celula('a1', 'minOrcado').focus()
+    fireEvent.keyDown(celula('a1', 'minOrcado'), { key: 'Tab' })
+    expect(celula('a1', 'horasOrcado')).toHaveFocus()
+    celula('a1', 'dataRealizacao').focus()
+    fireEvent.keyDown(celula('a1', 'dataRealizacao'), { key: 'Tab' })
+    expect(celula('a2', 'elaborador')).toHaveFocus()
+  })
+
+  it('↓ desce e → só sai do campo com o texto todo selecionado ou o cursor no fim', () => {
+    renderizarGrade()
+    const min = celula('a1', 'minOrcado') as HTMLInputElement
+    min.focus()
+    fireEvent.keyDown(min, { key: 'ArrowDown' })
+    expect(celula('a2', 'minOrcado')).toHaveFocus()
+    const min2 = celula('a2', 'minOrcado') as HTMLInputElement
+    min2.setSelectionRange(0, 0)
+    fireEvent.keyDown(min2, { key: 'ArrowRight' })
+    expect(min2).toHaveFocus()
+    min2.setSelectionRange(min2.value.length, min2.value.length)
+    fireEvent.keyDown(min2, { key: 'ArrowRight' })
+    expect(celula('a2', 'horasOrcado')).toHaveFocus()
+  })
+
+  it('Esc volta a célula ao valor de antes da edição', () => {
+    renderizarGrade()
+    const min = celula('a2', 'minOrcado') as HTMLInputElement
+    min.focus()
+    fireEvent.change(min, { target: { value: '3' } })
+    fireEvent.change(min, { target: { value: '300' } })
+    fireEvent.keyDown(min, { key: 'Escape' })
+    expect(celula('a2', 'minOrcado')).toHaveValue('30')
+  })
+
+  it('Ctrl+D copia o valor da célula de cima; com atividades selecionadas, copia a primeira para as outras', () => {
+    renderizarGrade()
+    celula('a2', 'minOrcado').focus()
+    fireEvent.keyDown(celula('a2', 'minOrcado'), { key: 'd', ctrlKey: true })
+    expect(celula('a2', 'minOrcado')).toHaveValue('90')
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Selecionar as atividades da macrofase Fase 1' }))
+    celula('a3', 'materiaisOrcado').focus()
+    fireEvent.keyDown(celula('a3', 'minOrcado'), { key: 'd', ctrlKey: true })
+    expect(celula('a3', 'minOrcado')).toHaveValue('90')
+    fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true })
+    expect(celula('a3', 'minOrcado')).toHaveValue('45')
+    expect(celula('a2', 'minOrcado')).toHaveValue('90')
+  })
 })

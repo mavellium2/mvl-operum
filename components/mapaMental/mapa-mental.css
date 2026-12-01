@@ -1,0 +1,212 @@
+/* Mapa mental (SDD docs/specs/mapa-mental-ia.md, seção 7). */
+.mm-viewport { position: relative; overflow: hidden; touch-action: none; cursor: grab; border-radius: 22px; min-height: 420px;
+  background: color-mix(in srgb, var(--ap-surface, #fff) 72%, #eef0f4); }
+.mm-viewport[data-arrastando='true'] { cursor: grabbing; }
+.mm-viewport:focus-visible { outline: 2px solid #ad91d3; outline-offset: 2px; }
+.mm-plano { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+.mm-ligacoes { position: absolute; overflow: visible; pointer-events: none; }
+.mm-ligacao { fill: none; stroke-linecap: round; stroke-linejoin: round; opacity: .9; }
+
+/* Tópicos no estilo do Mapify: tema escuro, ramos em pílula sólida, tópicos pequenos com fundo da cor do ramo. */
+.mm-no { position: absolute; box-sizing: border-box; display: flex; align-items: center; gap: 4px; overflow-wrap: anywhere; line-height: var(--mm-linha); font-size: var(--mm-fonte); color: var(--ap-text, #1f2937); cursor: default; }
+.mm-no--0 { justify-content: center; text-align: center; padding: 15px 22px; border-radius: 10px; font-weight: 600; color: #fff; background: #161827; box-shadow: 0 12px 28px -16px #161827cc; }
+.mm-no--1 { justify-content: center; text-align: center; padding: 7px 13px; border-radius: 8px; font-weight: 600; color: #fff; background: var(--mm-cor); box-shadow: 0 6px 16px -10px var(--mm-cor); }
+.mm-no--2 { padding: 3px 7px; border-radius: 4px; font-weight: 500; color: #1f2433; background: color-mix(in srgb, var(--mm-cor) 13%, #fff); }
+body[data-operum-period='night'] .mm-no--0 { background: #0b0d18; box-shadow: 0 0 0 1px #ffffff1f, 0 12px 28px -16px #000; }
+body[data-operum-period='night'] .mm-no--2 { color: #e8e6f3; background: color-mix(in srgb, var(--mm-cor) 26%, #1b1d2b); }
+.mm-no__texto { flex: 1; min-width: 0; }
+.mm-ref { display: inline-block; margin-left: 4px; padding: 0 4px; border-radius: 4px; font-size: 9.5px; font-weight: 600; line-height: 14px; vertical-align: 1px; color: color-mix(in srgb, var(--mm-cor, #64748b) 80%, #000); background: color-mix(in srgb, var(--mm-cor, #64748b) 18%, transparent); }
+.mm-no--0 .mm-ref, .mm-no--1 .mm-ref { color: #fff; background: #ffffff2e; }
+
+
+.mm-controles { position: absolute; right: 14px; bottom: 16px; display: flex; gap: 6px; z-index: 2; padding: 3px; border-radius: 12px; background: color-mix(in srgb, var(--ap-surface, #fff) 85%, transparent); border: 1px solid var(--ap-border, #e2e8f0); }
+.mm-zoom { min-width: 48px; text-align: center; font-size: 12px; color: var(--ap-muted, #64748b); align-self: center; }
+
+@media (prefers-reduced-motion: no-preference) {
+  /* Só roda na montagem: nós que chegam no streaming ou reaparecem ao expandir um ramo. */
+  .mm-no { animation: mm-entrar 260ms cubic-bezier(.2,.8,.2,1) both; }
+  .mm-ligacao { animation: mm-surgir 320ms ease both; }
+}
+@keyframes mm-entrar { from { opacity: 0; transform: translateY(4px) scale(.96); } to { opacity: 1; transform: none; } }
+@keyframes mm-surgir { from { opacity: 0; } to { opacity: .85; } }
+@media (prefers-reduced-transparency: reduce) { .mm-viewport { background-color: var(--ap-surface, #fff); } }
+
+body[data-operum-period='night'] .mm-no--0 { background: #5b4887; }
+
+/* Edição (fase 3) */
+.mm-no[role='treeitem'] { cursor: pointer; }
+.mm-no[data-selecionado='true'] { outline: 2.5px solid #ad91d3; outline-offset: 3px; }
+.mm-viewport:focus-visible .mm-no[data-selecionado='true'] { outline-color: #8a63c9; }
+.mm-no[data-alvo='true'] { outline: 2.5px dashed var(--mm-cor, #8a63c9); outline-offset: 4px; }
+.mm-no[data-arrastado='true'] { opacity: .45; }
+.mm-no[data-ia='true'] { box-shadow: 0 0 0 3px color-mix(in srgb, var(--mm-cor) 28%, transparent); }
+.mm-no__campo { width: 100%; min-width: 0; font: inherit; color: var(--ap-text, #1f2937); padding: 2px 6px; }
+.mm-no--0 .mm-no__campo { text-align: center; }
+.mm-barra { position: absolute; z-index: 3; transform: translate(-50%, -100%); display: flex; gap: 2px; padding: 4px; border-radius: 14px;
+  background: color-mix(in srgb, var(--ap-surface, #fff) 92%, transparent); border: 1px solid var(--ap-border, #e2e8f0); box-shadow: 0 10px 24px -14px #25395466;
+  -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); white-space: nowrap; }
+.mm-barra__divisor { width: 1px; margin: 4px 3px; background: var(--ap-border, #e2e8f0); }
+.mm-fantasma { position: absolute; z-index: 4; pointer-events: none; max-width: 220px; padding: 6px 10px; border-radius: 10px; font-size: 13px;
+  color: var(--ap-text, #1f2937); background: var(--ap-surface, #fff); border: 1px solid var(--ap-border, #e2e8f0); box-shadow: 0 10px 24px -12px #25395455; }
+@media (prefers-reduced-motion: no-preference) {
+  .mm-barra { animation: mm-barra 160ms ease both; }
+}
+@keyframes mm-barra { from { opacity: 0; transform: translate(-50%, calc(-100% + 4px)); } to { opacity: 1; transform: translate(-50%, -100%); } }
+@media (prefers-reduced-transparency: reduce) { .mm-barra { -webkit-backdrop-filter: none; backdrop-filter: none; background: var(--ap-surface, #fff); } }
+
+/* Triagem da equipe: entra no projeto (✓) ou descartado (esmaecido e riscado, com os descendentes). */
+.mm-no__aceito { display: inline-block; margin-right: 4px; vertical-align: -2px; color: #15803d; }
+.mm-no[data-situacao='aceito'].mm-no--2 { box-shadow: inset 0 0 0 1px #16a34a66; }
+.mm-no--1 .mm-no__aceito { color: #fff; }
+.mm-no[data-descartado='true'] { opacity: .5; }
+.mm-no[data-descartado='true'] .mm-no__texto { text-decoration: line-through; text-decoration-thickness: 1.5px; }
+.mm-ligacao[data-descartado='true'] { opacity: .3; stroke-dasharray: 5 5; }
+body[data-operum-period='night'] .mm-no__aceito { color: #4ade80; }
+.mm-triagem { height: 6px; border-radius: 999px; overflow: hidden; display: flex; background: color-mix(in srgb, var(--ap-muted, #64748b) 15%, transparent); }
+.mm-triagem > span { display: block; height: 100%; }
+.mm-triagem__aceitos { background: #16a34a; }
+.mm-triagem__descartados { background: color-mix(in srgb, var(--ap-muted, #64748b) 55%, transparent); }
+@media (prefers-reduced-motion: no-preference) { .mm-triagem > span { transition: width 260ms ease; } }
+.mm-triar--aceito[aria-pressed='true'] { color: #15803d; background: #16a34a1f; }
+.mm-triar--descartado[aria-pressed='true'] { color: #b45309; background: #f59e0b1f; }
+body[data-operum-period='night'] .mm-triar--aceito[aria-pressed='true'] { color: #4ade80; }
+body[data-operum-period='night'] .mm-triar--descartado[aria-pressed='true'] { color: #fbbf24; }
+
+/* Assistente embaixo do mapa (como a barra do Mapify): ações no mapa inteiro e pedido livre. */
+.mm-assistente { position: absolute; left: 50%; bottom: 16px; z-index: 3; width: min(600px, calc(100% - 32px)); transform: translateX(-50%);
+  display: flex; flex-direction: column; gap: 8px; padding: 8px; border-radius: 16px;
+  background: color-mix(in srgb, var(--ap-surface, #fff) 94%, transparent); border: 1px solid var(--ap-border, #e2e8f0);
+  box-shadow: 0 18px 40px -22px #25395480; -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); }
+.mm-assistente__acoes { display: flex; flex-wrap: wrap; gap: 6px; }
+.mm-assistente__pedido { display: flex; align-items: center; gap: 6px; }
+@media (prefers-reduced-transparency: reduce) { .mm-assistente { -webkit-backdrop-filter: none; backdrop-filter: none; background: var(--ap-surface, #fff); } }
+
+/* Tela do mapa: ocupa a área inteira da página; sem painel lateral. */
+.mm-tela { height: 100dvh; min-height: 520px; padding: 12px; box-sizing: border-box; }
+.mm-tela .mm-viewport { height: 100%; }
+/* Tela cheia: cobre a janela (inclusive o menu do Operum). */
+.mm-tela--foco { position: fixed; inset: 0; z-index: 60; padding: 0; min-height: 0; background: var(--ap-bg, #f4f5f8); }
+.mm-tela--foco .mm-viewport { border-radius: 0; }
+
+/* Barra fina sobre o mapa: seletor, desfazer, análise da equipe, salvamento, tela cheia. */
+.mm-topo { position: absolute; top: 12px; left: 12px; right: 12px; z-index: 3; display: flex; align-items: center; gap: 4px; min-width: 0;
+  padding: 4px 6px; border-radius: 14px; background: color-mix(in srgb, var(--ap-surface, #fff) 90%, transparent);
+  border: 1px solid var(--ap-border, #e2e8f0); box-shadow: 0 10px 28px -20px #25395466; -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }
+.mm-topo__divisor { width: 1px; height: 20px; margin: 0 4px; background: var(--ap-border, #e2e8f0); flex-shrink: 0; }
+.mm-topo__aviso { display: flex; align-items: center; min-width: 0; font-size: 12.5px; color: var(--ap-text, #1f2937); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mm-topo__triagem { display: flex; flex-direction: column; gap: 3px; width: 230px; min-width: 120px; padding: 0 4px; }
+@media (max-width: 1100px) { .mm-topo__detalhe { display: none; } .mm-topo__triagem { width: 140px; } }
+@media (prefers-reduced-transparency: reduce) { .mm-topo { -webkit-backdrop-filter: none; backdrop-filter: none; background: var(--ap-surface, #fff); } }
+
+/* Novo mapa no padrão das telas iniciais do ChatGPT, Claude e Gemini: pergunta no centro,
+   sugestões em cartões e a caixa de chat (principal) embaixo, com Gerar na mesma linha. */
+.mm-tela-novo { display: flex; flex-direction: column; height: 100%; border-radius: 22px; overflow: hidden;
+  background:
+    radial-gradient(ellipse 70% 45% at 50% 0%, color-mix(in srgb, var(--ap-accent, #7c5cc4) 13%, transparent), transparent 70%),
+    color-mix(in srgb, var(--ap-surface, #fff) 55%, #eceef4);
+  border: 1px solid var(--ap-border, #e2e8f0); }
+body[data-operum-period='night'] .mm-tela-novo { background: radial-gradient(ellipse 70% 45% at 50% 0%, #7c5cc433, transparent 70%), #12131c; }
+.mm-tela-novo__topo { display: flex; align-items: center; gap: 8px; padding: 10px 12px; }
+.mm-novo { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; gap: 20px; padding: 8px 24px 24px; overflow-y: auto; }
+.mm-novo__centro { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; width: 100%; max-width: 760px; text-align: center; }
+.mm-novo__marca { display: grid; place-items: center; width: 52px; height: 52px; margin-bottom: 16px; border-radius: 16px; color: #fff;
+  background: linear-gradient(135deg, #8b6cf0, #5b3fd1); box-shadow: 0 12px 28px -12px #5b3fd1aa; }
+.mm-novo__titulo { font-size: clamp(24px, 3vw, 32px); font-weight: 650; letter-spacing: -.02em; color: var(--ap-text, #141726); }
+.mm-novo__subtitulo { margin-top: 6px; max-width: 520px; font-size: 15px; color: var(--ap-muted, #5b6478); }
+.mm-novo__sugestoes { display: grid; grid-template-columns: repeat(auto-fit, minmax(165px, 1fr)); gap: 10px; width: 100%; margin-top: 28px; list-style: none; padding: 0; }
+.mm-sugestao { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; width: 100%; height: 100%; padding: 14px; border-radius: 16px; text-align: left; cursor: pointer;
+  background: var(--ap-surface, #fff); border: 1px solid var(--ap-border, #e2e8f0); box-shadow: 0 1px 2px #1824430f; }
+.mm-sugestao:hover:not(:disabled) { border-color: color-mix(in srgb, var(--ap-accent, #7c5cc4) 45%, var(--ap-border, #e2e8f0)); box-shadow: 0 8px 20px -14px #3b2f5588; }
+.mm-sugestao:focus-visible { outline: 2px solid var(--ap-accent, #7c5cc4); outline-offset: 2px; }
+.mm-sugestao:disabled { opacity: .55; cursor: not-allowed; }
+.mm-sugestao__icone { margin-bottom: 6px; color: var(--ap-accent, #7c5cc4); }
+.mm-sugestao__titulo { font-size: 13.5px; font-weight: 600; color: var(--ap-text, #141726); }
+.mm-sugestao__descricao { font-size: 12px; line-height: 1.35; color: var(--ap-muted, #5b6478); }
+
+.mm-composer { width: 100%; max-width: 760px; padding: 6px 6px 8px; border-radius: 24px; background: var(--ap-surface, #fff);
+  border: 1px solid color-mix(in srgb, var(--ap-border, #e2e8f0) 70%, #b7bfd0); box-shadow: 0 18px 44px -26px #1d244099, 0 2px 6px -2px #1d24401a; }
+/* Só medidas: foco e hover do campo embutido ficam com o FieldGroup (Field.css). */
+.mm-composer .mm-composer__campo { width: 100%; min-height: 76px; max-height: 260px; resize: none; padding: 12px 14px 6px; font-size: 15px; line-height: 1.55; border: 0; }
+.mm-composer__barra { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 0 6px; }
+.mm-pilula { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border-radius: 999px; font-size: 13px; font-weight: 500; cursor: pointer;
+  color: var(--ap-text, #2b3142); background: color-mix(in srgb, var(--ap-muted, #64748b) 8%, transparent); border: 1px solid var(--ap-border, #e2e8f0); }
+.mm-pilula:hover:not(:disabled) { background: color-mix(in srgb, var(--ap-muted, #64748b) 14%, transparent); }
+.mm-pilula:focus-visible { outline: 2px solid var(--ap-accent, #7c5cc4); outline-offset: 2px; }
+.mm-pilula:disabled { opacity: .5; cursor: not-allowed; }
+.mm-pilula__contador { display: grid; place-items: center; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; font-size: 11px; font-weight: 700; color: #fff; background: var(--ap-accent, #7c5cc4); }
+.mm-pilula-select { width: 172px; }
+.mm-enviar { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 999px; cursor: pointer; color: #fff;
+  background: linear-gradient(135deg, #7d5ce8, #5634cf); box-shadow: 0 8px 18px -10px #5634cf; }
+.mm-enviar:hover:not(:disabled) { filter: brightness(1.08); }
+.mm-enviar:focus-visible { outline: 2px solid var(--ap-accent, #7c5cc4); outline-offset: 3px; }
+.mm-enviar:disabled { cursor: not-allowed; color: var(--ap-muted, #94a3b8); background: color-mix(in srgb, var(--ap-muted, #64748b) 16%, transparent); box-shadow: none; }
+.mm-enviar__girando { width: 16px; height: 16px; border-radius: 999px; border: 2px solid #ffffff66; border-top-color: #fff; }
+@media (prefers-reduced-motion: no-preference) {
+  .mm-sugestao, .mm-pilula, .mm-enviar { transition: background-color 180ms ease, border-color 180ms ease, box-shadow 200ms ease, transform 160ms ease, filter 160ms ease; }
+  .mm-sugestao:hover:not(:disabled) { transform: translateY(-1px); }
+  .mm-enviar:active:not(:disabled), .mm-pilula:active:not(:disabled) { transform: scale(.96); }
+  .mm-enviar__girando { animation: mm-girar 800ms linear infinite; }
+}
+@keyframes mm-girar { to { transform: rotate(360deg); } }
+@media (max-width: 640px) { .mm-pilula-select { width: 140px; } }
+
+/* Histórico lateral de mapas (como o do ChatGPT e do Gemini), recolhível. */
+.mm-tela__card { position: relative; display: flex; height: 100%; overflow: hidden; border-radius: 22px;
+  border: 1px solid var(--ap-border, #e2e8f0); background: var(--ap-surface, #fff); box-shadow: 0 18px 40px -32px #1d244066; }
+.mm-tela--foco .mm-tela__card { border-radius: 0; border: 0; box-shadow: none; }
+/* Dentro do card, histórico e mapa não têm moldura própria. */
+.mm-tela__card .mm-viewport, .mm-tela__card .mm-tela-novo { border-radius: 0; border: 0; }
+.mm-tela__principal { position: relative; flex: 1; min-width: 0; height: 100%; }
+.mm-historico { display: flex; flex-direction: column; flex-shrink: 0; width: 260px; height: 100%; padding: 10px 8px; overflow: hidden;
+  background: color-mix(in srgb, var(--ap-surface, #fff) 70%, #e9ebf2); border-right: 1px solid var(--ap-border, #e2e8f0); }
+body[data-operum-period='night'] .mm-historico { background: #141520; }
+.mm-historico__topo { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 2px 4px 10px 8px; }
+.mm-historico__titulo { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 650; color: var(--ap-text, #141726); }
+.mm-historico__titulo svg { color: var(--ap-accent, #7c5cc4); }
+.mm-historico__novo { display: flex; align-items: center; gap: 10px; width: 100%; padding: 9px 10px; margin-bottom: 8px; border-radius: 12px; font-size: 13.5px; font-weight: 600; cursor: pointer;
+  color: var(--ap-text, #141726); background: var(--ap-surface, #fff); border: 1px solid var(--ap-border, #e2e8f0); box-shadow: 0 1px 2px #1824430f; }
+.mm-historico__novo:hover:not(:disabled) { border-color: color-mix(in srgb, var(--ap-accent, #7c5cc4) 45%, var(--ap-border, #e2e8f0)); }
+.mm-historico__novo:focus-visible { outline: 2px solid var(--ap-accent, #7c5cc4); outline-offset: 2px; }
+.mm-historico__novo:disabled { opacity: .55; cursor: not-allowed; }
+.mm-historico__lista { flex: 1; min-height: 0; overflow-y: auto; margin: 0 -4px; padding: 0 4px; scrollbar-width: thin; }
+.mm-historico__grupo { padding: 12px 8px 4px; font-size: 11.5px; font-weight: 600; color: var(--ap-muted, #6b7385); }
+.mm-historico__vazio { padding: 12px 8px; font-size: 13px; color: var(--ap-muted, #6b7385); }
+.mm-historico__item { position: relative; display: flex; align-items: center; border-radius: 10px; }
+.mm-historico__item:hover, .mm-historico__item[data-ativo='true'] { background: color-mix(in srgb, var(--ap-muted, #64748b) 12%, transparent); }
+.mm-historico__item[data-ativo='true'] { background: color-mix(in srgb, var(--ap-accent, #7c5cc4) 14%, transparent); }
+.mm-historico__abrir { display: flex; align-items: center; gap: 6px; flex: 1; min-width: 0; padding: 7px 8px; border-radius: 10px; text-align: left; font-size: 13.5px; cursor: pointer; color: var(--ap-text, #1f2433); background: transparent; }
+.mm-historico__item[data-ativo='true'] .mm-historico__abrir { font-weight: 600; }
+.mm-historico__abrir:focus-visible { outline: 2px solid var(--ap-accent, #7c5cc4); outline-offset: -2px; }
+.mm-historico__situacao { flex-shrink: 0; padding: 0 6px; border-radius: 999px; font-size: 10.5px; color: var(--ap-muted, #6b7385); background: color-mix(in srgb, var(--ap-muted, #64748b) 14%, transparent); }
+/* Lixeira só ao passar o mouse, no item ativo ou com foco do teclado. */
+.mm-historico__lixeira { flex-shrink: 0; opacity: 0; }
+.mm-historico__item:hover .mm-historico__lixeira, .mm-historico__item[data-ativo='true'] .mm-historico__lixeira, .mm-historico__lixeira:focus-within { opacity: 1; }
+@media (hover: none) { .mm-historico__lixeira { opacity: 1; } }
+.mm-topo__titulo { min-width: 0; padding: 0 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; font-weight: 600; color: var(--ap-text, #141726); max-width: 320px; }
+@media (prefers-reduced-motion: no-preference) {
+  .mm-historico { animation: mm-historico-entrar 200ms ease both; }
+  .mm-historico__item, .mm-historico__lixeira, .mm-historico__novo { transition: background-color 160ms ease, opacity 160ms ease, border-color 160ms ease; }
+}
+@keyframes mm-historico-entrar { from { opacity: 0; transform: translateX(-8px); } to { opacity: 1; transform: none; } }
+/* Telas estreitas: o histórico abre por cima do mapa. */
+@media (max-width: 900px) {
+  .mm-historico { position: absolute; z-index: 5; left: 0; top: 0; bottom: 0; height: auto; box-shadow: 0 24px 48px -24px #1d2440aa; }
+}
+@media (prefers-reduced-transparency: reduce) { .mm-historico { background: var(--ap-surface, #fff); } }
+
+/* Bolinha de recolher: sempre centrada na borda do tópico, em qualquer tamanho (translate, não
+   margens fixas). O conteúdo é ícone ou número, centralizado pelo flex. */
+.mm-alternar { position: absolute; top: 50%; z-index: 1; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center;
+  width: var(--mm-bola, 20px); height: var(--mm-bola, 20px); min-width: var(--mm-bola, 20px); margin: 0; padding: 0;
+  border-radius: 999px; font-size: 11px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums;
+  color: var(--mm-cor); background: var(--ap-surface, #fff); border: 1.5px solid var(--mm-cor); cursor: pointer;
+  transform: translate(var(--mm-bola-x), -50%); }
+.mm-alternar[data-lado='direita'] { right: 0; --mm-bola-x: 50%; }
+.mm-alternar[data-lado='esquerda'] { left: 0; --mm-bola-x: -50%; }
+.mm-alternar svg { display: block; flex-shrink: 0; }
+.mm-alternar[aria-expanded='false'] { width: auto; padding: 0 5px; }
+.mm-alternar:hover { background: color-mix(in srgb, var(--mm-cor) 16%, var(--ap-surface, #fff)); transform: translate(var(--mm-bola-x), -50%) scale(1.08); }
+.mm-alternar:focus-visible { outline: 2px solid #ad91d3; outline-offset: 2px; }
+.mm-no--2 .mm-alternar { --mm-bola: 16px; font-size: 10px; border-width: 1px; }
+@media (prefers-reduced-motion: no-preference) { .mm-alternar { transition: transform 180ms ease, background-color 180ms ease; } }
+.mm-pilula-select--modelo { width: 210px; }

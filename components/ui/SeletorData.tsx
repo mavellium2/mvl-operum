@@ -40,7 +40,9 @@ const diasNoMes = (a: number, m: number) => new Date(a, m + 1, 0).getDate()
 const hojeIso = () => { const h = new Date(); return paraIso(h.getFullYear(), h.getMonth(), h.getDate()) }
 const somarDias = (iso: string, n: number) => { const x = deIso(iso)!; const dt = new Date(x.a, x.m, x.d + n); return paraIso(dt.getFullYear(), dt.getMonth(), dt.getDate()) }
 
-export default function SeletorData({ value, onChange, ariaLabel, id, disabled = false, placeholder = 'dd/mm/aaaa', error, className = '' }: {
+export default function SeletorData({ value, onChange, ariaLabel, id, disabled = false, placeholder = 'dd/mm/aaaa', error, className = '', setasNavegam = false }: {
+  /** Em tabelas com navegação por setas (planilha): ↓ entra no calendário só com Alt. */
+  setasNavegam?: boolean
   value: string
   onChange: (iso: string) => void
   ariaLabel?: string
@@ -100,6 +102,17 @@ export default function SeletorData({ value, onChange, ariaLabel, id, disabled =
     window.addEventListener('resize', medir)
     window.addEventListener('scroll', medir, true)
     return () => { window.removeEventListener('resize', medir); window.removeEventListener('scroll', medir, true) }
+  }, [aberto])
+
+  // O foco foi para outro campo (ex.: Enter ou setas numa tabela): o calendário fecha.
+  useEffect(() => {
+    if (!aberto) return
+    const aoFocar = (e: FocusEvent) => {
+      const alvo = e.target as Node
+      if (!painel.current?.contains(alvo) && !campo.current?.contains(alvo) && !calendarButton.current?.contains(alvo)) fechar()
+    }
+    document.addEventListener('focusin', aoFocar)
+    return () => document.removeEventListener('focusin', aoFocar)
   }, [aberto])
 
   // Clique fora fecha.
@@ -189,7 +202,7 @@ export default function SeletorData({ value, onChange, ariaLabel, id, disabled =
           onBlur={() => setTouched(true)}
           onFocus={() => { returnToButton.current = false; abrir() }}
           onKeyDown={e => {
-            if (e.key === 'ArrowDown' && aberto) { e.preventDefault(); painel.current?.querySelector<HTMLButtonElement>(`[data-dia="${foco}"]`)?.focus() }
+            if (e.key === 'ArrowDown' && aberto && (!setasNavegam || e.altKey)) { e.preventDefault(); painel.current?.querySelector<HTMLButtonElement>(`[data-dia="${foco}"]`)?.focus() }
             if (e.key === 'Escape') fechar()
             if (e.key === 'Tab') fechar()
           }}
