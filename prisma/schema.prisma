@@ -1130,3 +1130,21 @@ model MapaMental {
   @@index([tenantId, projectId, deletedAt, createdAt])
   @@index([criadoPorId, situacao])
 }
+
+/// Provedor de IA da instituição (SDD mapa-mental-ia, fase 2; ADR-118). Sem registro ou
+/// inativo, vale a configuração do servidor (variáveis IA_*). A chave fica cifrada (AES-GCM).
+model TenantIaConfig {
+  id            String   @id @default(cuid())
+  tenantId      String   @unique
+  provedor      String   @db.VarChar(60)
+  modelo        String   @db.VarChar(200)
+  apiKeyCifrada String?  @db.Text
+  /// Últimos 4 caracteres da chave, só para a tela reconhecer qual está salva.
+  apiKeyFinal   String?  @db.VarChar(8)
+  baseUrl       String?  @db.VarChar(500)
+  maxTokens     Int?
+  ativo         Boolean  @default(true)
+  atualizadoPorId String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+}

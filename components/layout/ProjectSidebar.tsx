@@ -3,7 +3,7 @@
 import { Fragment, useState } from 'react'
 import SidebarNavLink from './SidebarNavLink'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
-import { Building2, Briefcase, BrainCircuit, LayoutDashboard, Columns3, UsersRound, Files, Network, Wallet, Settings2 } from 'lucide-react'
+import { Building2, Briefcase, BrainCircuit, LayoutDashboard, Columns3, UsersRound, Files, Network, Wallet, Settings2, Sparkles } from 'lucide-react'
 import { SECOES_ARQUIVOS } from '@/lib/arquivosProjeto'
 import { useProjectPermissions } from '@/components/permissoes/ProjectPermissions'
 import DocumentSidebar from '@/components/projetos/documentacao/DocumentSidebar'
@@ -55,6 +55,7 @@ export default function ProjectSidebar({ projetoId, projectName, canManageMember
     ...(canManageGlobalCatalogs ? [
       { href: '/admin/cadastros/departamentos', label: 'Departamentos', Icon: Building2 },
       { href: '/admin/cadastros/funcoes', label: 'Funções', Icon: Briefcase },
+      { href: '/admin/inteligencia-artificial', label: 'Inteligência artificial', Icon: Sparkles },
     ] : []),
   ].filter(item => {
     if (item.label === 'Sprints' || item.label === 'Dashboard') return permissions.has('quadro:ver')

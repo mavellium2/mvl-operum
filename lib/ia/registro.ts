@@ -2,6 +2,7 @@ import { criarAnthropic } from './provedores/anthropic'
 import { criarFake } from './provedores/fake'
 import { fabricaOpenAiCompativel } from './provedores/openai'
 import { ErroIa, type ConfigIa, type FabricaProvedorIa, type ProvedorIa } from './tipos'
+import { provedorDoCatalogo } from './catalogo'
 
 /**
  * Registro de provedores (plug and play). Para conectar um provedor novo:
@@ -33,7 +34,7 @@ export function provedoresRegistrados(): string[] {
 }
 
 export function rotuloProvedor(nome: string): string {
-  return registros.get(nome.toLowerCase())?.rotulo ?? nome
+  return provedorDoCatalogo(nome)?.rotulo ?? registros.get(nome.toLowerCase())?.rotulo ?? nome
 }
 
 /** Cria o provedor a partir da configuração; lança `ErroIa` se estiver incompleta. */

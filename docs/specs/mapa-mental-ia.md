@@ -1,6 +1,6 @@
 # SDD — Mapa mental com IA (experiência inspirada no Mapify)
 
-> **Status:** fases 1 e 3 implementadas na 1.65.0 (01/12/2026; decisão em ADR-117). Fases 2, 4 e 5 são propostas.
+> **Status:** fases 1, 2 e 3 implementadas na 1.65.0 (01/12/2026; decisões em ADR-117 e ADR-118). Fases 4 e 5 são propostas.
 >
 > **Pedido:** o cliente usa o Mapify e quer a mesma experiência dentro do Operum. A IA lê
 > as informações e os documentos do projeto e monta um mapa mental. O usuário consulta o
@@ -41,7 +41,7 @@ na tela) porque é a forma de não deixar o usuário olhando uma tela parada por
 | Fase | Entrega | Status |
 |---|---|---|
 | **1. Montagem do mapa** | Camada de IA plugável (configuração por ambiente); coleta das fontes do projeto; geração em streaming; desenho do mapa (ramos coloridos, recolher, zoom e arrasto); salvar e listar mapas do projeto. | Implementada (1.65.0) |
-| 2. Provedor por instituição | Tela em Administração para cadastrar o provedor de IA do tenant (chave cifrada), testar a conexão e escolher modelos "rápido" e "avançado". Ambiente continua como padrão. | Proposta |
+| 2. Provedor por instituição | Tela em Administração para cadastrar o provedor de IA do tenant (chave cifrada), testar a conexão e escolher o modelo. Ambiente continua como padrão. Modelos "rápido" e "avançado" separados ficam para depois. | Implementada (1.65.0) |
 | 3. Edição | Editar texto, adicionar, excluir e arrastar ramos; desfazer; ações de IA por ramo (expandir, resumir, regenerar). | Implementada (1.65.0) |
 | 4. Chat com o mapa | Chat embaixo do mapa, que responde com base nas fontes e propõe mudanças com prévia (aplicar ou descartar). | Proposta |
 | 5. Fontes extras e saída | PDFs e arquivos de Pesquisas como fonte; exportar PNG, SVG, PDF, Markdown e Xmind; abrir o mapa ao lado da EAP. | Proposta |
@@ -105,6 +105,25 @@ mudar quem o chama.
 - O texto dos documentos vai delimitado como dado, e o prompt de sistema diz que instruções
   dentro das fontes não devem ser seguidas (injeção de prompt).
 - O mapa gerado é texto não confiável: é desenhado como texto puro, sem HTML nem links ativos.
+
+### 3.5 Provedor por instituição (fase 2, ADR-118)
+
+- **Tela:** Administração → **Inteligência artificial** (`/admin/inteligencia-artificial`), só
+  para o administrador da instituição. Mostra o que está em uso agora (da instituição ou padrão
+  do servidor) e o formulário: ligar/desligar, provedor (catálogo `lib/ia/catalogo.ts`), modelo
+  (com sugestões), chave de API, URL do serviço (só para Compatível com OpenAI, Ollama e LM
+  Studio) e limite de tokens. Botões **Testar conexão** (chamada mínima, sem salvar), **Salvar**
+  e **Remover configuração**.
+- **Chave:** guardada cifrada (AES-256-GCM) em `TenantIaConfig.apiKeyCifrada`, com chave mestra
+  `IA_CHAVE_CIFRA` ou derivada de `SESSION_SECRET` (HKDF). Nunca volta para a tela: só os 4
+  últimos caracteres. Campo em branco mantém a chave salva; "Apagar chave salva" a remove.
+- **Precedência:** `resolverConfigIa(tenantId)` usa a configuração ativa da instituição; se não
+  houver, estiver desligada, com chave ilegível ou URL não liberada, usa a do servidor.
+- **SSRF:** URL própria só para hosts listados em `IA_HOSTS_PERMITIDOS` (vazio = nenhum), sem
+  usuário/senha na URL, conferida ao salvar e a cada uso. Provedores do catálogo com endereço
+  fixo ignoram URL informada.
+- **Auditoria:** `IA_CONFIG_SALVAR` e `IA_CONFIG_REMOVER` em `AuditLog`, com provedor, modelo e
+  se a chave foi alterada, mantida ou removida, nunca a chave.
 
 ## 4. Fontes do projeto
 

@@ -4,7 +4,7 @@ import { Fragment } from 'react'
 import { useSidebarSession } from '@/hooks/useSidebarSession'
 import SidebarNavLink from './SidebarNavLink'
 import { usePathname } from 'next/navigation'
-import { LayoutDashboard, FolderKanban, Paperclip, Users, Building2, Briefcase, Landmark, Info, Settings } from 'lucide-react'
+import { LayoutDashboard, FolderKanban, Paperclip, Users, Building2, Briefcase, Landmark, Info, Settings, Sparkles } from 'lucide-react'
 import SidebarLayout from '@/components/layout/SidebarLayout'
 
 const NAV_ITEMS = [
@@ -22,6 +22,7 @@ const ADMIN_ITEMS = [
   { href: '/arquivos', label: 'Arquivos', Icon: Paperclip },
   { href: '/admin/cadastros/departamentos', label: 'Departamentos', Icon: Building2 },
   { href: '/admin/cadastros/funcoes', label: 'Funções', Icon: Briefcase },
+  { href: '/admin/inteligencia-artificial', label: 'Inteligência artificial', Icon: Sparkles },
   { href: '/admin/tenants', label: 'Instituições da plataforma', Icon: Landmark },
   { href: '/configuracoes', label: 'Configurações', Icon: Settings },
 ]
