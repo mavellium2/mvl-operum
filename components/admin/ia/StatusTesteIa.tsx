@@ -13,6 +13,7 @@ export function dicaDaFalha(erro: string | null): string {
   if (/chave de api recusada|invalid.*key|unauthorized|401|403/.test(e)) return 'A chave foi recusada pelo provedor. Confira se ela está correta e ativa no site do provedor e atualize em Editar.'
   if (/limite de uso|429|quota|rate/.test(e)) return 'O limite de uso ou o saldo do provedor acabou. Aguarde ou confira o plano e o saldo da conta.'
   if (/não está liberado|ia_hosts_permitidos/.test(e)) return 'O endereço não está liberado neste servidor. Peça ao operador da plataforma para incluí-lo em IA_HOSTS_PERMITIDOS.'
+  if (/sem texto/.test(e)) return 'O provedor respondeu, mas sem texto. Teste de novo; se persistir, tente outro modelo da lista.'
   if (/modelo|model|not found|404/.test(e)) return 'O provedor não reconheceu o modelo. Confira o nome em Editar.'
   if (/não respondeu|timeout|rede|url/.test(e)) return 'O provedor não respondeu. Confira a URL, a rede e se o serviço está no ar.'
   return 'Corrija o que a mensagem indica, edite a conexão e teste de novo.'

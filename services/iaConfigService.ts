@@ -211,12 +211,16 @@ async function chamar(config: ConfigIa): Promise<ResultadoTeste> {
   try {
     const provedor = criarProvedor(config)
     let resposta = ''
-    for await (const pedaco of provedor.gerarTexto({ sistema: 'Responda apenas com a palavra OK.', mensagens: [{ role: 'user', content: 'Teste de conexão do Operum.' }], maxTokens: 20, signal: controle.signal })) {
+    // Limite folgado: modelos com raciocínio (Gemini 2.5, o-series) gastam tokens "pensando" antes de
+    // escrever, e um limite pequeno deixava a resposta vazia mesmo com a chave e o modelo certos.
+    for await (const pedaco of provedor.gerarTexto({ sistema: 'Responda apenas com a palavra OK.', mensagens: [{ role: 'user', content: 'Teste de conexão do Operum.' }], maxTokens: 1024, signal: controle.signal })) {
       resposta += pedaco
       if (resposta.length > 200) break
     }
-    if (!resposta.trim()) return { ok: false, mensagem: 'O provedor respondeu, mas sem texto. Confira o modelo.' }
-    return { ok: true, mensagem: `Conectado: ${rotuloProvedor(config.provedor)} · ${config.modelo} respondeu.`, ms: Date.now() - inicio }
+    // Sem erro do provedor, a chave e o modelo foram aceitos. Texto vazio no teste não é falha: pode ser
+    // o raciocínio do modelo consumindo o limite ou um filtro de conteúdo na frase de teste.
+    const vazia = !resposta.trim()
+    return { ok: true, mensagem: `Conectado: ${rotuloProvedor(config.provedor)} · ${config.modelo} ${vazia ? 'aceitou a chave e o modelo (o teste voltou sem texto, o que é comum em modelos com raciocínio).' : 'respondeu.'}`, ms: Date.now() - inicio }
   } catch (err) {
     if (controle.signal.aborted) return { ok: false, mensagem: `O provedor não respondeu em ${LIMITE_TESTE_MS / 1000} segundos.` }
     return { ok: false, mensagem: err instanceof ErroIa ? err.message : 'Não foi possível falar com o provedor. Confira a URL e a rede.' }

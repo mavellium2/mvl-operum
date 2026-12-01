@@ -168,3 +168,15 @@ describe('chave restrita e falhas', () => {
     expect((await listarModelosIa('t')).map(m => [m.id, m.padrao])).toEqual([['c2', true], ['c1', false]])
   })
 })
+
+describe('teste de conexão com modelos de raciocínio (Gemini 2.5)', () => {
+  it('pede um limite folgado de tokens e aceita a conexão mesmo se o texto voltar vazio', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response('data: {"choices":[{"delta":{"role":"assistant"},"finish_reason":"length"}]}\n\ndata: [DONE]\n\n', { status: 200 }))
+    vi.stubGlobal('fetch', fetchMock)
+    try {
+      const r = await testarEntradaIa(admin, { provedor: 'gemini', modelo: 'gemini-2.5-pro', apiKey: 'g-1' })
+      expect(JSON.parse(fetchMock.mock.calls[0][1].body).max_tokens).toBeGreaterThanOrEqual(512)
+      expect(r).toMatchObject({ ok: true, mensagem: expect.stringMatching(/aceitou a chave e o modelo/) })
+    } finally { vi.unstubAllGlobals() }
+  })
+})
