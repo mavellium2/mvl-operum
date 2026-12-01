@@ -1,14 +1,14 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
-import { CornerDownRight, ListPlus, Pencil, Plus, Redo2, RefreshCw, Shrink, Sparkles, Square, Trash2, Undo2 } from 'lucide-react'
+import { Ban, CircleCheck, CornerDownRight, EyeOff, ListPlus, Pencil, Plus, Redo2, RefreshCw, Shrink, Sparkles, Square, Trash2, Undo2 } from 'lucide-react'
 import GlassButton from '@/components/ui/GlassButton'
 import { useToast } from '@/components/ui/Toast'
 import MapaMentalCanvas from './MapaMentalCanvas'
-import { markdownParaArvore, type NoMapa } from '@/lib/mapaMental/markdown'
+import { markdownParaArvore, type NoMapa, type SituacaoTopico } from '@/lib/mapaMental/markdown'
 import {
-  adicionarFilho, adicionarIrmao, anexarFilhos, arvoreParaMarkdown, buscar, comIdsEstaveis, editarTexto, idPosicional,
-  mover, moverEntreIrmaos, pai, remover, substituir,
+  adicionarFilho, adicionarIrmao, anexarFilhos, arvoreParaMarkdown, buscar, comIdsEstaveis, definirSituacao, editarTexto, idPosicional,
+  mover, moverEntreIrmaos, pai, remover, resumoTriagem, semDescartados, substituir,
 } from '@/lib/mapaMental/edicao'
 import { ACOES_RAMO, type AcaoRamo } from '@/lib/mapaMental/prompt'
 import { salvarMapaMentalAction } from '@/app/actions/mapaMental'
@@ -64,6 +64,13 @@ export default function MapaMentalEditor({ projetoId, mapaId, markdownInicial, v
   useEffect(() => { avisarTitulo.current = onTituloAlterado }, [onTituloAlterado])
 
   const markdown = useMemo(() => arvoreParaMarkdown(arvore), [arvore])
+  const [ocultarDescartados, setOcultarDescartados] = useState(false)
+  const triagem = useMemo(() => resumoTriagem(arvore), [arvore])
+  const visivel = useMemo(() => (ocultarDescartados ? semDescartados(arvore) : arvore), [arvore, ocultarDescartados])
+
+  /** Mesma marca de novo limpa a decisão (volta a "a analisar"). */
+  const triar = (id: string, situacao: SituacaoTopico) =>
+    aplicar(a => definirSituacao(a, id, buscar(a, id)?.situacao === situacao ? undefined : situacao))
   const pendente = markdown !== salvoMd
   const salvamento: Salvamento = enviando ? 'salvando' : falha ?? (pendente ? 'pendente' : 'salvo')
 
@@ -217,8 +224,22 @@ export default function MapaMentalEditor({ projetoId, mapaId, markdownInicial, v
     if (e.key === 'F2' || e.key === ' ') { setEditando(no.id); return true }
     if ((e.key === 'Delete' || e.key === 'Backspace') && no.nivel > 0) { excluir(no.id); return true }
     if (e.key === 'Escape') { setSelecionado(null); return true }
+    if (!mod && !e.altKey && no.nivel > 0 && e.key.toLowerCase() === 'm') { triar(no.id, 'aceito'); return true }
+    if (!mod && !e.altKey && no.nivel > 0 && e.key.toLowerCase() === 'd') { triar(no.id, 'descartado'); return true }
     if (e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) { aplicar(a => moverEntreIrmaos(a, no.id, e.key === 'ArrowUp' ? -1 : 1)); return true }
     return false
+  }
+
+  const botaoTriagem = (no: NoPosicionado, situacao: SituacaoTopico) => {
+    const marcado = no.situacao === situacao
+    const rotulo = situacao === 'aceito' ? 'Entra no projeto (M)' : 'Descartar: não será implementado (D)'
+    const Icone = situacao === 'aceito' ? CircleCheck : Ban
+    return (
+      <GlassButton key={situacao} variant="icon" className={`h-8 w-8 mm-triar mm-triar--${situacao}`} aria-label={rotulo} title={marcado ? `${rotulo}: clique de novo para desmarcar` : rotulo}
+        aria-pressed={marcado} disabled={!!ia} onClick={() => triar(no.id, situacao)}>
+        <Icone size={15} aria-hidden="true" />
+      </GlassButton>
+    )
   }
 
   const barra = (no: NoPosicionado) => {
@@ -237,6 +258,9 @@ export default function MapaMentalEditor({ projetoId, mapaId, markdownInicial, v
         {provedor && <span className="mm-barra__divisor" aria-hidden="true" />}
         {provedor && (Object.keys(ACOES_RAMO) as AcaoRamo[]).filter(a => !raiz || a === 'expandir')
           .map(a => botao(`${ACOES_RAMO[a]} com IA`, ICONE_ACAO[a], () => void acaoRamo(no.id, a)))}
+        {!raiz && <span className="mm-barra__divisor" aria-hidden="true" />}
+        {!raiz && botaoTriagem(no, 'aceito')}
+        {!raiz && botaoTriagem(no, 'descartado')}
         {!raiz && <span className="mm-barra__divisor" aria-hidden="true" />}
         {!raiz && botao('Excluir tópico (Delete)', Trash2, () => excluir(no.id))}
       </>
@@ -257,8 +281,21 @@ export default function MapaMentalEditor({ projetoId, mapaId, markdownInicial, v
             <GlassButton variant="danger" className="glass-button--small" onClick={() => cancelarIa.current?.abort()}><Square size={12} aria-hidden="true" /> Cancelar</GlassButton>
           </span>
         ) : (
-          <span className="flex-1 text-xs text-[var(--ap-muted,#64748b)]">
-            Clique num tópico para ver as ações. Duplo clique edita · Tab cria subtópico · Enter cria ao lado · arraste um tópico sobre outro para movê-lo.
+          <span className="flex min-w-0 flex-1 items-center gap-3">
+            <span className="flex min-w-[180px] flex-1 flex-col gap-1" title="Clique num tópico e marque se ele entra no projeto (M) ou se será descartado (D).">
+              <span className="text-xs text-[var(--ap-muted,#64748b)]">
+                Análise da equipe: <strong className="text-[var(--ap-text,#1f2937)]">{triagem.aceitos + triagem.descartados} de {triagem.total}</strong>
+                {' '}· {triagem.aceitos} {triagem.aceitos === 1 ? 'entra' : 'entram'} no projeto · {triagem.descartados} {triagem.descartados === 1 ? 'descartado' : 'descartados'}
+              </span>
+              <span className="mm-triagem" role="progressbar" aria-label="Tópicos analisados" aria-valuemin={0} aria-valuemax={triagem.total} aria-valuenow={triagem.aceitos + triagem.descartados}>
+                <span className="mm-triagem__aceitos" style={{ width: `${triagem.total ? (triagem.aceitos / triagem.total) * 100 : 0}%` }} />
+                <span className="mm-triagem__descartados" style={{ width: `${triagem.total ? (triagem.descartados / triagem.total) * 100 : 0}%` }} />
+              </span>
+            </span>
+            <GlassButton variant="ghost" className="glass-button--small" aria-pressed={ocultarDescartados} disabled={!triagem.descartados && !ocultarDescartados}
+              onClick={() => setOcultarDescartados(v => !v)}>
+              <EyeOff size={14} aria-hidden="true" /> {ocultarDescartados ? 'Mostrar descartados' : 'Ocultar descartados'}
+            </GlassButton>
           </span>
         )}
         <span role="status" className={`text-xs ${salvamento === 'erro' || salvamento === 'conflito' ? 'text-red-600' : 'text-[var(--ap-muted,#64748b)]'}`}>
@@ -268,7 +305,7 @@ export default function MapaMentalEditor({ projetoId, mapaId, markdownInicial, v
         {salvamento === 'erro' && <GlassButton variant="ghost" className="glass-button--small" onClick={() => { setFalha(null); void salvar(markdown) }}>Tentar de novo</GlassButton>}
       </div>
       <MapaMentalCanvas
-        raiz={arvore}
+        raiz={visivel}
         titulosFontes={titulosFontes}
         className="flex-1"
         edicao={{

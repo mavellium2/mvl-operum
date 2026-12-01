@@ -1,4 +1,4 @@
-import type { NoMapa } from './markdown'
+import type { NoMapa, SituacaoTopico } from './markdown'
 
 /**
  * Layout do mapa mental: raiz no centro, ramos de 1º nível divididos entre direita e
@@ -24,6 +24,9 @@ export interface NoPosicionado {
   h: number
   temFilhos: boolean
   recolhido: boolean
+  situacao?: SituacaoTopico
+  /** Algum ramo acima foi descartado. */
+  descartadoAcima: boolean
 }
 
 export interface Ligacao { id: string; de: string; para: string; cor: string; nivel: number; d: string }
@@ -61,7 +64,8 @@ function montarCaixas(raiz: NoMapa, medir: MedirTexto, recolhidos: ReadonlySet<s
   const criar = (no: NoMapa, nivel: number): Caixa => {
     const recolhido = recolhidos.has(no.id) && no.filhos.length > 0
     const filhos = recolhido ? [] : no.filhos.map(f => criar(f, nivel + 1))
-    const medida = medir(no.texto, nivel)
+    // A marca de triagem (✓) ocupa espaço ao lado do texto.
+    const medida = medir(no.situacao === 'aceito' ? `✓ ${no.texto}` : no.texto, nivel)
     const somaFilhos = filhos.reduce((s, f) => s + f.altura, 0) + Math.max(0, filhos.length - 1) * gapY(nivel + 1)
     return { no, nivel, medida, filhos, altura: Math.max(medida.h, somaFilhos), recolhido }
   }
@@ -92,13 +96,14 @@ export function calcularLayout(raiz: NoMapa, opcoes: { medir?: MedirTexto; recol
   const ligacoes: Ligacao[] = []
 
   const r = arvore.medida
-  nos.push({ id: raiz.id, texto: raiz.texto, refs: raiz.refs, nivel: 0, lado: 'centro', cor: '#3b2f55', x: -r.w / 2, y: -r.h / 2, w: r.w, h: r.h, temFilhos: raiz.filhos.length > 0, recolhido: arvore.recolhido })
+  nos.push({ id: raiz.id, texto: raiz.texto, refs: raiz.refs, nivel: 0, lado: 'centro', cor: '#3b2f55', x: -r.w / 2, y: -r.h / 2, w: r.w, h: r.h, temFilhos: raiz.filhos.length > 0, recolhido: arvore.recolhido, descartadoAcima: false })
 
   const posicionar = (caixa: Caixa, pai: NoPosicionado, lado: 'direita' | 'esquerda', topo: number, cor: string) => {
+    const descartadoAcima = pai.descartadoAcima || pai.situacao === 'descartado'
     const { w, h } = caixa.medida
     const x = lado === 'direita' ? pai.x + pai.w + gapX(caixa.nivel) : pai.x - gapX(caixa.nivel) - w
     const y = topo + (caixa.altura - h) / 2
-    const no: NoPosicionado = { id: caixa.no.id, texto: caixa.no.texto, refs: caixa.no.refs, nivel: caixa.nivel, lado, cor, x, y, w, h, temFilhos: caixa.no.filhos.length > 0, recolhido: caixa.recolhido }
+    const no: NoPosicionado = { id: caixa.no.id, texto: caixa.no.texto, refs: caixa.no.refs, nivel: caixa.nivel, lado, cor, x, y, w, h, temFilhos: caixa.no.filhos.length > 0, recolhido: caixa.recolhido, situacao: caixa.no.situacao, descartadoAcima }
     nos.push(no)
     const [x1, x2] = lado === 'direita' ? [pai.x + pai.w, x] : [pai.x, x + w]
     ligacoes.push({ id: `${pai.id}>${no.id}`, de: pai.id, para: no.id, cor, nivel: caixa.nivel, d: curva(x1, pai.y + pai.h / 2, x2, y + h / 2) })

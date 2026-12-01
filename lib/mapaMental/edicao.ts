@@ -1,4 +1,4 @@
-import type { NoMapa } from './markdown'
+import type { NoMapa, SituacaoTopico } from './markdown'
 
 /**
  * Edição do mapa mental (SDD mapa-mental-ia, fase 3). Funções puras e imutáveis sobre a
@@ -120,7 +120,45 @@ export function anexarFilhos(raiz: NoMapa, id: string, novos: NoMapa[]): NoMapa 
   return mapear(raiz, id, n => ({ ...n, filhos: [...n.filhos, ...novos] }))
 }
 
-const linha = (no: NoMapa) => `${no.texto}${no.refs.length ? ` [${no.refs.join(', ')}]` : ''}`
+const MARCA: Record<SituacaoTopico, string> = { aceito: '[x] ', descartado: '[-] ' }
+const linha = (no: NoMapa) => `${no.situacao ? MARCA[no.situacao] : ''}${no.texto}${no.refs.length ? ` [${no.refs.join(', ')}]` : ''}`
+
+/** Triagem: marca o tópico (ou limpa, com `undefined`). A raiz não é triada. */
+export function definirSituacao(raiz: NoMapa, id: string, situacao: SituacaoTopico | undefined): NoMapa {
+  if (id === raiz.id) return raiz
+  return mapear(raiz, id, n => {
+    if (n.situacao === situacao) return n
+    const { situacao: _anterior, ...resto } = n
+    return situacao ? { ...resto, situacao } : resto
+  })
+}
+
+/** Sem os ramos descartados (filtro "Ocultar descartados"). */
+export function semDescartados(no: NoMapa): NoMapa {
+  const filhos = no.filhos.filter(f => f.situacao !== 'descartado')
+  const novos = filhos.map(semDescartados)
+  return filhos.length === no.filhos.length && novos.every((f, i) => f === no.filhos[i]) ? no : { ...no, filhos: novos }
+}
+
+export interface ResumoTriagem { total: number; aceitos: number; descartados: number; pendentes: number }
+
+/**
+ * Progresso da triagem, sem contar a raiz. Tópicos abaixo de um ramo descartado contam
+ * como descartados; abaixo de um aceito sem marca própria, como pendentes.
+ */
+export function resumoTriagem(raiz: NoMapa): ResumoTriagem {
+  const r: ResumoTriagem = { total: 0, aceitos: 0, descartados: 0, pendentes: 0 }
+  const visitar = (no: NoMapa, descartadoAcima: boolean) => {
+    const descartado = descartadoAcima || no.situacao === 'descartado'
+    r.total++
+    if (descartado) r.descartados++
+    else if (no.situacao === 'aceito') r.aceitos++
+    else r.pendentes++
+    for (const f of no.filhos) visitar(f, descartado)
+  }
+  for (const f of raiz.filhos) visitar(f, false)
+  return r
+}
 
 /** Árvore → Markdown no mesmo formato que a IA usa (# raiz, ## ramos, ### sub-ramos, listas abaixo). */
 export function arvoreParaMarkdown(raiz: NoMapa): string {

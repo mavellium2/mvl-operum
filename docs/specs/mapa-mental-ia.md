@@ -6,6 +6,12 @@
 > as informações e os documentos do projeto e monta um mapa mental. O usuário consulta o
 > mapa para montar a EAP **à mão**: a IA não cria nem altera a EAP.
 >
+> **Uso pelo cliente (01/12/2026):** "O mapa mental ajuda as equipes a saberem (ter um norte)
+> das tarefas necessárias para a realização do projeto. Após a criação do mapa mental, as
+> equipes analisam as tarefas do mapa mental e separam as que fazem sentido e as que não serão
+> implementadas no projeto. Do mapa mental é que se cria a EAP." Por isso o mapa termina em
+> tarefas e tem triagem (seção 7.2).
+>
 > **Requisito do produto:** a camada de IA é *plug and play*: qualquer provedor pode ser
 > conectado (Claude, OpenAI, Gemini, Groq, OpenRouter, Ollama local etc.) sem mudar o
 > código da funcionalidade.
@@ -217,6 +223,22 @@ Rota `/projetos/:projetoId/mapa-mental`, item "Mapa mental" no menu do projeto (
   `arvoreParaMarkdown`): `#` raiz, `##` e `###` para os dois primeiros níveis, listas abaixo.
 - **Ainda não:** cores e notas por tópico, edição simultânea em tempo real e histórico de
   versões salvas (o desfazer vale só na sessão).
+
+## 7.2 Triagem da equipe
+
+- Cada tópico (menos a raiz) pode ser marcado como **Entra no projeto** (✓, tecla M) ou
+  **Descartado** (tecla D), pela barra de ações. A mesma marca de novo volta a "a analisar".
+- Descartar um ramo descarta, na prática, tudo abaixo dele: os descendentes aparecem
+  esmaecidos e riscados, com ligações tracejadas, e contam como descartados no progresso.
+- O cabeçalho do editor mostra "Análise da equipe: X de Y", quantos entram e quantos foram
+  descartados, com uma barra de progresso, e o botão **Ocultar descartados**.
+- A marca fica no Markdown, no início do texto: `[x]` entra, `[-]` descartado (`[ ]` ou sem
+  marca = a analisar). Assim a triagem é salva, versionada e exportada junto com o mapa.
+- Nas ações de IA por ramo, o prompt explica as marcas e pede para não sugerir de novo o que foi
+  descartado.
+- A estrutura "Base para EAP" pede entregas e fases nos primeiros níveis e **tarefas concretas**
+  (com verbo) nos últimos, incluindo tarefas usuais que as fontes não citam, sem fonte, para a
+  equipe decidir.
 
 ## 8. Testes
 

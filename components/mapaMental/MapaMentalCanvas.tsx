@@ -2,7 +2,7 @@
 
 import './mapa-mental.css'
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
-import { Maximize, ZoomIn, ZoomOut } from 'lucide-react'
+import { Check, Maximize, ZoomIn, ZoomOut } from 'lucide-react'
 import GlassButton from '@/components/ui/GlassButton'
 import { Input } from '@/components/ui/Field'
 import { buscar, caminho } from '@/lib/mapaMental/edicao'
@@ -280,9 +280,11 @@ export default function MapaMentalCanvas({ raiz, titulosFontes = {}, gerando = f
       <div className="mm-plano" style={{ width: largura, height: altura, transform: `translate(${vista.x}px, ${vista.y}px) scale(${vista.z})` }}>
         <svg className="mm-ligacoes" width={largura} height={altura} aria-hidden="true">
           <g transform={`translate(${ox} ${oy})`}>
-            {layout.ligacoes.map(l => (
-              <path key={l.id} className="mm-ligacao" d={l.d} stroke={l.cor} strokeWidth={l.nivel === 1 ? 3 : 2} />
-            ))}
+            {layout.ligacoes.map(l => {
+              const alvo = porId.get(l.para)
+              return <path key={l.id} className="mm-ligacao" d={l.d} stroke={l.cor} strokeWidth={l.nivel === 1 ? 3 : 2}
+                data-descartado={alvo && (alvo.situacao === 'descartado' || alvo.descartadoAcima) || undefined} />
+            })}
           </g>
         </svg>
         {layout.nos.map(n => {
@@ -296,7 +298,10 @@ export default function MapaMentalCanvas({ raiz, titulosFontes = {}, gerando = f
               data-selecionado={edicao?.selecionado === n.id || undefined}
               data-alvo={fantasma?.alvo === n.id || undefined}
               data-arrastado={fantasma?.noId === n.id || undefined}
-              data-ia={edicao?.destacados?.has(n.id) || undefined}>
+              data-ia={edicao?.destacados?.has(n.id) || undefined}
+              data-situacao={n.situacao}
+              data-descartado={n.situacao === 'descartado' || n.descartadoAcima || undefined}
+              title={n.situacao === 'descartado' ? 'Descartado: não será implementado' : n.descartadoAcima ? 'Fora do projeto: um ramo acima foi descartado' : n.situacao === 'aceito' ? 'Entra no projeto' : undefined}>
               {edicao?.editando === n.id ? (
                 <Input
                   autoFocus
@@ -314,6 +319,8 @@ export default function MapaMentalCanvas({ raiz, titulosFontes = {}, gerando = f
                 />
               ) : (
                 <span className="mm-no__texto">
+                  {n.situacao === 'aceito' && <Check size={13} strokeWidth={3} className="mm-no__aceito" aria-label="Entra no projeto" />}
+                  {n.situacao === 'descartado' && <span className="sr-only">Descartado: </span>}
                   {n.texto}
                   {n.refs.map(r => <span key={r} className="mm-ref" title={titulosFontes[r] ? `Fonte: ${titulosFontes[r]}` : undefined}>{r}</span>)}
                 </span>

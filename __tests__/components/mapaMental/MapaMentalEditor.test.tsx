@@ -98,3 +98,26 @@ describe('MapaMentalEditor', () => {
     } finally { vi.unstubAllGlobals() }
   })
 })
+
+describe('MapaMentalEditor — triagem da equipe', () => {
+  it('M marca que entra, D descarta; o progresso e o Markdown acompanham; ocultar esconde os descartados', async () => {
+    vi.useFakeTimers()
+    try {
+      render(<MapaMentalEditor {...props} />)
+      expect(screen.getByText('0 de 3')).toBeInTheDocument()
+      fireEvent.pointerDown(no('Motor'), { button: 0, pointerId: 1 })
+      fireEvent.keyDown(mapa(), { key: 'm' })
+      expect(screen.getByRole('button', { name: 'Entra no projeto (M)' })).toHaveAttribute('aria-pressed', 'true')
+      fireEvent.pointerDown(no('Riscos'), { button: 0, pointerId: 1 })
+      fireEvent.click(screen.getByRole('button', { name: 'Descartar: não será implementado (D)' }))
+      expect(no('Riscos')).toHaveAttribute('data-descartado', 'true')
+      expect(screen.getByText('2 de 3')).toBeInTheDocument()
+      await act(async () => { await vi.advanceTimersByTimeAsync(1300) })
+      expect(acoes.salvarMapaMentalAction).toHaveBeenCalledWith('p', 'm1', '# Robô\n## Entregas\n### [x] Motor\n## [-] Riscos\n', expect.any(String))
+      fireEvent.click(screen.getByRole('button', { name: /Ocultar descartados/ }))
+      expect(screen.queryByText('Riscos')).not.toBeInTheDocument()
+      fireEvent.click(screen.getByRole('button', { name: /Mostrar descartados/ }))
+      expect(screen.getByText('Riscos')).toBeInTheDocument()
+    } finally { vi.useRealTimers() }
+  })
+})
