@@ -662,6 +662,16 @@ describe('imutabilidade', () => {
   })
 })
 
+// ── SET_TREE ──────────────────────────────────────────────────────────────────
+
+describe('SET_TREE', () => {
+  it('mantém a seleção dos nós que continuam na árvore nova (voltar para a aba não perde o card)', () => {
+    const s = { ...makeState({ r: node('r', null, 0, ['a', 'b'], '1'), a: node('a', 'r', 0, [], '1.1'), b: node('b', 'r', 1, [], '1.2') }), selectedNodeIds: ['a', 'b'] }
+    const next = act(s, { type: 'SET_TREE', payload: { nodes: { r: node('r', null, 0, ['a'], '1'), a: node('a', 'r', 0, [], '1.1') }, rootId: 'r', serverVersion: 9 } })
+    expect(next.selectedNodeIds).toEqual(['a'])
+  })
+})
+
 // ── RESET_TREE ────────────────────────────────────────────────────────────────
 
 describe('RESET_TREE', () => {

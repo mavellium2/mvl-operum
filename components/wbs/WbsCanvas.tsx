@@ -525,13 +525,22 @@ function WbsCanvasInner({ projetoId, tenantId, userId, canEdit, initialView = 'c
     })
   }, [layout.bounds, layout.geometry, state.rootId, dispatch])
 
-  // ── Ao abrir a EAP, o foco já começa no card raiz — pronto para Tab/Enter ──
+  // ── Ao abrir a EAP, volta a seleção da última visita (nesta aba do navegador); sem ela,
+  // começa no card raiz — pronto para Enter/Tab sem precisar clicar de novo ──
+  const chaveSelecao = `operum:eap-selecao:${projetoId}`
   useEffect(() => {
-    if (state.rootId && state.selectedNodeIds.length === 0) {
-      dispatch({ type: 'SET_SELECTION', payload: { nodeIds: [state.rootId] } })
-    }
+    if (state.selectedNodeIds.length > 0) return
+    let lembrados: string[] = []
+    try { lembrados = JSON.parse(window.sessionStorage.getItem(chaveSelecao) ?? '[]') } catch { /* sem armazenamento */ }
+    const validos = Array.isArray(lembrados) ? lembrados.filter(id => typeof id === 'string' && id in state.nodes) : []
+    if (validos.length > 0) dispatch({ type: 'SET_SELECTION', payload: { nodeIds: validos } })
+    else if (state.rootId) dispatch({ type: 'SET_SELECTION', payload: { nodeIds: [state.rootId] } })
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
+  useEffect(() => {
+    if (state.selectedNodeIds.length === 0) return
+    try { window.sessionStorage.setItem(chaveSelecao, JSON.stringify(state.selectedNodeIds)) } catch { /* sem armazenamento */ }
+  }, [chaveSelecao, state.selectedNodeIds])
 
   // ── Node selection (multi-select via Ctrl/Cmd+click) ──────────────────────
   const handleNodeSelect = useCallback((nodeId: string, multi: boolean) => {
