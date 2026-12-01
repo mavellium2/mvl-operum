@@ -63,3 +63,24 @@ describe('ordem de uso', () => {
     expect(await resolverConfigIaComOrigem('t', { env: servidor, carregar: async () => conexoes(), conexaoId: 'sumiu' })).toMatchObject({ conexaoId: 'gem' })
   })
 })
+
+describe('conexão que falhou não é a primeira opção', () => {
+  const servidor = env({ IA_PROVEDOR: 'anthropic', IA_MODELO: 'claude', IA_API_KEY: 'k' })
+  const lista = () => [
+    registro({ id: 'quebrada', nome: 'Claude', ordem: 0, ultimoTesteOk: false }),
+    registro({ id: 'gem', nome: 'Gemini', ordem: 1, ultimoTesteOk: true }),
+    registro({ id: 'oai', nome: 'OpenAI', provedor: 'openai', modelo: 'gpt-5', apiKeyCifrada: cifrar('o', ENV), ordem: 2, ultimoTesteOk: null }),
+  ]
+  it('as que funcionam vêm primeiro (na ordem), depois o servidor e, por último, as que falharam', async () => {
+    const c = await resolverCandidatosIa('t', { env: servidor, carregar: async () => lista() })
+    expect(c.map(x => x.conexaoId ?? x.origem)).toEqual(['gem', 'oai', 'servidor', 'quebrada'])
+  })
+  it('a conexão escolhida que falhou também não vai na frente', async () => {
+    const c = await resolverCandidatosIa('t', { env: servidor, carregar: async () => lista(), conexaoId: 'quebrada' })
+    expect(c.map(x => x.conexaoId ?? x.origem)).toEqual(['gem', 'oai', 'servidor', 'quebrada'])
+  })
+  it('corrigida (teste ok ou sem falha registrada), volta à posição configurada', async () => {
+    const c = await resolverCandidatosIa('t', { env: servidor, carregar: async () => lista().map(r => ({ ...r, ultimoTesteOk: r.id === 'quebrada' ? true : r.ultimoTesteOk })) })
+    expect(c.map(x => x.conexaoId ?? x.origem)).toEqual(['quebrada', 'gem', 'oai', 'servidor'])
+  })
+})

@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from 'vitest'
 vi.mock('server-only', () => ({}))
-import { cifrar, decifrar, finalDaChave } from '@/lib/ia/cifra'
+import { cifrar, decifrar } from '@/lib/ia/cifra'
 
 const comSegredo = { SESSION_SECRET: 's'.repeat(40) } as unknown as NodeJS.ProcessEnv
 const comChave = { IA_CHAVE_CIFRA: Buffer.alloc(32, 7).toString('base64') } as unknown as NodeJS.ProcessEnv
@@ -24,6 +24,5 @@ describe('cifra das chaves de IA', () => {
   it('exige chave mestra válida', () => {
     expect(() => cifrar('x', {} as NodeJS.ProcessEnv)).toThrow(/IA_CHAVE_CIFRA/)
     expect(() => cifrar('x', { IA_CHAVE_CIFRA: 'curta' } as unknown as NodeJS.ProcessEnv)).toThrow(/32 bytes/)
-    expect(finalDaChave('sk-ant-abcd1234')).toBe('1234')
   })
 })

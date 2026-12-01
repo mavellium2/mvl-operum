@@ -23,6 +23,8 @@ export default function ConfigIaClient({ inicial, hostsLiberados }: { inicial: V
   const [arrastado, setArrastado] = useState<string | null>(null)
   const conexoes = visao.conexoes
   const ativas = conexoes.filter(c => c.ativo)
+  // A primeira que de fato é usada: ativa e sem falha no último teste.
+  const primeiraEfetiva = ativas.find(c => c.ultimoTeste?.ok !== false)?.id
 
   const aplicar = (r: { config?: VisaoConfigIa; error?: string }, ok?: string) => {
     if (!r.config) { toast(r.error ?? 'Não foi possível concluir.', 'error'); return false }
@@ -91,7 +93,7 @@ export default function ConfigIaClient({ inicial, hostsLiberados }: { inicial: V
           </div>
           <ol className="ia-ordem" aria-label="Conexões de IA em ordem de uso">
             {conexoes.map(c => (
-              <LinhaConexaoIa key={`${c.id}:${c.atualizadoEm}`} conexao={c} posicao={c.ativo ? ativas.indexOf(c) + 1 : null} total={conexoes.length}
+              <LinhaConexaoIa key={`${c.id}:${c.atualizadoEm}`} conexao={c} posicao={c.ativo ? ativas.indexOf(c) + 1 : null} usadaPrimeiro={c.id === primeiraEfetiva} total={conexoes.length}
                 ocupado={ocupado === c.id} arrastando={arrastado === c.id}
                 onArrastar={setArrastado} onSoltar={soltarSobre} onMover={d => mover(c.id, d)}
                 onSalvar={dados => void conectar(c.id, dados)}
@@ -121,7 +123,7 @@ export default function ConfigIaClient({ inicial, hostsLiberados }: { inicial: V
       </div>
 
       <p className="ia-rodape">
-        Chaves cifradas; só o final aparece aqui.{' '}
+        Chaves cifradas e nunca exibidas.{' '}
         {hostsLiberados.length ? `Hosts liberados para Ollama, LM Studio e serviço próprio: ${hostsLiberados.join(', ')}.` : 'Ollama, LM Studio e serviço próprio exigem o host liberado em IA_HOSTS_PERMITIDOS.'}
       </p>
     </div>

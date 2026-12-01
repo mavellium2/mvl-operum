@@ -27,16 +27,19 @@ async function rodar(g: AsyncGenerator<string, CandidatoIa>) {
 
 describe('gerarComReserva (ordem de uso)', () => {
   it('usa o primeiro que responde e avisa cada troca', async () => {
-    const aoTrocar = vi.fn()
-    const { texto, usado } = await rodar(gerarComReserva([candidato('A'), candidato('B'), candidato('C')], pedido, aoTrocar, fabrica({ A: 'falha', B: 'falha', C: 'ok' })))
+    const aoFalhar = vi.fn()
+    const { texto, usado } = await rodar(gerarComReserva([candidato('A'), candidato('B'), candidato('C')], pedido, aoFalhar, fabrica({ A: 'falha', B: 'falha', C: 'ok' })))
     expect(texto).toBe('C:ab')
     expect(usado.nome).toBe('C')
-    expect(aoTrocar.mock.calls.map(c => [c[0].nome, c[1].nome, c[2]])).toEqual([['A', 'B', 'A recusou'], ['B', 'C', 'B recusou']])
+    expect(aoFalhar.mock.calls.map(c => [c[0].nome, c[1], c[2]?.nome])).toEqual([['A', 'A recusou', 'B'], ['B', 'B recusou', 'C']])
   })
   it('falha depois de começar o texto não troca de provedor', async () => {
     await expect(rodar(gerarComReserva([candidato('A'), candidato('B')], pedido, undefined, fabrica({ A: 'falha-no-meio', B: 'ok' })))).rejects.toThrow('caiu')
   })
   it('todos falharam: repassa o último erro', async () => {
-    await expect(rodar(gerarComReserva([candidato('A'), candidato('B')], pedido, undefined, fabrica({ A: 'falha', B: 'falha' })))).rejects.toThrow('B recusou')
+    const aoFalhar = vi.fn()
+    await expect(rodar(gerarComReserva([candidato('A'), candidato('B')], pedido, aoFalhar, fabrica({ A: 'falha', B: 'falha' })))).rejects.toThrow('B recusou')
+    // A última também é avisada (sem próximo), para marcar a falha nela.
+    expect(aoFalhar.mock.calls.map(c => [c[0].nome, c[2]?.nome ?? null])).toEqual([['A', 'B'], ['B', null]])
   })
 })

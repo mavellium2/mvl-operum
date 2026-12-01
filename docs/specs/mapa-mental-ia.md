@@ -117,8 +117,9 @@ mudar quem o chama.
 - **Tela:** Administração → **Inteligência artificial** (`/admin/inteligencia-artificial`), só
   para o administrador. Um card com a lista **Ordem de uso**, em **colunas com rótulos de
   tabela** (Ordem, Conexão, Modelo, Chave, Último teste, Ações): a 1ª marcada "Usada primeiro",
-  o provedor com o logo, o modelo e o final da chave em colunas próprias e, no último teste, o
-  motivo da falha. Em cada conexão: arrastar ou ↑↓ para mudar a ordem, testar, editar na própria
+  o provedor com o logo, o modelo e a chave (só "Protegida": nem o final dela é exibido) em
+  colunas próprias e o último teste só com ícone (✓ verde, ⚠ vermelho ou ○ cinza), que ao ser
+  clicado abre o painel com o que houve, uma dica de como corrigir e "Testar de novo". Em cada conexão: arrastar ou ↑↓ para mudar a ordem, testar, editar na própria
   linha ("Salvar e testar"), liga/desliga (desativada sai da ordem) e excluir. Em telas
   estreitas, as colunas viram pares rótulo/valor. O nome automático ("Provedor · modelo") é
   mostrado só como o provedor, porque o modelo tem coluna própria.
@@ -136,9 +137,16 @@ mudar quem o chama.
 - **No Mapa mental:** com mais de uma conexão ativa, a caixa de chat mostra o seletor
   **Modelo de IA** (a 1ª da ordem já escolhida). A escolhida vai na frente da ordem; o mapa
   guarda a conexão em `opcoes.conexaoId` e as ações daquele mapa começam por ela.
-- **Chave:** cifrada (AES-256-GCM) em `IaConexao.apiKeyCifrada`, com chave mestra
-  `IA_CHAVE_CIFRA` ou derivada de `SESSION_SECRET` (HKDF). Nunca volta para a tela: só os 4
-  últimos caracteres. Campo em branco mantém a chave salva (no mesmo provedor).
+- **Chave restrita:** cifrada (AES-256-GCM) em `IaConexao.apiKeyCifrada`, com chave mestra
+  `IA_CHAVE_CIFRA` ou derivada de `SESSION_SECRET` (HKDF). **Nunca volta para a tela, nem o
+  final dela**: o servidor só informa se há chave salva (`temChave`). Campo em branco mantém a
+  chave salva (no mesmo provedor).
+- **Conexão com falha não é a primeira opção:** uma conexão cujo último teste falhou, ou que
+  falhou numa geração real (marcada na hora por `registrarFalhaConexao`), sai da frente da
+  fila: a ordem efetiva (`ordemEfetiva`) usa as que funcionam, depois o padrão do servidor e,
+  só por último, as que falharam. A tela mostra a linha levemente avermelhada, o selo "Fora de
+  uso" e passa o "Usada primeiro" para a primeira que funciona. A posição configurada não muda:
+  ao corrigir (editar e salvar, ou testar com sucesso), a conexão volta ao lugar de antes.
 - **Fora da ordem:** conexão desativada, incompleta, sem a chave que o provedor exige, com chave
   ilegível ou URL não liberada.
 - **SSRF:** URL própria só para hosts em `IA_HOSTS_PERMITIDOS` (vazio = nenhum), sem usuário ou

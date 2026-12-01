@@ -6,6 +6,7 @@ import { gerarComReserva, rotuloCandidato } from '@/lib/ia/reserva'
 import { ErroIa } from '@/lib/ia/tipos'
 import { SemPermissaoError } from '@/services/authz'
 import { LIMITE_MARKDOWN, MapaMentalError, prepararAcaoRamo } from '@/services/mapaMentalService'
+import { registrarFalhaConexao } from '@/services/iaConfigService'
 
 export const dynamic = 'force-dynamic'
 
@@ -53,8 +54,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ pro
       let recebeu = false
       try {
         const { mapaInteiro: _mapaInteiro, conexaoId: _conexaoId, ...pedidoIa } = pedido
-        const fluxo = gerarComReserva(candidatos, { ...pedidoIa, signal: abortar.signal }, (de, para, erro) => {
-          enviar({ t: 'aviso', v: `${rotuloCandidato(de)} falhou (${erro.replace(/\.$/, '')}). Usando ${rotuloCandidato(para)}…` })
+        const fluxo = gerarComReserva(candidatos, { ...pedidoIa, signal: abortar.signal }, (falhou, erro, proximo) => {
+          if (falhou.conexaoId) void registrarFalhaConexao(falhou.conexaoId, erro)
+          if (proximo) enviar({ t: 'aviso', v: `${rotuloCandidato(falhou)} falhou (${erro.replace(/\.$/, '')}). Usando ${rotuloCandidato(proximo)}…` })
         })
         for await (const pedaco of fluxo) {
           recebeu = true

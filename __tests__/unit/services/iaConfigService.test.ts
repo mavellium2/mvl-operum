@@ -12,13 +12,13 @@ const auditoria = vi.hoisted(() => ({ registrarAcao: vi.fn() }))
 vi.mock('server-only', () => ({}))
 vi.mock('@/lib/prisma', () => ({ default: db }))
 vi.mock('@/services/auditoriaService', () => auditoria)
-import { excluirConexaoIa, listarModelosIa, obterConfigIa, reordenarIa, salvarConexaoIa, testarConexaoSalvaIa, testarEntradaIa } from '@/services/iaConfigService'
+import { excluirConexaoIa, listarModelosIa, obterConfigIa, registrarFalhaConexao, reordenarIa, salvarConexaoIa, testarConexaoSalvaIa, testarEntradaIa } from '@/services/iaConfigService'
 import { cifrar, decifrar } from '@/lib/ia/cifra'
 
 const admin = { userId: 'u', tenantId: 't', role: 'admin' }
 const membro = { ...admin, role: 'member' }
 const conexao = (c: Record<string, unknown> = {}) => ({
-  id: 'c1', tenantId: 't', nome: 'Claude', provedor: 'anthropic', modelo: 'claude-sonnet-5-5', apiKeyCifrada: cifrar('antiga-1111'), apiKeyFinal: '1111',
+  id: 'c1', tenantId: 't', nome: 'Claude', provedor: 'anthropic', modelo: 'claude-sonnet-5-5', apiKeyCifrada: cifrar('antiga-1111'),
   baseUrl: null, maxTokens: null, ativo: true, ordem: 0, ultimoTesteEm: null, ultimoTesteOk: null, ultimoTesteErro: null,
   atualizadoPorId: 'u', createdAt: new Date(), updatedAt: new Date(), ...c,
 })
@@ -47,7 +47,7 @@ describe('conexões de IA da instituição', () => {
   it('a primeira conexão entra na posição 0; a chave é cifrada e a auditoria não a leva', async () => {
     await salvarConexaoIa(admin, { provedor: 'gemini', modelo: 'gemini-2.5-pro', apiKey: ' g-chave-9876 ' })
     const { data } = db.iaConexao.create.mock.calls[0][0]
-    expect(data).toMatchObject({ tenantId: 't', nome: 'Google Gemini · gemini-2.5-pro', provedor: 'gemini', apiKeyFinal: '9876', ativo: true, ordem: 0 })
+    expect(data).toMatchObject({ tenantId: 't', nome: 'Google Gemini · gemini-2.5-pro', provedor: 'gemini', ativo: true, ordem: 0 })
     expect(decifrar(data.apiKeyCifrada)).toBe('g-chave-9876')
     const auditado = JSON.stringify(auditoria.registrarAcao.mock.calls[0][0])
     expect(auditado).toContain('IA_CONEXAO_CRIAR')
@@ -64,7 +64,7 @@ describe('conexões de IA da instituição', () => {
     db.iaConexao.findFirst.mockResolvedValue(conexao())
     await salvarConexaoIa(admin, { provedor: 'anthropic', modelo: 'claude-haiku-5-5', copiarChaveDe: 'c1' })
     const { data } = db.iaConexao.create.mock.calls[0][0]
-    expect(data).toMatchObject({ modelo: 'claude-haiku-5-5', apiKeyFinal: '1111' })
+    expect(data).toMatchObject({ modelo: 'claude-haiku-5-5' })
     expect(decifrar(data.apiKeyCifrada)).toBe('antiga-1111')
     await expect(salvarConexaoIa(admin, { provedor: 'openai', modelo: 'gpt-5', copiarChaveDe: 'c1' })).rejects.toThrow(/Informe a chave de API do OpenAI/)
   })
@@ -139,5 +139,32 @@ describe('conectar (salvar e testar numa ação só)', () => {
       expect(r.resultado).toMatchObject({ ok: false, mensagem: expect.stringMatching(/API key not valid/) })
       expect(db.iaConexao.update).toHaveBeenCalledWith({ where: { id: 'nova' }, data: expect.objectContaining({ ultimoTesteOk: false }) })
     } finally { vi.unstubAllGlobals() }
+  })
+})
+
+describe('chave restrita e falhas', () => {
+  it('a visão da tela nunca leva a chave, nem o final dela', async () => {
+    db.iaConexao.findMany.mockResolvedValue([conexao()])
+    const visao = await obterConfigIa(admin)
+    expect(visao.conexoes[0]).toMatchObject({ temChave: true })
+    expect(JSON.stringify(visao)).not.toMatch(/antiga-1111|1111|apiKey|finalChave/)
+  })
+
+  it('a chave salva não grava mais o final dela', async () => {
+    await salvarConexaoIa(admin, { provedor: 'gemini', modelo: 'gemini-2.5-pro', apiKey: 'g-chave-9876' })
+    expect(db.iaConexao.create.mock.calls[0][0].data).not.toHaveProperty('apiKeyFinal')
+  })
+
+  it('falha numa geração real marca a conexão; corrigir (editar) limpa a marca', async () => {
+    await registrarFalhaConexao('c1', 'chave de API recusada')
+    expect(db.iaConexao.updateMany).toHaveBeenCalledWith({ where: { id: 'c1' }, data: expect.objectContaining({ ultimoTesteOk: false, ultimoTesteErro: 'chave de API recusada' }) })
+    db.iaConexao.findFirst.mockResolvedValue(conexao({ ultimoTesteOk: false }))
+    await salvarConexaoIa(admin, { id: 'c1', provedor: 'anthropic', modelo: 'claude-sonnet-5-5', apiKey: 'nova-chave' })
+    expect(db.iaConexao.update.mock.calls.at(-1)![0].data).toMatchObject({ ultimoTesteEm: null, ultimoTesteOk: null, ultimoTesteErro: null })
+  })
+
+  it('modelos do Mapa mental: a conexão que falhou vai para o fim e não é a padrão', async () => {
+    db.iaConexao.findMany.mockResolvedValue([conexao({ ultimoTesteOk: false }), conexao({ id: 'c2', nome: 'Haiku', ordem: 1, ultimoTesteOk: true })])
+    expect((await listarModelosIa('t')).map(m => [m.id, m.padrao])).toEqual([['c2', true], ['c1', false]])
   })
 })

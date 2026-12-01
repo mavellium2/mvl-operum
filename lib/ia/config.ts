@@ -23,9 +23,23 @@ export interface RegistroTenantIa {
   maxTokens: number | null
   ativo: boolean
   ordem?: number
+  /** Resultado do último teste: false = falhou (a conexão fica fora da frente da fila). */
+  ultimoTesteOk?: boolean | null
 }
 
 export interface CandidatoIa { config: ConfigIa; origem: OrigemConfigIa; conexaoId?: string; nome?: string }
+
+/** A conexão falhou no último teste ou numa geração real: não pode ser a primeira opção. */
+export const falhou = (r: Pick<RegistroTenantIa, 'ultimoTesteOk'>) => r.ultimoTesteOk === false
+
+/**
+ * Ordem efetiva de uso: as conexões que funcionam, na ordem configurada; as que falharam saem da
+ * frente (a posição configurada continua guardada: ao corrigir e testar, voltam ao lugar).
+ */
+export function ordemEfetiva<T extends Pick<RegistroTenantIa, 'ultimoTesteOk' | 'ordem'>>(registros: T[]): T[] {
+  const ordenadas = [...registros].sort((a, b) => (a.ordem ?? 0) - (b.ordem ?? 0))
+  return [...ordenadas.filter(r => !falhou(r)), ...ordenadas.filter(falhou)]
+}
 
 export function configDoAmbiente(env: NodeJS.ProcessEnv = process.env): ConfigIa | null {
   const provedor = env.IA_PROVEDOR?.trim()
@@ -91,20 +105,24 @@ export interface OpcoesResolver {
 
 const carregarConexoes = (tenantId: string) => prisma.iaConexao.findMany({ where: { tenantId, ativo: true }, orderBy: [{ ordem: 'asc' }, { createdAt: 'asc' }] })
 
-/** Todas as configurações utilizáveis, na ordem em que devem ser tentadas. */
+/**
+ * Todas as configurações utilizáveis, na ordem em que devem ser tentadas: a escolhida, as
+ * conexões que funcionam (ordem de uso), o padrão do servidor e, por último, as que falharam
+ * (só como último recurso: a falha pode ter sido passageira).
+ */
 export async function resolverCandidatosIa(tenantId: string, opcoes: OpcoesResolver = {}): Promise<CandidatoIa[]> {
   const env = opcoes.env ?? process.env
   const conexoes = await (opcoes.carregar ?? carregarConexoes)(tenantId).catch(() => [] as RegistroTenantIa[])
-  const ordenadas = [...conexoes].sort((a, b) => (a.ordem ?? 0) - (b.ordem ?? 0))
-  const escolhida = opcoes.conexaoId ? ordenadas.filter(c => c.id === opcoes.conexaoId) : []
-  const candidatos: CandidatoIa[] = []
-  for (const c of [...escolhida, ...ordenadas.filter(c => !escolhida.includes(c))]) {
+  const ordenadas = ordemEfetiva(conexoes)
+  const escolhida = opcoes.conexaoId ? ordenadas.filter(c => c.id === opcoes.conexaoId && !falhou(c)) : []
+  const montar = (c: RegistroTenantIa): CandidatoIa | null => {
     const config = configDoRegistro(c, env)
-    if (config) candidatos.push({ config, origem: 'instituicao', conexaoId: c.id, nome: c.nome })
+    return config ? { config, origem: 'instituicao', conexaoId: c.id, nome: c.nome } : null
   }
+  const saudaveis = [...escolhida, ...ordenadas.filter(c => !falhou(c) && !escolhida.includes(c))].map(montar).filter((c): c is CandidatoIa => !!c)
+  const quebradas = ordenadas.filter(falhou).map(montar).filter((c): c is CandidatoIa => !!c)
   const doServidor = configDoAmbiente(env)
-  if (doServidor) candidatos.push({ config: doServidor, origem: 'servidor' })
-  return candidatos
+  return [...saudaveis, ...(doServidor ? [{ config: doServidor, origem: 'servidor' as const }] : []), ...quebradas]
 }
 
 export async function resolverConfigIaComOrigem(tenantId: string, opcoes: OpcoesResolver = {}): Promise<CandidatoIa | null> {

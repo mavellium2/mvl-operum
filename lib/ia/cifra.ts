@@ -32,6 +32,3 @@ export function decifrar(valor: string, env?: NodeJS.ProcessEnv): string {
   decifra.setAuthTag(Buffer.from(tag, 'base64url'))
   return Buffer.concat([decifra.update(Buffer.from(dados, 'base64url')), decifra.final()]).toString('utf8')
 }
-
-/** Final visível da chave na tela ("…abcd"); nunca a chave inteira. */
-export const finalDaChave = (chave: string) => chave.slice(-4)

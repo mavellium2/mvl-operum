@@ -49,7 +49,7 @@ export default function NovaConexaoIa({ conexoes, provedorInicial, ocupado, onCo
       </div>
       {p ? (
         <CamposConexaoIa idBase="ia-nova" provedor={provedor} modelo={modelo} onModelo={setModelo} apiKey={apiKey} onApiKey={setApiKey} baseUrl={baseUrl} onBaseUrl={setBaseUrl} desabilitado={ocupado}
-          placeholderChave={comChave ? `Usar a chave salva (…${comChave.finalChave})` : undefined} />
+          placeholderChave={comChave ? 'Usar a chave já salva deste provedor' : undefined} />
       ) : (
         <p className="ia-nova__dica">Escolha o provedor para informar o modelo e a chave.</p>
       )}

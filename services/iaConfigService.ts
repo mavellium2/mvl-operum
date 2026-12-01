@@ -1,8 +1,8 @@
 import 'server-only'
 import prisma from '@/lib/prisma'
-import { cifrar, decifrar, finalDaChave } from '@/lib/ia/cifra'
+import { cifrar, decifrar } from '@/lib/ia/cifra'
 import { provedorDoCatalogo } from '@/lib/ia/catalogo'
-import { configDoAmbiente, configDoRegistro, resolverConfigIaComOrigem, validarUrlPropria, type OrigemConfigIa } from '@/lib/ia/config'
+import { configDoAmbiente, configDoRegistro, ordemEfetiva, resolverConfigIaComOrigem, validarUrlPropria, type OrigemConfigIa } from '@/lib/ia/config'
 import { criarProvedor, rotuloProvedor } from '@/lib/ia/registro'
 import { ErroIa, type ConfigIa } from '@/lib/ia/tipos'
 import { registrarAcao } from '@/services/auditoriaService'
@@ -36,8 +36,8 @@ export interface ConexaoIaVisao {
   ativo: boolean
   /** Posição na ordem de uso (0 = primeira). */
   ordem: number
+  /** Só se há chave salva: nem o final dela é enviado à tela (a chave é restrita). */
   temChave: boolean
-  finalChave: string | null
   ultimoTeste: { em: string; ok: boolean; erro: string | null } | null
   atualizadoEm: string
   atualizadoPor: string | null
@@ -63,7 +63,7 @@ export async function obterConfigIa(s: SessaoAdmin): Promise<VisaoConfigIa> {
   return {
     conexoes: conexoes.map(c => ({
       id: c.id, nome: c.nome, provedor: c.provedor, modelo: c.modelo, baseUrl: c.baseUrl, maxTokens: c.maxTokens, ativo: c.ativo, ordem: c.ordem,
-      temChave: !!c.apiKeyCifrada, finalChave: c.apiKeyFinal,
+      temChave: !!c.apiKeyCifrada,
       ultimoTeste: c.ultimoTesteEm ? { em: c.ultimoTesteEm.toISOString(), ok: !!c.ultimoTesteOk, erro: c.ultimoTesteErro } : null,
       atualizadoEm: c.updatedAt.toISOString(), atualizadoPor: c.atualizadoPorId ? autores.get(c.atualizadoPorId) ?? null : null,
     })),
@@ -76,8 +76,9 @@ export async function obterConfigIa(s: SessaoAdmin): Promise<VisaoConfigIa> {
 export interface OpcaoModeloIa { id: string; nome: string; rotulo: string; modelo: string; padrao: boolean }
 export async function listarModelosIa(tenantId: string): Promise<OpcaoModeloIa[]> {
   const conexoes = await prisma.iaConexao.findMany({ where: { tenantId, ativo: true }, orderBy: [{ ordem: 'asc' }, { createdAt: 'asc' }] }).catch(() => [])
-  const usaveis = conexoes.filter(c => configDoRegistro(c))
-  const opcoes: OpcaoModeloIa[] = usaveis.map((c, i) => ({ id: c.id, nome: c.nome, rotulo: rotuloProvedor(c.provedor), modelo: c.modelo, padrao: i === 0 }))
+  // Na ordem efetiva: as que falharam no último teste vão para o fim e nunca são a padrão.
+  const usaveis = ordemEfetiva(conexoes.filter(c => configDoRegistro(c)))
+  const opcoes: OpcaoModeloIa[] = usaveis.map((c, i) => ({ id: c.id, nome: c.nome, rotulo: rotuloProvedor(c.provedor), modelo: c.modelo, padrao: i === 0 && c.ultimoTesteOk !== false }))
   const servidor = configDoAmbiente()
   if (servidor && !opcoes.length) opcoes.push({ id: '', nome: 'Padrão do servidor', rotulo: rotuloProvedor(servidor.provedor), modelo: servidor.modelo, padrao: true })
   return opcoes
@@ -142,10 +143,10 @@ export async function salvarConexaoIa(s: SessaoAdmin, e: EntradaConexaoIa) {
   exigirAdmin(s)
   const { config, nome, chaveNova, manterChave, existente, fonteChave } = await montar(s, e)
   const chaveCampos = chaveNova
-    ? { apiKeyCifrada: cifrar(chaveNova), apiKeyFinal: finalDaChave(chaveNova) }
+    ? { apiKeyCifrada: cifrar(chaveNova) }
     : manterChave
-      ? (existente ? {} : { apiKeyCifrada: fonteChave!.apiKeyCifrada, apiKeyFinal: fonteChave!.apiKeyFinal })
-      : { apiKeyCifrada: null, apiKeyFinal: null }
+      ? (existente ? {} : { apiKeyCifrada: fonteChave!.apiKeyCifrada })
+      : { apiKeyCifrada: null }
   const ativo = e.ativo ?? true
   const dados = { nome, provedor: config.provedor, modelo: config.modelo, baseUrl: config.baseUrl ?? null, maxTokens: config.maxTokens ?? null, ativo, atualizadoPorId: s.userId }
   // Mudou o que a conexão faz: o último teste não vale mais.
@@ -238,4 +239,15 @@ export async function testarConexaoSalvaIa(s: SessaoAdmin, id: string) {
   const r: ResultadoTeste = config ? await chamar(config) : { ok: false, mensagem: 'A conexão está incompleta ou a URL não está liberada neste servidor. Edite e salve de novo.' }
   await prisma.iaConexao.update({ where: { id }, data: { ultimoTesteEm: new Date(), ultimoTesteOk: r.ok, ultimoTesteErro: r.ok ? null : r.mensagem.slice(0, 500) } })
   return { resultado: r, visao: await obterConfigIa(s) }
+}
+
+/**
+ * Uma geração real falhou nesta conexão (ex.: chave recusada, limite de uso): marca como falha,
+ * para sair da frente da fila sem esperar alguém testar. Corrigir e testar (ou editar) a libera.
+ * Uso interno das rotas; não exige administrador.
+ */
+export async function registrarFalhaConexao(conexaoId: string, mensagem: string) {
+  try {
+    await prisma.iaConexao.updateMany({ where: { id: conexaoId }, data: { ultimoTesteEm: new Date(), ultimoTesteOk: false, ultimoTesteErro: mensagem.slice(0, 500) } })
+  } catch { /* não impede a geração de seguir para o próximo provedor */ }
 }

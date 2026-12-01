@@ -11,14 +11,14 @@ import type { ConexaoIaVisao, VisaoConfigIa } from '@/services/iaConfigService'
 
 const conexao = (c: Partial<ConexaoIaVisao>): ConexaoIaVisao => ({
   id: 'c1', nome: 'Claude Sonnet', provedor: 'anthropic', modelo: 'claude-sonnet-5-5', baseUrl: null, maxTokens: null, ativo: true, ordem: 0,
-  temChave: true, finalChave: 'ab12', ultimoTeste: null, atualizadoEm: '2026-12-01T12:00:00.000Z', atualizadoPor: 'Ana', ...c,
+  temChave: true, ultimoTeste: null, atualizadoEm: '2026-12-01T12:00:00.000Z', atualizadoPor: 'Ana', ...c,
 })
 const servidor = { provedor: 'fake', rotulo: 'Exemplo (sem IA)', modelo: '' }
 const vazio: VisaoConfigIa = { conexoes: [], servidor, emUso: null }
 const tres: VisaoConfigIa = {
   conexoes: [
     conexao({}),
-    conexao({ id: 'c2', nome: 'Gemini barato', provedor: 'gemini', modelo: 'gemini-2.5-flash', ordem: 1, finalChave: '9876', ultimoTeste: { em: new Date().toISOString(), ok: true, erro: null } }),
+    conexao({ id: 'c2', nome: 'Gemini barato', provedor: 'gemini', modelo: 'gemini-2.5-flash', ordem: 1, ultimoTeste: { em: new Date().toISOString(), ok: true, erro: null } }),
     conexao({ id: 'c3', nome: 'Groq', provedor: 'groq', modelo: 'llama', ordem: 2, ativo: false }),
   ],
   servidor, emUso: null,
@@ -43,7 +43,7 @@ describe('Administração → Inteligência artificial (ordem de uso)', () => {
     expect(within(a).getByLabelText('1ª na ordem de uso')).toBeInTheDocument()
     expect(within(a).getByText('Usada primeiro')).toBeInTheDocument()
     expect(within(b).getByLabelText('2ª na ordem de uso')).toBeInTheDocument()
-    expect(within(b).getByText(/Funcionando/)).toBeInTheDocument()
+    expect(within(b).getByRole('button', { name: /Último teste de Gemini barato: Funcionando/ })).toBeInTheDocument()
     expect(within(c).getByText('Desativada')).toBeInTheDocument()
   })
 
@@ -64,7 +64,7 @@ describe('Administração → Inteligência artificial (ordem de uso)', () => {
     fireEvent.click(screen.getByRole('option', { name: /Anthropic \(Claude\)/ }))
     expect(within(nova).getByText('Outro modelo de Anthropic (Claude)')).toBeInTheDocument()
     expect(within(nova).getByRole('combobox', { name: 'Modelo' })).toHaveTextContent('claude-opus-5-5')
-    expect(within(nova).getByLabelText(/Chave de API/)).toHaveAttribute('placeholder', 'Usar a chave salva (…ab12)')
+    expect(within(nova).getByLabelText(/Chave de API/)).toHaveAttribute('placeholder', 'Usar a chave já salva deste provedor')
     fireEvent.click(within(nova).getByRole('button', { name: 'Conectar' }))
     await waitFor(() => expect(acoes.conectarIaAction).toHaveBeenCalledWith(expect.objectContaining({ provedor: 'anthropic', modelo: 'claude-opus-5-5', copiarChaveDe: 'c1', apiKey: undefined })))
     expect(toast).toHaveBeenCalledWith(expect.stringMatching(/^Conectado/), 'success')
@@ -102,18 +102,60 @@ describe('Administração → Inteligência artificial (ordem de uso)', () => {
     expect(campo).toHaveValue('claude-sonnet-4-5')
   })
 
-  it('tabela com rótulos de coluna; modelo e chave em colunas próprias; o motivo da falha aparece no teste', () => {
-    const comErro: VisaoConfigIa = { ...tres, conexoes: [conexao({ nome: 'Anthropic (Claude) · claude-sonnet-5-5', ultimoTeste: { em: new Date().toISOString(), ok: false, erro: 'chave de API recusada — invalid x-api-key' } }), ...tres.conexoes.slice(1)] }
-    const { container } = render(<ConfigIaClient inicial={comErro} hostsLiberados={[]} />)
+  it('tabela com rótulos de coluna; modelo em coluna própria; nome automático sem repetir o modelo', () => {
+    const auto: VisaoConfigIa = { ...tres, conexoes: [conexao({ nome: 'Anthropic (Claude) · claude-sonnet-5-5' }), ...tres.conexoes.slice(1)] }
+    const { container } = render(<ConfigIaClient inicial={auto} hostsLiberados={[]} />)
     const cabecalho = container.querySelector('.ia-cabecalho-tabela')!
     for (const r of ['Ordem', 'Conexão', 'Modelo', 'Chave', 'Último teste', 'Ações']) expect(cabecalho).toHaveTextContent(r)
     const claude = linhas()[0]
-    // O nome automático não repete o modelo, que tem coluna própria.
     expect(within(claude).getByText('Anthropic (Claude)', { selector: 'span' })).toBeInTheDocument()
     expect(within(claude).getByText('claude-sonnet-5-5')).toBeInTheDocument()
-    expect(within(claude).getByText('…ab12')).toBeInTheDocument()
-    expect(within(claude).getByText('Falhou · agora')).toBeInTheDocument()
-    expect(within(claude).getByText('chave de API recusada — invalid x-api-key')).toBeInTheDocument()
     expect(within(claude).queryByRole('button', { name: /outro modelo/i })).not.toBeInTheDocument()
+  })
+
+  it('a chave nunca é exibida: só "Protegida", sem o final dela', () => {
+    const { container } = render(<ConfigIaClient inicial={tres} hostsLiberados={[]} />)
+    expect(within(linhas()[0]).getByText('Protegida')).toBeInTheDocument()
+    expect(container.textContent).not.toMatch(/ab12|9876|…/)
+    expect(container.querySelector('input[type="text"][value*="sk-"]')).toBeNull()
+  })
+
+  describe('conexão que falhou', () => {
+    const quebrada: VisaoConfigIa = { ...tres, conexoes: [
+      conexao({ ultimoTeste: { em: new Date().toISOString(), ok: false, erro: 'O provedor de IA (anthropic) respondeu: chave de API recusada — invalid x-api-key.' } }),
+      ...tres.conexoes.slice(1),
+    ] }
+    it('linha avermelhada, selo "Fora de uso" e "Usada primeiro" passa para a primeira que funciona', () => {
+      render(<ConfigIaClient inicial={quebrada} hostsLiberados={[]} />)
+      const [a, b] = linhas()
+      expect(a).toHaveAttribute('data-falhou', 'true')
+      expect(within(a).getByText('Fora de uso')).toBeInTheDocument()
+      expect(within(a).queryByText('Usada primeiro')).not.toBeInTheDocument()
+      expect(within(b).getByText('Usada primeiro')).toBeInTheDocument()
+      // A posição configurada continua a mesma (1ª): volta a valer quando for corrigida.
+      expect(within(a).getByLabelText('1ª na ordem de uso')).toBeInTheDocument()
+    })
+
+    it('o ícone de alerta abre o painel com a mensagem completa, a dica e "Testar de novo"', async () => {
+      acoes.testarConexaoSalvaIaAction.mockResolvedValue({ success: true, resultado: { ok: true, mensagem: 'Conectado.', ms: 1 }, visao: tres })
+      render(<ConfigIaClient inicial={quebrada} hostsLiberados={[]} />)
+      fireEvent.click(within(linhas()[0]).getByRole('button', { name: /Último teste de Claude Sonnet: Falhou/ }))
+      const painel = screen.getByRole('dialog', { name: 'Resultado do teste de conexão' })
+      expect(painel).toHaveTextContent('O teste falhou')
+      expect(painel).toHaveTextContent('chave de API recusada — invalid x-api-key')
+      expect(painel).toHaveTextContent('A chave foi recusada pelo provedor')
+      expect(painel).toHaveTextContent('volta à posição dela')
+      fireEvent.click(within(painel).getByRole('button', { name: /Testar de novo/ }))
+      await waitFor(() => expect(acoes.testarConexaoSalvaIaAction).toHaveBeenCalledWith('c1'))
+    })
+
+    it('corrigida (teste ok), volta a ser a primeira', async () => {
+      const corrigida = { ...quebrada, conexoes: quebrada.conexoes.map(c => c.id === 'c1' ? { ...c, ultimoTeste: { em: new Date().toISOString(), ok: true, erro: null } } : c) }
+      acoes.testarConexaoSalvaIaAction.mockResolvedValue({ success: true, resultado: { ok: true, mensagem: 'Conectado: ok.', ms: 1 }, visao: corrigida })
+      render(<ConfigIaClient inicial={quebrada} hostsLiberados={[]} />)
+      fireEvent.click(within(linhas()[0]).getByRole('button', { name: 'Testar "Claude Sonnet"' }))
+      await waitFor(() => expect(within(linhas()[0]).getByText('Usada primeiro')).toBeInTheDocument())
+      expect(linhas()[0]).not.toHaveAttribute('data-falhou')
+    })
   })
 })

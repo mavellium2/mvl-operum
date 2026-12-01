@@ -24,7 +24,7 @@
 .ia-cabecalho-tabela__acoes { text-align: right; }
 .ia-conexao__linha { padding: 10px 14px 10px 10px; }
 
-.ia-conexao[data-primeira] { background: color-mix(in srgb, var(--ap-accent, #7c5cc4) 5%, var(--ap-surface, #fff)); }
+.ia-conexao[data-primeira]:not([data-falhou]) { background: color-mix(in srgb, var(--ap-accent, #7c5cc4) 5%, var(--ap-surface, #fff)); }
 .ia-conexao[data-ativo='false'] .ia-celula { opacity: .5; }
 .ia-conexao[data-arrastando] { opacity: .45; }
 .ia-conexao[data-sobre] { box-shadow: inset 0 2px 0 var(--ap-accent, #7c5cc4); }
@@ -102,3 +102,29 @@
   .ia-nova > .ia-marca, .ia-nova__vazio { display: none; }
   .ia-adicionar, .ia-servidor, .ia-vazio { padding-left: 14px; }
 }
+
+/* Último teste: só o ícone (clicável) e há quanto tempo. */
+.ia-status { display: inline-flex; align-items: center; gap: 6px; width: fit-content; padding: 4px 8px 4px 6px; border-radius: 999px; font-size: 12px; font-weight: 500; cursor: pointer;
+  color: var(--ap-muted, #5b6478); background: transparent; border: 1px solid transparent; }
+.ia-status:hover { background: color-mix(in srgb, var(--ap-muted, #64748b) 10%, transparent); }
+.ia-status:focus-visible { outline: 2px solid var(--ap-accent, #7c5cc4); outline-offset: 1px; }
+.ia-status[data-estado='ok'] { color: #15803d; }
+.ia-status[data-estado='erro'] { color: #b91c1c; background: #fee2e2; border-color: #fecaca; }
+.ia-status[data-estado='erro']:hover { background: #fecaca; }
+.ia-status__quando { font-variant-numeric: tabular-nums; }
+.ia-status-painel { display: grid; gap: 4px; min-width: 260px; max-width: 360px; }
+.ia-status-painel__titulo { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 650; color: #15803d; }
+.ia-status-painel[data-estado='erro'] .ia-status-painel__titulo { color: #b91c1c; }
+.ia-status-painel[data-estado='nao'] .ia-status-painel__titulo { color: #475569; }
+.ia-status-painel__quando { font-size: 12px; color: #64748b; }
+.ia-status-painel__rotulo { margin-top: 8px; font-size: 11px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: #64748b; }
+.ia-status-painel__erro { padding: 8px 10px; border-radius: 10px; font-size: 12.5px; line-height: 1.4; color: #991b1b; background: #fee2e2; user-select: text; overflow-wrap: anywhere; }
+.ia-status-painel__dica { font-size: 12.5px; line-height: 1.4; color: #475569; }
+
+/* Chave: nunca exibida. */
+.ia-chave { display: inline-flex; align-items: center; gap: 5px; font-size: 12.5px; color: var(--ap-muted, #5b6478); cursor: help; }
+
+/* Conexão com falha: linha avermelhada e fora da frente da fila. */
+.ia-conexao[data-falhou] { background: color-mix(in srgb, #ef4444 9%, var(--ap-surface, #fff)); box-shadow: inset 3px 0 0 #ef4444; }
+.ia-conexao[data-falhou] .ia-celula:not(.ia-celula--teste) { opacity: .8; }
+.ia-selo--falha { color: #991b1b; background: #fecaca; }

@@ -7,6 +7,7 @@ import { criarProvedor, rotuloProvedor } from '@/lib/ia/registro'
 import { ErroIa } from '@/lib/ia/tipos'
 import { SemPermissaoError } from '@/services/authz'
 import { concluirGeracao, iniciarGeracao, MapaMentalError } from '@/services/mapaMentalService'
+import { registrarFalhaConexao } from '@/services/iaConfigService'
 
 export const dynamic = 'force-dynamic'
 
@@ -69,9 +70,12 @@ export async function POST(request: Request, { params }: { params: Promise<{ pro
       let usado = candidatos[0]
       try {
         // Ordem de uso: se o provedor da vez falha antes de responder, tenta o próximo.
-        const fluxo = gerarComReserva(candidatos, { ...preparo.pedidoIa, signal: abortar.signal }, (de, para, erro) => {
-          usado = para
-          enviar({ t: 'aviso', v: `${rotuloCandidato(de)} falhou (${erro.replace(/\.$/, '')}). Usando ${rotuloCandidato(para)}…` })
+        const fluxo = gerarComReserva(candidatos, { ...preparo.pedidoIa, signal: abortar.signal }, (falhou, erro, proximo) => {
+          // A conexão que falhou sai da frente da fila até ser corrigida e testada.
+          if (falhou.conexaoId) void registrarFalhaConexao(falhou.conexaoId, erro)
+          if (!proximo) return
+          usado = proximo
+          enviar({ t: 'aviso', v: `${rotuloCandidato(falhou)} falhou (${erro.replace(/\.$/, '')}). Usando ${rotuloCandidato(proximo)}…` })
         })
         for await (const pedaco of fluxo) {
           markdown += pedaco
