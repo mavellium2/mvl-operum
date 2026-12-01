@@ -31,5 +31,5 @@ export function RegisteredProjectSidebar(props: ProjectNavigation) {
   return <ProjectSidebar {...props} />
 }
 export function keepsProjectNavigation(pathname: string) {
-  return pathname === '/sobre' || pathname === '/notificacoes' || pathname === '/configuracoes' || pathname.startsWith('/configuracoes/') || pathname === '/admin/cadastros/departamentos' || pathname === '/admin/cadastros/funcoes'
+  return pathname === '/sobre' || pathname === '/notificacoes' || pathname === '/configuracoes' || pathname.startsWith('/configuracoes/') || pathname === '/admin/cadastros/departamentos' || pathname === '/admin/cadastros/funcoes' || pathname === '/admin/inteligencia-artificial'
 }

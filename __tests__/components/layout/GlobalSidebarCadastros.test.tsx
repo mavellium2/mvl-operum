@@ -19,6 +19,11 @@ describe('menu lateral do admin: Funções e Departamentos', () => {
     expect(screen.getByRole('link', { name: 'Departamentos' })).toHaveAttribute('href', '/admin/cadastros/departamentos')
   })
 
+  it('Inteligência artificial aparece no grupo Administração', async () => {
+    render(<GlobalSidebar />)
+    expect(await screen.findByRole('link', { name: 'Inteligência artificial' })).toHaveAttribute('href', '/admin/inteligencia-artificial')
+  })
+
   it('só o item da seção aberta fica destacado', async () => {
     pathname = '/admin/cadastros/funcoes'
     render(<GlobalSidebar />)

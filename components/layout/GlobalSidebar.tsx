@@ -70,7 +70,7 @@ export default function GlobalSidebar() {
 
   const groups = [
     { label: 'Trabalho', items: nav.filter(item => ['/dashboard', '/admin/dashboard', '/projetos', '/arquivos'].includes(item.href)) },
-    { label: 'Administração', items: nav.filter(item => ['/admin/users', '/admin/cadastros/departamentos', '/admin/cadastros/funcoes'].includes(item.href)) },
+    { label: 'Administração', items: nav.filter(item => ['/admin/users', '/admin/cadastros/departamentos', '/admin/cadastros/funcoes', '/admin/inteligencia-artificial'].includes(item.href)) },
     { label: 'Plataforma', items: nav.filter(item => item.href === '/admin/tenants') },
   ]
   return <SidebarLayout title={title} searchPlaceholder={search.placeholder} searchContext={search.context} contextId={search.contextId} logoHref={role === 'admin' ? '/admin/dashboard' : '/'}>
