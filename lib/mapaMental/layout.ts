@@ -47,6 +47,16 @@ const ESTILO = [
 export const estiloDoNivel = (nivel: number) => ESTILO[Math.min(nivel, ESTILO.length - 1)]
 
 /** Estimativa sem DOM (servidor e testes): largura média de caractere ≈ 0,56 × fonte. */
+/**
+ * O que ocupa a linha do tópico: o texto, a marca ✓ e as etiquetas de fonte ("F1"). Sem as
+ * etiquetas na conta, o tópico crescia no navegador e a ligação e a bolinha desencontravam.
+ */
+export function textoParaMedir(no: Pick<NoMapa, 'texto' | 'refs' | 'situacao'>): string {
+  const marca = no.situacao === 'aceito' ? '✓✓ ' : ''
+  const etiquetas = no.refs.map(r => ` ${r}\u2002\u2002`).join('')
+  return `${marca}${no.texto}${etiquetas}`
+}
+
 export const medirPorEstimativa: MedirTexto = (texto, nivel) => {
   const e = estiloDoNivel(nivel)
   const larguraTexto = Math.max(texto.length, 1) * e.fonte * 0.56
@@ -66,8 +76,7 @@ function montarCaixas(raiz: NoMapa, medir: MedirTexto, recolhidos: ReadonlySet<s
   const criar = (no: NoMapa, nivel: number): Caixa => {
     const recolhido = recolhidos.has(no.id) && no.filhos.length > 0
     const filhos = recolhido ? [] : no.filhos.map(f => criar(f, nivel + 1))
-    // A marca de triagem (✓) ocupa espaço ao lado do texto.
-    const medida = medir(no.situacao === 'aceito' ? `✓✓ ${no.texto}` : no.texto, nivel)
+    const medida = medir(textoParaMedir(no), nivel)
     const somaFilhos = filhos.reduce((s, f) => s + f.altura, 0) + Math.max(0, filhos.length - 1) * gapY(nivel + 1)
     return { no, nivel, medida, filhos, altura: Math.max(medida.h, somaFilhos), recolhido }
   }

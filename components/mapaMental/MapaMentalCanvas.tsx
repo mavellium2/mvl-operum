@@ -294,7 +294,7 @@ export default function MapaMentalCanvas({ raiz, titulosFontes = {}, gerando = f
         </svg>
         {layout.nos.map(n => {
           const e = estiloDoNivel(n.nivel)
-          const estilo = { left: n.x + ox, top: n.y + oy, width: n.w, minHeight: n.h, '--mm-cor': n.cor, '--mm-fonte': `${e.fonte}px`, '--mm-linha': `${e.linha}px` } as CSSProperties
+          const estilo = { left: n.x + ox, top: n.y + oy, width: n.w, height: n.h, '--mm-cor': n.cor, '--mm-fonte': `${e.fonte}px`, '--mm-linha': `${e.linha}px` } as CSSProperties
           const ocultos = n.recolhido ? contarDescendentes(n.id) : 0
           return (
             <div key={n.id} id={domId(n.id)} data-no-id={n.id} className={`mm-no mm-no--${Math.min(n.nivel, 2)}`} style={estilo}

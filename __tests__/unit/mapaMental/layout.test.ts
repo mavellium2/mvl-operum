@@ -36,3 +36,15 @@ describe('layout do mapa mental', () => {
     expect(nos[1]).toMatchObject({ recolhido: true, temFilhos: true })
   })
 })
+
+describe('altura do tópico com etiquetas de fonte', () => {
+  it('as etiquetas entram na medida: o tópico não cresce depois do layout', () => {
+    const sem = calcularLayout(markdownParaArvore('# P\n## Atraso de fornecedores'))
+    const com = calcularLayout(markdownParaArvore('# P\n## Atraso de fornecedores [F1, F2]'))
+    const a = sem.nos.find(n => n.nivel === 1)!, b = com.nos.find(n => n.nivel === 1)!
+    expect(b.w >= a.w || b.h > a.h).toBe(true)
+    // A ligação chega ao meio vertical da caixa calculada (a mesma altura usada no navegador).
+    const ligacao = com.ligacoes.find(l => l.para === b.id)!
+    expect(ligacao.d.endsWith(`${b.x},${b.y + b.h / 2}`)).toBe(true)
+  })
+})
