@@ -13,22 +13,24 @@
 .ia-ordem { list-style: none; margin: 0; padding: 0; }
 .ia-conexao + .ia-conexao, .ia-ordem + .ia-nova, .ia-vazio + .ia-nova, .ia-nova + .ia-servidor, .ia-adicionar + .ia-servidor { border-top: 1px solid var(--ap-border, #e2e8f0); }
 .ia-conexao[data-primeira] { background: color-mix(in srgb, var(--ap-accent, #7c5cc4) 5%, var(--ap-surface, #fff)); }
-.ia-conexao[data-ativo='false'] .ia-conexao__info, .ia-conexao[data-ativo='false'] .ia-marca { opacity: .5; }
+.ia-conexao[data-ativo='false'] .ia-celula { opacity: .5; }
 .ia-conexao[data-arrastando] { opacity: .45; }
 .ia-conexao[data-sobre] { box-shadow: inset 0 2px 0 var(--ap-accent, #7c5cc4); }
-.ia-conexao__linha { display: flex; align-items: center; gap: 10px; padding: 9px 12px 9px 6px; }
-.ia-arrastar { display: grid; place-items: center; width: 20px; color: var(--ap-muted, #94a3b8); cursor: grab; }
-.ia-conexao[draggable='false'] .ia-arrastar { cursor: default; opacity: .4; }
-.ia-posicao { display: grid; place-items: center; flex-shrink: 0; width: 22px; height: 22px; border-radius: 999px; font-size: 12px; font-weight: 700; color: var(--ap-muted, #5b6478);
-  background: color-mix(in srgb, var(--ap-muted, #64748b) 12%, transparent); }
-.ia-conexao[data-primeira] .ia-posicao { color: #fff; background: linear-gradient(135deg, #8b6cf0, #5b3fd1); }
-.ia-conexao__info { flex: 1; min-width: 0; }
-.ia-conexao__nome { display: flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 600; color: var(--ap-text, #141726); }
-.ia-conexao__nome > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ia-conexao__sub { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; margin-top: 1px; font-size: 12px; color: var(--ap-muted, #5b6478); }
-.ia-conexao__sub code { font-family: var(--font-geist-mono, ui-monospace, monospace); font-size: 11.5px; padding: 0 6px; border-radius: 6px; color: var(--ap-text, #2b3142); background: color-mix(in srgb, var(--ap-muted, #64748b) 11%, transparent); }
-.ia-conexao__acoes { display: flex; align-items: center; gap: 1px; flex-shrink: 0; }
-.ia-conexao__erro { margin: -2px 12px 9px 92px; font-size: 12px; color: #b91c1c; }
+/* Colunas compartilhadas entre o cabeçalho e as linhas: arrastar, ordem, conexão, modelo, chave, teste, ações. */
+.ia-grade { display: grid; grid-template-columns: 20px 24px minmax(190px, 1.5fr) minmax(130px, 1.1fr) 84px minmax(170px, 1.6fr) auto; align-items: center; column-gap: 12px; }
+.ia-cabecalho-tabela { padding: 7px 12px 7px 6px; font-size: 11px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--ap-muted, #5b6478);
+  background: color-mix(in srgb, var(--ap-muted, #64748b) 7%, var(--ap-surface, #fff)); border-bottom: 1px solid var(--ap-border, #e2e8f0); }
+.ia-cabecalho-tabela__acoes { text-align: right; }
+.ia-conexao__linha { padding: 9px 12px 9px 6px; }
+.ia-celula { min-width: 0; display: flex; flex-direction: column; justify-content: center; gap: 1px; font-size: 13px; color: var(--ap-text, #2b3142); }
+.ia-celula--conexao { flex-direction: row; align-items: center; gap: 10px; }
+.ia-celula--teste { gap: 1px; }
+.ia-codigo { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; width: fit-content; font-family: var(--font-geist-mono, ui-monospace, monospace); font-size: 12px; padding: 1px 7px; border-radius: 6px;
+  background: color-mix(in srgb, var(--ap-muted, #64748b) 11%, transparent); }
+.ia-sem-chave { font-size: 12.5px; font-weight: 600; color: #b91c1c; }
+.ia-nulo { font-size: 12.5px; color: var(--ap-muted, #5b6478); }
+.ia-teste__erro { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 11.5px; line-height: 1.3; color: #b91c1c; }
+.ia-conexao__sub { margin-top: 1px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--ap-muted, #5b6478); }
 .ia-divisor { width: 1px; height: 18px; margin: 0 4px; background: var(--ap-border, #e2e8f0); }
 .ia-selo { flex-shrink: 0; padding: 1px 7px; border-radius: 999px; font-size: 10.5px; font-weight: 600; }
 .ia-selo--padrao { color: #fff; background: linear-gradient(135deg, #8b6cf0, #5b3fd1); }
@@ -40,7 +42,7 @@
 
 /* Linha de adicionar e edição na própria linha. */
 .ia-nova, .ia-edicao { display: grid; grid-template-columns: 34px minmax(190px, 240px) minmax(150px, 1fr) minmax(190px, 1fr) auto; align-items: end; gap: 10px; padding: 12px 12px 12px 54px; }
-.ia-edicao { grid-template-columns: minmax(150px, 1fr) minmax(150px, 1fr) minmax(190px, 1fr) auto; padding: 4px 12px 12px 92px; }
+.ia-edicao { grid-template-columns: minmax(150px, 1fr) minmax(150px, 1fr) minmax(190px, 1fr) auto; padding: 4px 12px 12px 62px; }
 .ia-nova { background: color-mix(in srgb, var(--ap-accent, #7c5cc4) 4%, var(--ap-surface, #fff)); }
 .ia-nova__titulo { grid-column: 1 / -1; margin-left: -40px; font-size: 12px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--ap-accent, #6d4ee0); }
 /* Linha fixa de adicionar, sempre visível no fim da lista. */
@@ -62,14 +64,21 @@
 .ia-vazio { padding: 16px 14px 16px 54px; font-size: 13px; color: var(--ap-muted, #5b6478); }
 .ia-rodape { margin-top: 10px; font-size: 12px; color: var(--ap-muted, #5b6478); }
 @media (prefers-reduced-motion: no-preference) { .ia-conexao { transition: background-color 180ms ease, opacity 180ms ease, box-shadow 120ms ease; } }
+@media (max-width: 1100px) {
+  .ia-cabecalho-tabela { display: none; }
+  .ia-grade { grid-template-columns: 20px 24px 1fr auto; row-gap: 6px; }
+  .ia-celula--conexao { grid-column: 3 / 4; }
+  .ia-conexao__linha .ia-celula:not(.ia-celula--conexao) { grid-column: 3 / -1; flex-direction: row; align-items: baseline; gap: 8px; }
+  .ia-conexao__linha .ia-celula:not(.ia-celula--conexao)::before { content: attr(data-rotulo); min-width: 84px; font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--ap-muted, #5b6478); }
+  .ia-conexao__acoes { grid-column: 4; grid-row: 1; }
+}
 @media (max-width: 960px) {
   .ia-nova__titulo { margin-left: 0; }
   .ia-nova, .ia-edicao { grid-template-columns: 1fr; padding-left: 14px; }
   .ia-nova > .ia-marca, .ia-nova__vazio { display: none; }
   .ia-conexao__linha { flex-wrap: wrap; }
   .ia-conexao__acoes { width: 100%; justify-content: flex-end; }
-  .ia-conexao__erro { margin-left: 14px; }
-}
+  }
 /* Gemini usa o gradiente da marca no selo. */
 .ia-marca[data-provedor='gemini'] { background: linear-gradient(135deg, #4285f4 10%, #9b72cb 55%, #d96570 95%); }
 .ia-marca svg { display: block; }

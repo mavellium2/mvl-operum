@@ -115,15 +115,18 @@ mudar quem o chama.
   A tela avisa a troca ("Claude falhou… Usando Gemini…") e o mapa registra quem respondeu. Uma
   falha depois que o texto começou não troca de provedor.
 - **Tela:** Administração → **Inteligência artificial** (`/admin/inteligencia-artificial`), só
-  para o administrador. Um card com a lista **Ordem de uso** (posição, marca, nome, provedor,
-  modelo, final da chave, último teste; a 1ª marcada "Usada primeiro"), a linha de adicionar e,
-  por último, o padrão do servidor. Em cada conexão: arrastar ou ↑↓ para mudar a ordem, testar,
-  **outro modelo deste provedor** (abre a linha nova com o provedor e a chave salva), editar na
-  própria linha ("Salvar e testar"), liga/desliga (desativada sai da ordem) e excluir.
+  para o administrador. Um card com a lista **Ordem de uso**, em **colunas com rótulos de
+  tabela** (Ordem, Conexão, Modelo, Chave, Último teste, Ações): a 1ª marcada "Usada primeiro",
+  o provedor com o logo, o modelo e o final da chave em colunas próprias e, no último teste, o
+  motivo da falha. Em cada conexão: arrastar ou ↑↓ para mudar a ordem, testar, editar na própria
+  linha ("Salvar e testar"), liga/desliga (desativada sai da ordem) e excluir. Em telas
+  estreitas, as colunas viram pares rótulo/valor. O nome automático ("Provedor · modelo") é
+  mostrado só como o provedor, porque o modelo tem coluna própria.
   A linha fixa **"+ Adicionar provedor ou modelo"** no fim da lista abre o formulário ali mesmo:
   provedor (com descrição), modelo, chave ou URL, e **Conectar**, que salva e testa numa ação
-  só. Sem conexões, o formulário já vem aberto. Provedores não conectados não aparecem como se
-  estivessem cadastrados.
+  só. Se o provedor escolhido já tem chave salva, a linha vira "Outro modelo de …" e usa a mesma
+  chave. Sem conexões, o formulário já vem aberto. Provedores não conectados não aparecem como
+  se estivessem cadastrados.
 - **Modelo explicado:** o modelo é escolhido numa lista do provedor com uma linha sobre cada
   um (o recomendado, o mais capaz, o rápido e barato; `CATALOGO_PROVEDORES[].modelos`) e a
   opção "Outro modelo…" para digitar um nome fora da lista. Serviço próprio e LM Studio só têm

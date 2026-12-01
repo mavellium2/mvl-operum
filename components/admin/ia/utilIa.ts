@@ -7,6 +7,14 @@ export function haQuanto(iso: string, agora = Date.now()): string {
   return `em ${new Date(iso).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })}`
 }
 
+/**
+ * Nome mostrado na coluna "Conexão": o nome dado pela instituição ou, se for o automático
+ * ("Provedor · modelo"), só o provedor, porque o modelo tem coluna própria.
+ */
+export function nomeExibicao(nome: string, rotulo: string, modelo: string): string {
+  return nome === `${rotulo} · ${modelo}` ? rotulo : nome
+}
+
 export interface DadosConexaoIa {
   id?: string
   nome?: string

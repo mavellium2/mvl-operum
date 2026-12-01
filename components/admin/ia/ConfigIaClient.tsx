@@ -85,6 +85,10 @@ export default function ConfigIaClient({ inicial, hostsLiberados }: { inicial: V
       <div className="ia-tabela">
         {conexoes.length === 0 && <p className="ia-vazio">Nenhum provedor conectado ainda. Escolha um abaixo, cole a chave e conecte.</p>}
         {conexoes.length > 0 && (
+          <>
+          <div className="ia-grade ia-cabecalho-tabela" aria-hidden="true">
+            <span /><span>Ordem</span><span>Conexão</span><span>Modelo</span><span>Chave</span><span>Último teste</span><span className="ia-cabecalho-tabela__acoes">Ações</span>
+          </div>
           <ol className="ia-ordem" aria-label="Conexões de IA em ordem de uso">
             {conexoes.map(c => (
               <LinhaConexaoIa key={`${c.id}:${c.atualizadoEm}`} conexao={c} posicao={c.ativo ? ativas.indexOf(c) + 1 : null} total={conexoes.length}
@@ -93,11 +97,11 @@ export default function ConfigIaClient({ inicial, hostsLiberados }: { inicial: V
                 onSalvar={dados => void conectar(c.id, dados)}
                 onTestar={() => void testar(c)}
                 onAtivo={async () => { setOcupado(c.id); aplicar(await salvarConexaoIaAction({ id: c.id, nome: c.nome, provedor: c.provedor, modelo: c.modelo, baseUrl: c.baseUrl ?? undefined, maxTokens: c.maxTokens, ativo: !c.ativo }), c.ativo ? 'Conexão desativada: sai da ordem de uso.' : 'Conexão ativada.'); setOcupado(null) }}
-                onOutroModelo={() => setAdicionando({ provedor: c.provedor })}
                 onExcluir={async () => { aplicar(await excluirConexaoIaAction(c.id), 'Conexão excluída.') }}
               />
             ))}
           </ol>
+          </>
         )}
         {!adicionando && (
           <GlassButton variant="custom" className="ia-adicionar" onClick={() => setAdicionando({})}>

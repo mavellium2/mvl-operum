@@ -55,11 +55,13 @@ describe('Administração → Inteligência artificial (ordem de uso)', () => {
     await waitFor(() => expect(acoes.reordenarIaAction).toHaveBeenCalledWith(['c2', 'c1', 'c3']))
   })
 
-  it('outro modelo do mesmo provedor abre a linha nova com o provedor e a chave salva', async () => {
-    acoes.conectarIaAction.mockResolvedValue({ success: true, config: tres, resultado: { ok: true, mensagem: 'Conectado: Anthropic (Claude) · claude-haiku-5-5 respondeu.', ms: 500 } })
+  it('adicionar outro modelo de um provedor já conectado reaproveita a chave salva', async () => {
+    acoes.conectarIaAction.mockResolvedValue({ success: true, config: tres, resultado: { ok: true, mensagem: 'Conectado: Anthropic (Claude) · claude-opus-5-5 respondeu.', ms: 500 } })
     render(<ConfigIaClient inicial={tres} hostsLiberados={[]} />)
-    fireEvent.click(screen.getByRole('button', { name: 'Adicionar outro modelo de Anthropic (Claude)' }))
+    fireEvent.click(screen.getByRole('button', { name: /Adicionar provedor ou modelo/ }))
     const nova = screen.getByRole('form', { name: 'Adicionar conexão de IA' })
+    fireEvent.click(within(nova).getByRole('combobox', { name: 'Provedor' }))
+    fireEvent.click(screen.getByRole('option', { name: /Anthropic \(Claude\)/ }))
     expect(within(nova).getByText('Outro modelo de Anthropic (Claude)')).toBeInTheDocument()
     expect(within(nova).getByRole('combobox', { name: 'Modelo' })).toHaveTextContent('claude-opus-5-5')
     expect(within(nova).getByLabelText(/Chave de API/)).toHaveAttribute('placeholder', 'Usar a chave salva (…ab12)')
@@ -88,7 +90,9 @@ describe('Administração → Inteligência artificial (ordem de uso)', () => {
 
   it('o modelo vem explicado; "Outro modelo…" permite digitar um nome fora da lista', () => {
     render(<ConfigIaClient inicial={tres} hostsLiberados={[]} />)
-    fireEvent.click(screen.getByRole('button', { name: 'Adicionar outro modelo de Anthropic (Claude)' }))
+    fireEvent.click(screen.getByRole('button', { name: /Adicionar provedor ou modelo/ }))
+    fireEvent.click(screen.getByRole('combobox', { name: 'Provedor' }))
+    fireEvent.click(screen.getByRole('option', { name: /Anthropic \(Claude\)/ }))
     fireEvent.click(screen.getByRole('combobox', { name: 'Modelo' }))
     expect(screen.getByRole('option', { name: /claude-sonnet-5-5 · recomendado/ })).toHaveTextContent('Equilibrado entre qualidade e custo')
     expect(screen.getByRole('option', { name: /claude-haiku-5-5/ })).toHaveTextContent('Rápido e barato')
@@ -96,5 +100,20 @@ describe('Administração → Inteligência artificial (ordem de uso)', () => {
     const campo = screen.getByPlaceholderText('Nome exato do modelo na API')
     fireEvent.change(campo, { target: { value: 'claude-sonnet-4-5' } })
     expect(campo).toHaveValue('claude-sonnet-4-5')
+  })
+
+  it('tabela com rótulos de coluna; modelo e chave em colunas próprias; o motivo da falha aparece no teste', () => {
+    const comErro: VisaoConfigIa = { ...tres, conexoes: [conexao({ nome: 'Anthropic (Claude) · claude-sonnet-5-5', ultimoTeste: { em: new Date().toISOString(), ok: false, erro: 'chave de API recusada — invalid x-api-key' } }), ...tres.conexoes.slice(1)] }
+    const { container } = render(<ConfigIaClient inicial={comErro} hostsLiberados={[]} />)
+    const cabecalho = container.querySelector('.ia-cabecalho-tabela')!
+    for (const r of ['Ordem', 'Conexão', 'Modelo', 'Chave', 'Último teste', 'Ações']) expect(cabecalho).toHaveTextContent(r)
+    const claude = linhas()[0]
+    // O nome automático não repete o modelo, que tem coluna própria.
+    expect(within(claude).getByText('Anthropic (Claude)', { selector: 'span' })).toBeInTheDocument()
+    expect(within(claude).getByText('claude-sonnet-5-5')).toBeInTheDocument()
+    expect(within(claude).getByText('…ab12')).toBeInTheDocument()
+    expect(within(claude).getByText('Falhou · agora')).toBeInTheDocument()
+    expect(within(claude).getByText('chave de API recusada — invalid x-api-key')).toBeInTheDocument()
+    expect(within(claude).queryByRole('button', { name: /outro modelo/i })).not.toBeInTheDocument()
   })
 })
