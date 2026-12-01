@@ -161,12 +161,14 @@ body[data-operum-period='night'] .mm-tela-novo { background: radial-gradient(ell
 @media (max-width: 640px) { .mm-pilula-select { width: 140px; } }
 
 /* Histórico lateral de mapas (como o do ChatGPT e do Gemini), recolhível. */
-.mm-tela { position: relative; display: flex; gap: 12px; }
+.mm-tela__card { position: relative; display: flex; height: 100%; overflow: hidden; border-radius: 22px;
+  border: 1px solid var(--ap-border, #e2e8f0); background: var(--ap-surface, #fff); box-shadow: 0 18px 40px -32px #1d244066; }
+.mm-tela--foco .mm-tela__card { border-radius: 0; border: 0; box-shadow: none; }
+/* Dentro do card, histórico e mapa não têm moldura própria. */
+.mm-tela__card .mm-viewport, .mm-tela__card .mm-tela-novo { border-radius: 0; border: 0; }
 .mm-tela__principal { position: relative; flex: 1; min-width: 0; height: 100%; }
-.mm-tela--foco { gap: 0; }
-.mm-historico { display: flex; flex-direction: column; flex-shrink: 0; width: 260px; height: 100%; padding: 10px 8px; border-radius: 22px; overflow: hidden;
-  background: color-mix(in srgb, var(--ap-surface, #fff) 70%, #e9ebf2); border: 1px solid var(--ap-border, #e2e8f0); }
-.mm-tela--foco .mm-historico { border-radius: 0; border-width: 0 1px 0 0; }
+.mm-historico { display: flex; flex-direction: column; flex-shrink: 0; width: 260px; height: 100%; padding: 10px 8px; overflow: hidden;
+  background: color-mix(in srgb, var(--ap-surface, #fff) 70%, #e9ebf2); border-right: 1px solid var(--ap-border, #e2e8f0); }
 body[data-operum-period='night'] .mm-historico { background: #141520; }
 .mm-historico__topo { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 2px 4px 10px 8px; }
 .mm-historico__titulo { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 650; color: var(--ap-text, #141726); }
@@ -198,6 +200,6 @@ body[data-operum-period='night'] .mm-historico { background: #141520; }
 @keyframes mm-historico-entrar { from { opacity: 0; transform: translateX(-8px); } to { opacity: 1; transform: none; } }
 /* Telas estreitas: o histórico abre por cima do mapa. */
 @media (max-width: 900px) {
-  .mm-historico { position: absolute; z-index: 5; left: 12px; top: 12px; bottom: 12px; height: auto; box-shadow: 0 24px 48px -24px #1d2440aa; }
+  .mm-historico { position: absolute; z-index: 5; left: 0; top: 0; bottom: 0; height: auto; box-shadow: 0 24px 48px -24px #1d2440aa; }
 }
 @media (prefers-reduced-transparency: reduce) { .mm-historico { background: var(--ap-surface, #fff); } }

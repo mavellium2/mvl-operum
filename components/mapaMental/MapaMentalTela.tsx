@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowLeft, Maximize2, Minimize2, PanelLeftOpen, Square, SquarePen } from 'lucide-react'
 import GlassButton from '@/components/ui/GlassButton'
-import GlassCard from '@/components/ui/GlassCard'
 import EmptyState from '@/components/ui/EmptyState'
 import HistoricoMapas, { useHistoricoAberto } from './HistoricoMapas'
 import { useToast } from '@/components/ui/Toast'
@@ -180,6 +179,8 @@ export default function MapaMentalTela({ projetoId, fontes, mapasIniciais, podeG
 
   return (
     <section className={`mm-tela ${foco ? 'mm-tela--foco' : ''}`} aria-label="Mapa mental">
+      {/* Um só card: histórico e mapa dividem a moldura, separados por uma linha (como no ChatGPT). */}
+      <div className="mm-tela__card">
       {historicoAberto && (
         <HistoricoMapas
           mapas={mapas} atualId={modo === 'mapa' ? aberto?.id ?? null : null} bloqueado={gerando} podeCriar={podeCriar}
@@ -207,10 +208,10 @@ export default function MapaMentalTela({ projetoId, fontes, mapasIniciais, podeG
           )}
         </div>
       ) : carregando || !raiz ? (
-        <GlassCard className="flex h-full flex-col">
+        <div className="flex h-full flex-col">
           <div className="flex items-center gap-2 px-3 py-2">{seletor}<span className="flex-1" />{botaoFoco}</div>
           <p className="grid flex-1 place-items-center text-sm text-[var(--ap-muted,#64748b)]">{carregando ? 'Abrindo o mapa…' : 'Escolha um mapa.'}</p>
-        </GlassCard>
+        </div>
       ) : !gerando && podeGerar && aberto?.id && aberto.versao ? (
         <MapaMentalEditor
           key={`${aberto.id}:${aberto.versao}`}
@@ -242,6 +243,7 @@ export default function MapaMentalTela({ projetoId, fontes, mapasIniciais, podeG
           </div>
         </div>
       )}
+      </div>
       </div>
     </section>
   )

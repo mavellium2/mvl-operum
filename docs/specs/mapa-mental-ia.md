@@ -297,6 +297,8 @@ embaixo, sem o aviso de envio, e o botão de gerar na linha do prompt.
 Pedido do usuário: a lista de mapas no topo vira um menu lateral como o do ChatGPT e do Gemini,
 que pode ser fechado como o menu do Operum.
 
+- Histórico e mapa ficam **no mesmo card**, separados só por uma linha vertical (como no
+  ChatGPT); na tela cheia, o card ocupa a janela sem borda.
 - Coluna de 260 px à esquerda: título "Mapas mentais" com o botão de recolher, **Novo mapa** no
   topo e os mapas agrupados por data (Hoje, Ontem, Últimos 7 dias, Últimos 30 dias, Mais
   antigos). O mapa aberto fica destacado; a lixeira aparece ao passar o mouse (sempre visível em
