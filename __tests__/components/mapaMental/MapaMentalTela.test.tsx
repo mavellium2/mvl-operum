@@ -21,14 +21,28 @@ beforeEach(() => {
 })
 
 describe('MapaMentalTela', () => {
-  it('sem painel lateral: o seletor no topo mostra o mapa atual e troca pela lista', async () => {
+  it('histórico lateral lista os mapas por data e troca de mapa', async () => {
     render(<MapaMentalTela projetoId="p" fontes={[]} mapasIniciais={mapas} podeGerar provedor="Exemplo" />)
     await waitFor(() => expect(screen.getByText('Massa')).toBeInTheDocument())
-    expect(screen.queryByRole('complementary')).not.toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: /Pizza de calabresa/ }))
-    expect(screen.getByRole('dialog', { name: 'Mapas mentais do projeto' })).toBeInTheDocument()
-    fireEvent.click(screen.getByText('App da horta'))
+    const historico = screen.getByRole('navigation', { name: 'Mapas mentais do projeto' })
+    expect(historico).toHaveTextContent('Pizza de calabresa')
+    expect(screen.getByRole('button', { name: 'Pizza de calabresa' })).toHaveAttribute('aria-current', 'page')
+    fireEvent.click(screen.getByRole('button', { name: 'App da horta' }))
     await waitFor(() => expect(acoes.obterMapaMentalAction).toHaveBeenLastCalledWith('p', 'm2'))
+  })
+
+  it('recolher o histórico deixa abrir e Novo mapa no topo, e é lembrado', async () => {
+    window.localStorage.clear()
+    const { unmount } = render(<MapaMentalTela projetoId="p" fontes={[]} mapasIniciais={mapas} podeGerar provedor="Exemplo" />)
+    await waitFor(() => expect(screen.getByText('Massa')).toBeInTheDocument())
+    fireEvent.click(screen.getByRole('button', { name: 'Recolher a lista de mapas' }))
+    expect(screen.queryByRole('navigation', { name: 'Mapas mentais do projeto' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Novo mapa' })).toBeInTheDocument()
+    unmount()
+    render(<MapaMentalTela projetoId="p" fontes={[]} mapasIniciais={mapas} podeGerar provedor="Exemplo" />)
+    expect(screen.queryByRole('navigation', { name: 'Mapas mentais do projeto' })).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Abrir a lista de mapas' }))
+    expect(screen.getByRole('navigation', { name: 'Mapas mentais do projeto' })).toBeInTheDocument()
   })
 
   it('Novo mapa abre o formulário com "Voltar ao mapa"; tela cheia cobre a janela', async () => {
@@ -38,7 +52,7 @@ describe('MapaMentalTela', () => {
     expect(container.querySelector('.mm-tela')).toHaveClass('mm-tela--foco')
     fireEvent.click(screen.getByRole('button', { name: 'Sair da tela cheia' }))
     expect(container.querySelector('.mm-tela')).not.toHaveClass('mm-tela--foco')
-    fireEvent.click(screen.getByRole('button', { name: /Novo mapa/ }))
+    fireEvent.click(screen.getAllByRole('button', { name: /Novo mapa/ })[0])
     expect(screen.getByLabelText('O que você quer mapear?')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /Voltar ao mapa/ })).toBeInTheDocument()
   })

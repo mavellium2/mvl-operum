@@ -292,6 +292,21 @@ embaixo, sem o aviso de envio, e o botão de gerar na linha do prompt.
   Enter gera; Shift+Enter quebra a linha. A caixa é um `FieldGroup` (foco e hover do Field.css).
 - Sem o aviso "Enviado a …" no rodapé.
 
+## 7.6 Histórico lateral recolhível (ajuste de 01/12/2026)
+
+Pedido do usuário: a lista de mapas no topo vira um menu lateral como o do ChatGPT e do Gemini,
+que pode ser fechado como o menu do Operum.
+
+- Coluna de 260 px à esquerda: título "Mapas mentais" com o botão de recolher, **Novo mapa** no
+  topo e os mapas agrupados por data (Hoje, Ontem, Últimos 7 dias, Últimos 30 dias, Mais
+  antigos). O mapa aberto fica destacado; a lixeira aparece ao passar o mouse (sempre visível em
+  telas de toque). Situação diferente de pronto aparece como etiqueta.
+- Recolhido, o topo do mapa mostra "Abrir a lista de mapas" e "Novo mapa" ao lado do título. A
+  escolha fica salva no navegador (`localStorage`), lida com `useSyncExternalStore` para não
+  divergir da renderização no servidor.
+- Em telas estreitas, o histórico abre por cima do mapa. Na tela cheia, ele continua disponível.
+- Substitui o seletor com popover da seção 7.4.
+
 ## 8. Testes
 
 - Adaptadores: leitura de SSE da Anthropic e do formato OpenAI com `fetch` simulado, erros

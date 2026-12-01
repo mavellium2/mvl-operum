@@ -1,11 +1,11 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowLeft, Maximize2, Minimize2, Square } from 'lucide-react'
+import { ArrowLeft, Maximize2, Minimize2, PanelLeftOpen, Square, SquarePen } from 'lucide-react'
 import GlassButton from '@/components/ui/GlassButton'
 import GlassCard from '@/components/ui/GlassCard'
 import EmptyState from '@/components/ui/EmptyState'
-import SeletorMapas from './SeletorMapas'
+import HistoricoMapas, { useHistoricoAberto } from './HistoricoMapas'
 import { useToast } from '@/components/ui/Toast'
 import MapaMentalCanvas from './MapaMentalCanvas'
 import MapaMentalEditor from './MapaMentalEditor'
@@ -146,13 +146,27 @@ export default function MapaMentalTela({ projetoId, fontes, mapasIniciais, podeG
   }
 
   const tituloAtual = modo === 'novo' ? 'Novo mapa' : mapas.find(m => m.id === aberto?.id)?.titulo ?? (gerando ? 'Gerando…' : 'Mapa mental')
+  // Histórico lateral (como o do ChatGPT e do Gemini), que se recolhe como o menu do Operum.
+  const [historicoAberto, setHistoricoAberto] = useHistoricoAberto()
+  const podeCriar = podeGerar && !!provedor
+  const novoMapa = () => { setModo('novo'); setAberto(null) }
+  /** Início da barra do topo: com o histórico recolhido, abrir e Novo mapa ficam aqui. */
   const seletor = (
-    <SeletorMapas
-      mapas={mapas} atualId={modo === 'mapa' ? aberto?.id ?? null : null} titulo={tituloAtual} bloqueado={gerando}
-      podeCriar={podeGerar && !!provedor && modo !== 'novo'}
-      onAbrir={id => void abrir(id)} onNovo={() => { setModo('novo'); setAberto(null) }}
-      onExcluir={podeGerar ? excluir : undefined}
-    />
+    <span className="flex min-w-0 items-center gap-1">
+      {!historicoAberto && (
+        <>
+          <GlassButton variant="icon" className="h-8 w-8" aria-label="Abrir a lista de mapas" title="Abrir a lista de mapas" aria-expanded={false} aria-controls="mm-historico" onClick={() => setHistoricoAberto(true)}>
+            <PanelLeftOpen size={16} aria-hidden="true" />
+          </GlassButton>
+          {podeCriar && modo !== 'novo' && (
+            <GlassButton variant="icon" className="h-8 w-8" aria-label="Novo mapa" title="Novo mapa" disabled={gerando} onClick={novoMapa}>
+              <SquarePen size={15} aria-hidden="true" />
+            </GlassButton>
+          )}
+        </>
+      )}
+      <span className="mm-topo__titulo" title={tituloAtual}>{tituloAtual}</span>
+    </span>
   )
   const botaoFoco = (
     <GlassButton variant="icon" className="h-8 w-8" aria-pressed={foco} aria-label={foco ? 'Sair da tela cheia' : 'Tela cheia'} title={foco ? 'Sair da tela cheia (Esc)' : 'Tela cheia'} onClick={alternarFoco}>
@@ -166,6 +180,14 @@ export default function MapaMentalTela({ projetoId, fontes, mapasIniciais, podeG
 
   return (
     <section className={`mm-tela ${foco ? 'mm-tela--foco' : ''}`} aria-label="Mapa mental">
+      {historicoAberto && (
+        <HistoricoMapas
+          mapas={mapas} atualId={modo === 'mapa' ? aberto?.id ?? null : null} bloqueado={gerando} podeCriar={podeCriar}
+          onAbrir={id => void abrir(id)} onNovo={novoMapa} onExcluir={podeGerar ? excluir : undefined}
+          onFechar={() => setHistoricoAberto(false)}
+        />
+      )}
+      <div className="mm-tela__principal">
       {modo === 'novo' ? (
         <div className="mm-tela-novo">
           <div className="mm-tela-novo__topo">
@@ -220,6 +242,7 @@ export default function MapaMentalTela({ projetoId, fontes, mapasIniciais, podeG
           </div>
         </div>
       )}
+      </div>
     </section>
   )
 }
