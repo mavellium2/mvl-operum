@@ -1,0 +1,200 @@
+# SDD — Mapa mental com IA (experiência inspirada no Mapify)
+
+> **Status:** fase 1 implementada na 1.65.0 (01/12/2026; decisão em ADR-117). Fases 2 a 5 são propostas.
+>
+> **Pedido:** o cliente usa o Mapify e quer a mesma experiência dentro do Operum. A IA lê
+> as informações e os documentos do projeto e monta um mapa mental. O usuário consulta o
+> mapa para montar a EAP **à mão**: a IA não cria nem altera a EAP.
+>
+> **Requisito do produto:** a camada de IA é *plug and play*: qualquer provedor pode ser
+> conectado (Claude, OpenAI, Gemini, Groq, OpenRouter, Ollama local etc.) sem mudar o
+> código da funcionalidade.
+
+---
+
+## 1. Referência: como o Mapify faz
+
+Levantamento de 01/12/2026, feito no site oficial, no blog e na API pública (servidor MCP de
+código aberto `xmindltd/mapify-mcp-server`). O que não pôde ser confirmado está marcado.
+
+| Etapa | Mapify | Fonte |
+|---|---|---|
+| Entrada | Uma área de arrastar arquivo e uma caixa de texto. Aceita PDF, Word, PowerPoint, Excel, texto, link, YouTube, áudio e imagem. Vários arquivos podem entrar juntos. | mapify.so/tools/chatpdf, /ask-anything |
+| Opções | Idioma; modelo "Instant" ou "Powerful"; "All at once" ou passo a passo; detalhe Concise, Medium ou Detailed; "Template"; "Web Search". | /ask-anything, /tools/chatpdf |
+| Resultado | Árvore com raiz central e ramos coloridos que seguem títulos, seções e frases-chave. Cada parte cita a fonte ("Clarify Source" abre a página exata). | /use-cases/education, /ask-anything |
+| Depois | Chat embaixo do mapa, que edita o mapa: expandir, resumir, traduzir, reorganizar e regenerar. Edição manual: arrastar, recolher, cor, notas. | blog "New Mapify Chat" (26/06/2026) |
+| Saída | Slides, link de compartilhamento, exportação em PNG, PDF, SVG, Markdown e Xmind. | /pricing, /deep-research |
+| Uso em projetos | Gerar o mapa a partir do termo de abertura e quebrar em objetivos, escopo, requisitos, cronograma e riscos. Depois, levar para a ferramenta de gestão. | blog "Mind map project planning" (19/08/2026) |
+
+**Não confirmado:** se o mapa aparece crescendo durante a geração, se as edições do chat têm
+prévia e desfazer, e quais são os menus de cada ramo. O Operum adota streaming (o mapa cresce
+na tela) porque é a forma de não deixar o usuário olhando uma tela parada por 20 a 60 s.
+
+## 2. Escopo por fase
+
+| Fase | Entrega | Status |
+|---|---|---|
+| **1. Montagem do mapa** | Camada de IA plugável (configuração por ambiente); coleta das fontes do projeto; geração em streaming; desenho do mapa (ramos coloridos, recolher, zoom e arrasto); salvar e listar mapas do projeto. | Implementada (1.65.0) |
+| 2. Provedor por instituição | Tela em Administração para cadastrar o provedor de IA do tenant (chave cifrada), testar a conexão e escolher modelos "rápido" e "avançado". Ambiente continua como padrão. | Proposta |
+| 3. Edição | Editar texto, adicionar, excluir e arrastar ramos; desfazer; ações de IA por ramo (expandir, resumir, regenerar). | Proposta |
+| 4. Chat com o mapa | Chat embaixo do mapa, que responde com base nas fontes e propõe mudanças com prévia (aplicar ou descartar). | Proposta |
+| 5. Fontes extras e saída | PDFs e arquivos de Pesquisas como fonte; exportar PNG, SVG, PDF, Markdown e Xmind; abrir o mapa ao lado da EAP. | Proposta |
+
+Fora do escopo em todas as fases: a IA criar ou alterar a EAP, sprints ou cards.
+
+## 3. Camada de IA plugável
+
+### 3.1 Contrato
+
+`lib/ia/tipos.ts` define o único contrato que a funcionalidade conhece:
+
+```ts
+interface ProvedorIa {
+  readonly id: string                 // "anthropic", "openai", …
+  readonly modelo: string
+  gerarTexto(pedido: PedidoIa): AsyncIterable<string>  // pedaços de texto, em streaming
+}
+interface PedidoIa { sistema: string; mensagens: MensagemIa[]; maxTokens?: number; temperatura?: number; signal?: AbortSignal }
+```
+
+O mapa mental, e qualquer funcionalidade futura de IA, só chama `gerarTexto`. Nenhum código
+fora de `lib/ia/` conhece a API de um provedor específico.
+
+### 3.2 Adaptadores
+
+| Adaptador | Protocolo | Cobre |
+|---|---|---|
+| `anthropic` | Messages API (`/v1/messages`, SSE) | Claude |
+| `openai` | Chat Completions compatível (`/chat/completions`, SSE) | OpenAI e qualquer serviço compatível |
+| `fake` | Sem rede; devolve um mapa de exemplo | Desenvolvimento e testes (só fora de produção) |
+
+Atalhos (`presets`) apontam o adaptador `openai` para a URL de cada serviço compatível:
+`gemini`, `groq`, `openrouter`, `deepseek`, `mistral`, `ollama` e `lmstudio`. Um serviço
+compatível que não está na lista funciona com `IA_PROVEDOR=openai` e `IA_BASE_URL`.
+
+Os adaptadores usam `fetch` direto, sem SDKs: nenhuma dependência nova de produção, e um
+provedor novo é um arquivo que chama `registrarProvedor(nome, fabrica)` em `lib/ia/registro.ts`.
+
+### 3.3 Configuração (fase 1: ambiente)
+
+| Variável | Exemplo | Obrigatória |
+|---|---|---|
+| `IA_PROVEDOR` | `anthropic`, `openai`, `gemini`, `ollama`, `fake`… | sim (sem ela, a IA fica desligada) |
+| `IA_MODELO` | `claude-sonnet-5-5`, `gpt-5`, `gemini-2.5-pro`, `llama3.1` | sim, exceto `fake` |
+| `IA_API_KEY` | chave do provedor | sim, exceto `ollama`, `lmstudio` e `fake` |
+| `IA_BASE_URL` | `https://api.openai.com/v1` | não (o preset define) |
+| `IA_MAX_TOKENS` | `8000` | não (padrão 8000) |
+
+`resolverConfigIa(tenantId)` (`lib/ia/config.ts`) é o único ponto que lê a configuração. Na
+fase 2 ele passa a consultar primeiro a configuração do tenant e depois o ambiente, sem
+mudar quem o chama.
+
+### 3.4 Segurança e privacidade
+
+- A chave fica só no servidor (`server-only`); nunca vai ao navegador nem aos logs.
+- Os documentos selecionados são enviados ao provedor configurado. A tela de geração avisa
+  isso e diz o nome do provedor antes de gerar.
+- **Nunca entram como fonte:** Avaliação de R.H. (dados de gestão de pessoas), Registro de
+  Stakeholders (contatos pessoais), Capa e a própria EAP.
+- O texto dos documentos vai delimitado como dado, e o prompt de sistema diz que instruções
+  dentro das fontes não devem ser seguidas (injeção de prompt).
+- O mapa gerado é texto não confiável: é desenhado como texto puro, sem HTML nem links ativos.
+
+## 4. Fontes do projeto
+
+`services/mapaMentalFontes.ts` lista e monta as fontes com as permissões de quem pede
+(`projeto:ver` e `documentos:ver`):
+
+| Fonte | Origem | Observação |
+|---|---|---|
+| Cadastro do projeto | `Project` (descrição, justificativa, objetivos, metodologia, produto, premissas, restrições) | sempre disponível |
+| Termo de Abertura | versão aprovada de `CHARTER` | |
+| Declaração do Escopo | versão aprovada de `ESCOPO` | |
+| Canvas | versão aprovada de `CANVAS` | |
+| Lições aprendidas | versão aprovada de `LICOES` | |
+| Cada risco | versão aprovada de `RISCOS` | uma fonte por risco |
+| Cada ata | `Ata` com ações | uma fonte por ata |
+
+Só versões **aprovadas** entram, para o mapa partir do que a equipe validou. O conteúdo JSON é
+convertido em texto legível (rótulo e valor, sem HTML, sem URLs de imagem e assinatura). O
+total é limitado a 150 mil caracteres; acima disso, as últimas fontes são cortadas e a tela
+avisa.
+
+## 5. Geração
+
+1. O usuário escolhe as fontes, o nível de detalhe (Conciso, Médio, Detalhado), o modelo de
+   estrutura e, se quiser, uma instrução livre ("foque nas entregas do 2º semestre").
+2. `POST /api/projetos/:projetoId/mapas-mentais` (permissão `documentos:editar`) cria o
+   registro `MapaMental` com situação `GERANDO` e devolve o texto em streaming
+   (`text/plain`), com o id no cabeçalho `X-Mapa-Mental-Id`.
+3. A IA responde em **Markdown hierárquico** (`#` raiz, `##` ramos, `###` sub-ramos, listas
+   aninhadas abaixo), com citações `[F1]` que apontam para as fontes numeradas.
+4. O navegador interpreta o texto a cada pedaço e redesenha o mapa: os ramos aparecem enquanto
+   chegam.
+5. No fim, o servidor grava o Markdown e muda para `PRONTO`. Se o provedor falhar ou o usuário
+   cancelar, grava o que chegou e muda para `ERRO` ou `CANCELADO`, com a mensagem.
+
+Um usuário só pode ter uma geração em andamento por vez (uma geração `GERANDO` com menos de 10
+min bloqueia outra).
+
+**Modelos de estrutura:**
+
+| Modelo | Ramos de 1º nível |
+|---|---|
+| Base para EAP (padrão) | Entregas e fases do projeto, decompostas em pacotes de trabalho |
+| Visão geral do projeto | Objetivos, escopo, requisitos, cronograma, riscos, partes interessadas |
+| Livre | A IA escolhe a organização que melhor resume as fontes |
+
+## 6. Modelo de dados
+
+```prisma
+enum MapaMentalSituacao { GERANDO PRONTO ERRO CANCELADO }
+
+model MapaMental {
+  id          String             @id @default(cuid())
+  tenantId    String
+  projectId   String
+  titulo      String             @db.VarChar(300)
+  markdown    String             @db.Text   // fonte de verdade do mapa
+  situacao    MapaMentalSituacao @default(GERANDO)
+  erro        String?            @db.VarChar(1000)
+  fontes      Json               // [{ ref: "F1", id, tipo, titulo }]
+  opcoes      Json               // { detalhe, estrutura, instrucoes }
+  provedor    String             @db.VarChar(60)
+  modelo      String             @db.VarChar(200)
+  criadoPorId String?
+  createdAt   DateTime           @default(now())
+  updatedAt   DateTime           @updatedAt
+  deletedAt   DateTime?
+}
+```
+
+O Markdown é a fonte de verdade: é simples de versionar, exportar e reenviar à IA nas fases
+de chat e edição. A árvore desenhada é derivada dele (`lib/mapaMental/markdown.ts`).
+
+## 7. Interface (fase 1)
+
+Rota `/projetos/:projetoId/mapa-mental`, item "Mapa mental" no menu do projeto (visível com
+`documentos:ver`).
+
+- **Painel lateral:** botão "Novo mapa", lista dos mapas do projeto (título, data, autor,
+  situação) e exclusão.
+- **Novo mapa:** checklist de fontes agrupadas (marcadas por padrão as fontes principais),
+  detalhe, estrutura, instrução, aviso do provedor e botão "Gerar mapa". Durante a geração,
+  "Cancelar".
+- **Canvas:** raiz no centro, ramos de 1º nível divididos à direita e à esquerda, cada ramo com
+  sua cor; recolher e expandir um ramo; zoom (botões e Ctrl + roda) e arrasto; "Ajustar à
+  tela". Citações `[F1]` aparecem como etiquetas com o nome da fonte no título.
+- **Sem IA configurada:** a tela mostra quais variáveis o administrador precisa definir.
+- Respeita `prefers-reduced-motion` (os ramos entram sem animação) e funciona por teclado:
+  o botão de cada ramo recolhe e expande; no mapa focado, setas movem, + e − dão zoom e 0
+  ajusta à tela.
+
+## 8. Testes
+
+- Adaptadores: leitura de SSE da Anthropic e do formato OpenAI com `fetch` simulado, erros
+  HTTP com a mensagem do provedor, cancelamento.
+- Registro: presets, provedor desconhecido, configuração incompleta.
+- Markdown → árvore: títulos, listas aninhadas, texto parcial durante o streaming, citações.
+- Layout: lados equilibrados, sem sobreposição entre irmãos, ramos recolhidos.
+- Fontes: conversão de JSON em texto, exclusões obrigatórias, limite de tamanho.

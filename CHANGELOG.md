@@ -7,6 +7,12 @@ As versões até 1.6.0 foram reconstruídas retroativamente a partir do históri
 1.0.0 marca a entrada em produção na arquitetura de microsserviços, e cada marco de
 funcionalidade depois disso é uma versão MINOR.
 
+## [1.65.0] — 2026-12-01
+
+- **Mapa mental com IA (fase 1):** nova tela "Mapa mental" no menu do projeto, na experiência do Mapify. O usuário escolhe as fontes (cadastro do projeto, Termo de Abertura, Declaração do Escopo, Canvas, Lições aprendidas, riscos e atas), a estrutura ("Base para EAP", "Visão geral do projeto" ou "Livre"), o nível de detalhe (Conciso, Médio, Detalhado) e uma instrução opcional. A IA lê as fontes e o mapa aparece na tela enquanto é gerado: tema no centro, ramos coloridos dos dois lados, citação da fonte em cada item, recolher e expandir ramos, zoom e arrasto. Os mapas ficam salvos no projeto. A IA não mexe na EAP: o mapa é a base para o usuário montá-la. Só documentos aprovados entram; Avaliação de R.H. e contatos de stakeholders nunca são enviados.
+- **IA plugável:** qualquer provedor pode ser conectado pelas variáveis `IA_PROVEDOR`, `IA_MODELO`, `IA_API_KEY` e, opcionalmente, `IA_BASE_URL` e `IA_MAX_TOKENS`: Claude (Anthropic), OpenAI, Gemini, Groq, OpenRouter, DeepSeek, Mistral, modelos locais (Ollama, LM Studio) ou qualquer serviço compatível com OpenAI. Sem dependência nova de produção. Sem `IA_PROVEDOR`, a tela avisa que a IA está desligada.
+- **Banco:** nova tabela `MapaMental` (migration `20261201120000_mapa_mental`).
+
 ## [1.64.0] — 2026-11-25
 
 - **Gerente cria a própria equipe:** o professor (administrador) cria o projeto e o gerente, e o gerente cadastra os demais membros em Stakeholders, inclusive criando o login (e-mail e senha, troca no 1º acesso). Antes só o administrador criava membros da equipe. A conta nunca nasce como administrador, o e-mail continua único por instituição e a criação é auditada (`USUARIO_CRIAR`, com `porGerente`). O gerente também cria o login de um contato externo ao mudá-lo para a equipe.

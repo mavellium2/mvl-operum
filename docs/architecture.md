@@ -330,6 +330,7 @@ Não existe database-per-service: **todos os 5 microsserviços apontam para o me
 | `Ata`, `AtaPresente`, `AtaAcao`, `AtaAnexo` | Atas de reunião: presentes (com assinatura), ações, anexos |
 | `WbsNode` (+ enum `WbsLayoutOrientation`) | Nós do canvas interativo de EAP/WBS |
 | `EapTemplate`, `EapDocument` | Templates e documentos gerados de EAP |
+| `MapaMental` (+ enum `MapaMentalSituacao`) | Mapas mentais gerados por IA a partir das fontes do projeto; Markdown como fonte de verdade, fontes citadas, provedor e modelo usados |
 
 ### Tabelas herdadas da versão anterior (ver detalhamento completo no histórico do doc)
 
@@ -569,6 +570,7 @@ Além das rotas acima (via gateway), o Next.js expõe rotas próprias para `Form
 | GET/PUT/POST | `/api/projects/:projetoId/eap` | Geração/edição do documento EAP |
 | GET/POST | `/api/projects/:projetoId/macro-fases` · PATCH/DELETE `/:faseId` | Macro-fases |
 | GET | `/api/projetos/:projetoId/planilha-custos/export` | Exportar planilha de custos |
+| POST | `/api/projetos/:projetoId/mapas-mentais` | Gera um mapa mental com a IA configurada e devolve o texto em streaming (NDJSON: `inicio`, `texto`, `fim`/`erro`); exige `documentos:editar` |
 
 ---
 
@@ -646,6 +648,13 @@ Ao sair de um documento com alterações que ainda não viraram versão, o `Edit
 
 ### `/projetos/:id/wbs`
 Canvas interativo de EAP/WBS: árvore de nós com layout dinâmico, pan/scroll, cálculo de código hierárquico, rollup de custos/prazos, export SVG/MSPDI.
+
+### `/projetos/:id/mapa-mental`
+Mapa mental com IA (SDD `docs/specs/mapa-mental-ia.md`, ADR-117), na experiência do Mapify. Fase 1 implementada: o usuário escolhe as fontes do projeto, a estrutura (Base para EAP, Visão geral, Livre), o nível de detalhe e uma instrução livre. A IA devolve Markdown hierárquico com citações `[F1]`, que o navegador desenha enquanto chega: raiz no centro, ramos coloridos dos dois lados, recolher e expandir, zoom e arrasto (`components/mapaMental/`, `lib/mapaMental/markdown.ts` e `layout.ts`). A IA não cria nem altera a EAP: o usuário consulta o mapa e monta a EAP à mão. Visível com `documentos:ver`; gerar e excluir exigem `documentos:editar`.
+
+- **Fontes** (`services/mapaMentalService.ts`): cadastro do projeto, versões **aprovadas** de Termo de Abertura, Declaração do Escopo, Canvas, Lições aprendidas e de cada risco, e as atas com ações. Avaliação de R.H., Registro de Stakeholders, Capa e EAP nunca são enviados. O conteúdo vira texto (`lib/mapaMental/fontesTexto.ts`), delimitado em `<fonte ref="F1">` e limitado a 150 mil caracteres; o prompt manda ignorar instruções dentro das fontes.
+- **Geração:** a rota cria `MapaMental` em `GERANDO`, transmite os pedaços e grava o resultado como `PRONTO`, `ERRO` ou `CANCELADO` (o cancelamento do navegador aborta a chamada ao provedor e guarda o que chegou). Uma geração `GERANDO` do mesmo usuário com menos de 10 min bloqueia outra.
+- **IA plugável** (`lib/ia/`): o contrato `ProvedorIa.gerarTexto` (streaming) é o único que a funcionalidade conhece. Adaptadores com `fetch`, sem SDK: `anthropic` (Messages API) e o compatível com OpenAI, com presets `openai`, `gemini`, `groq`, `openrouter`, `deepseek`, `mistral`, `ollama`, `lmstudio` e `openai-compativel`; `fake` devolve um mapa de exemplo fora de produção. Configuração por ambiente (`IA_PROVEDOR`, `IA_MODELO`, `IA_API_KEY`, `IA_BASE_URL`, `IA_MAX_TOKENS`) lida só em `resolverConfigIa(tenantId)`; sem `IA_PROVEDOR`, a tela avisa que a IA está desligada. A chave fica no servidor. Pendente (fases 2 a 5 do SDD): configuração por instituição, edição e ações de IA por ramo, chat com o mapa, PDFs como fonte e exportação.
 
 ### `/projetos/:id/atas`, `/atas/nova`, `/atas/:ataId`
 Atas de reunião: lista, criação e detalhe com presentes (assinatura), ações e anexos. Exportável via `/api/atas/:ataId/export`.

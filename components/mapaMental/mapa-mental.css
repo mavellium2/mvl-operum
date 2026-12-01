@@ -1,0 +1,40 @@
+/* Mapa mental (SDD docs/specs/mapa-mental-ia.md, seção 7). */
+.mm-viewport { position: relative; overflow: hidden; touch-action: none; cursor: grab; border-radius: 22px; min-height: 420px;
+  background-color: color-mix(in srgb, var(--ap-surface, #fff) 55%, transparent);
+  background-image: radial-gradient(color-mix(in srgb, var(--ap-muted, #64748b) 22%, transparent) 1px, transparent 1px);
+  background-size: 22px 22px; }
+.mm-viewport[data-arrastando='true'] { cursor: grabbing; }
+.mm-viewport:focus-visible { outline: 2px solid #ad91d3; outline-offset: 2px; }
+.mm-plano { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+.mm-ligacoes { position: absolute; overflow: visible; pointer-events: none; }
+.mm-ligacao { fill: none; stroke-linecap: round; opacity: .85; }
+
+.mm-no { position: absolute; box-sizing: border-box; display: flex; align-items: center; gap: 6px; overflow-wrap: anywhere; line-height: var(--mm-linha); font-size: var(--mm-fonte); color: var(--ap-text, #1f2937); cursor: default; }
+.mm-no--0 { justify-content: center; text-align: center; padding: 12px 18px; border-radius: 18px; font-weight: 700; color: #fff; background: #3b2f55; box-shadow: 0 10px 24px -14px #3b2f55aa; }
+.mm-no--1 { padding: 9px 14px; border-radius: 14px; font-weight: 600; border: 2px solid var(--mm-cor); background: color-mix(in srgb, var(--mm-cor) 13%, var(--ap-surface, #fff)); }
+.mm-no--2 { padding: 6px 8px; border-radius: 10px; border: 1.5px solid color-mix(in srgb, var(--mm-cor) 38%, transparent); background: color-mix(in srgb, var(--mm-cor) 5%, var(--ap-surface, #fff)); }
+.mm-no__texto { flex: 1; min-width: 0; }
+.mm-ref { display: inline-block; margin-left: 4px; padding: 0 5px; border-radius: 6px; font-size: 10px; font-weight: 600; line-height: 16px; vertical-align: 1px; color: var(--ap-muted, #64748b); background: color-mix(in srgb, var(--ap-muted, #64748b) 13%, transparent); }
+.mm-no--0 .mm-ref { color: #e9dcff; background: #ffffff22; }
+
+.mm-alternar { position: absolute; top: 50%; width: 20px; height: 20px; margin-top: -10px; display: grid; place-items: center; border-radius: 999px; font-size: 11px; font-weight: 700; line-height: 1;
+  color: var(--mm-cor); background: var(--ap-surface, #fff); border: 1.5px solid var(--mm-cor); cursor: pointer; transition: transform 180ms ease, background-color 180ms ease; }
+.mm-alternar[data-lado='direita'] { right: -11px; }
+.mm-alternar[data-lado='esquerda'] { left: -11px; }
+.mm-alternar:hover { background: color-mix(in srgb, var(--mm-cor) 16%, var(--ap-surface, #fff)); transform: scale(1.08); }
+.mm-alternar:focus-visible { outline: 2px solid #ad91d3; outline-offset: 2px; }
+.mm-alternar[aria-expanded='false'] { min-width: 22px; width: auto; padding: 0 5px; }
+
+.mm-controles { position: absolute; right: 14px; bottom: 14px; display: flex; gap: 6px; z-index: 2; }
+.mm-zoom { min-width: 48px; text-align: center; font-size: 12px; color: var(--ap-muted, #64748b); align-self: center; }
+
+@media (prefers-reduced-motion: no-preference) {
+  /* Só roda na montagem: nós que chegam no streaming ou reaparecem ao expandir um ramo. */
+  .mm-no { animation: mm-entrar 260ms cubic-bezier(.2,.8,.2,1) both; }
+  .mm-ligacao { animation: mm-surgir 320ms ease both; }
+}
+@keyframes mm-entrar { from { opacity: 0; transform: translateY(4px) scale(.96); } to { opacity: 1; transform: none; } }
+@keyframes mm-surgir { from { opacity: 0; } to { opacity: .85; } }
+@media (prefers-reduced-transparency: reduce) { .mm-viewport { background-color: var(--ap-surface, #fff); } }
+
+body[data-operum-period='night'] .mm-no--0 { background: #5b4887; }
