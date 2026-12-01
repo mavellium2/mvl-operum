@@ -68,7 +68,8 @@ export default function ElaboradoresSelect({ tarefa, value, options, onChange }:
         type="button"
         onClick={() => (open ? setOpen(false) : abrir())}
         onKeyDown={event => {
-          if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+          // Alt+↓ ou F4 abre (como uma lista no Excel); ↑ ↓ sozinhas andam entre as linhas da planilha.
+          if ((event.altKey && event.key === 'ArrowDown') || event.key === 'F4') {
             event.preventDefault()
             abrir()
           }

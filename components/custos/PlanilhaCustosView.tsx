@@ -21,6 +21,7 @@ import Dica from '@/components/ui/Tooltip'
 import ElaboradoresSelect from './ElaboradoresSelect'
 import AcoesEmLotePlanilha from './AcoesEmLotePlanilha'
 import { CirculoSelecao } from '@/components/arquivos/ListaArquivos'
+import { CAMPO_DA_COLUNA, cursorNaBorda, focarControle, proximoControle } from '@/lib/planilhaTeclado'
 import ConfirmDialog from '@/components/ui/ConfirmDialog'
 import ExcluirFaseDialog from '@/components/projetos/ExcluirFaseDialog'
 import type { AtividadeDetalhe } from '@/components/custos/AtividadeDetalhesPainel'
@@ -28,7 +29,7 @@ const AtividadeDetalhesPainel = dynamic(() => import('./AtividadeDetalhesPainel'
 import PrioridadeAtividade from './PrioridadeAtividade'
 import { menorJornada, somaValoresPorMinuto } from '@/lib/elaboradores'
 
-import { Fragment, memo, useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, startTransition, type DragEvent } from 'react'
+import { Fragment, memo, useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, startTransition, type DragEvent, type FocusEvent as ReactFocusEvent, type KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { useRouter } from 'next/navigation'
 import { Download, History, Undo2, Plus, CircleHelp, Trash2, Save, ListChecks, GripVertical, PanelRightOpen } from 'lucide-react'
 import { useToast } from '@/components/ui/Toast'
@@ -439,6 +440,72 @@ export default function PlanilhaCustosView({
     }))
   }
 
+  // ── Teclado como no Excel ──────────────────────────────────────────────────────
+  // Enter/Shift+Enter descem/sobem, Tab/Shift+Tab andam na linha (e passam para a
+  // seguinte), setas mudam de célula, Esc desfaz a edição da célula, F2 edita sem
+  // apagar e Ctrl+D copia o valor de cima (ou da primeira selecionada, em lote).
+  const pilhaNoFoco = useRef(0)
+  const aoFocarCelula = (e: ReactFocusEvent<HTMLTableElement>) => {
+    const celula = (e.target as HTMLElement).closest('td[data-coluna]')
+    if (celula && !(e.relatedTarget instanceof Node && celula.contains(e.relatedTarget))) pilhaNoFoco.current = pilhaRef.current.length
+  }
+  const preencherDeCima = (tabela: HTMLElement, celula: HTMLElement, controle: HTMLElement) => {
+    const coluna = celula.dataset.coluna as keyof typeof CAMPO_DA_COLUNA | undefined
+    const atual = celula.closest('tr')?.dataset.planilhaNode
+    if (!coluna || !atual || !(coluna in CAMPO_DA_COLUNA)) return
+    const campo = CAMPO_DA_COLUNA[coluna]
+    const editavel = (nodeId: string) => !!tabela.querySelector(`tr.planilha-activity-row[data-planilha-node="${CSS.escape(nodeId)}"] td[data-coluna="${coluna}"] :is(input, button):not([disabled])`)
+    let origem: string | undefined
+    let destinos: string[]
+    if (selecionadasValidas.length > 1 && selecionadasValidas.includes(atual)) {
+      // Em lote: a primeira selecionada (de cima) vale para as outras, como Ctrl+D numa seleção do Excel.
+      ;[origem, ...destinos] = selecionadasValidas
+    } else {
+      origem = proximoControle(tabela, celula, 'cima')?.closest('tr')?.dataset.planilhaNode
+      destinos = [atual]
+    }
+    if (!origem) return
+    const valor = rascunhoRef.current[origem]?.[campo] ?? valorServidor(origem, campo)
+    setCampos(destinos.filter(editavel).map(nodeId => ({ nodeId, campo, valor })))
+    // Horas/Dias guardam o texto digitado enquanto focados: refoca para mostrar o valor novo.
+    controle.blur(); controle.focus()
+  }
+  const aoTeclarNaTabela = (e: ReactKeyboardEvent<HTMLTableElement>) => {
+    if (e.defaultPrevented || e.nativeEvent.isComposing) return
+    const controle = e.target as HTMLElement
+    const celula = controle.closest<HTMLElement>('td[data-coluna]')
+    if (!celula || controle.closest('[role="dialog"]')) return
+    const tabela = e.currentTarget
+    const input = controle instanceof HTMLInputElement ? controle : null
+    const ctrl = e.ctrlKey || e.metaKey
+    const ir = (alvo: HTMLElement | null) => { if (!alvo) return false; e.preventDefault(); focarControle(alvo); return true }
+    if (e.key === 'Enter' && !ctrl && !e.altKey) {
+      if (!input) return // Enter no elaborador abre a lista.
+      e.preventDefault()
+      ir(proximoControle(tabela, celula, e.shiftKey ? 'cima' : 'baixo'))
+    } else if (e.key === 'Tab' && !ctrl && !e.altKey) {
+      // Na última célula, o Tab segue o padrão do navegador e sai da tabela.
+      ir(proximoControle(tabela, celula, e.shiftKey ? 'esquerda' : 'direita', true))
+    } else if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && !ctrl && !e.altKey && !e.shiftKey) {
+      ir(proximoControle(tabela, celula, e.key === 'ArrowUp' ? 'cima' : 'baixo'))
+    } else if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && !ctrl && !e.altKey && !e.shiftKey) {
+      const direcao = e.key === 'ArrowLeft' ? 'esquerda' : 'direita'
+      if (input && !cursorNaBorda(input, direcao)) return
+      ir(proximoControle(tabela, celula, direcao))
+    } else if (e.key === 'F2' && input) {
+      e.preventDefault()
+      input.setSelectionRange(input.value.length, input.value.length)
+    } else if (e.key === 'Escape' && controle.getAttribute('aria-expanded') !== 'true') {
+      if (pilhaRef.current.length <= pilhaNoFoco.current) return
+      e.preventDefault()
+      while (pilhaRef.current.length > pilhaNoFoco.current) desfazer()
+      controle.blur(); controle.focus()
+    } else if (ctrl && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'd') {
+      e.preventDefault()
+      preencherDeCima(tabela, celula, controle)
+    }
+  }
+
   // Campos financeiros e responsáveis ficam em rascunho até Salvar.
   async function salvarCampos(excluidos: ReadonlySet<string>): Promise<boolean> {
       if (dirtyCount === 0) return true
@@ -808,7 +875,7 @@ export default function PlanilhaCustosView({
           >
             <Download className="h-4 w-4" />
           </a>
-          <Dica label="Campos com borda são editáveis. Valores calculados ficam em superfície mais discreta. Min, Horas e Dias realizados mostram o total já registrado. A edição ajusta o total da atividade sem alterar os registros de tempo do card." multiline>
+          <Dica label="Campos com borda são editáveis. Valores calculados ficam em superfície mais discreta. Min, Horas e Dias realizados mostram o total já registrado. A edição ajusta o total da atividade sem alterar os registros de tempo do card. Teclado como no Excel: Enter desce (Shift+Enter sobe), Tab vai para a próxima célula, as setas andam entre células, Esc desfaz a célula, F2 edita sem apagar, Ctrl+D copia o valor de cima (com atividades selecionadas, copia a primeira para as outras), Ctrl+Z desfaz e Alt+↓ abre a lista de elaboradores ou o calendário." multiline>
             <OperumButton variant="custom" type="button" aria-label="Como editar a planilha" className="planilha-help planilha-tool inline-flex items-center justify-center rounded-lg"><CircleHelp className="h-4 w-4 shrink-0" /></OperumButton>
           </Dica>
           </div>
@@ -864,7 +931,7 @@ export default function PlanilhaCustosView({
           </div>
         ) : (
           <div className="planilha-table-scroll min-w-0 overflow-auto rounded-xl border">
-            <table className="planilha-table w-full min-w-[1150px] border-separate border-spacing-0 text-sm">
+            <table className="planilha-table w-full min-w-[1150px] border-separate border-spacing-0 text-sm" onKeyDown={aoTeclarNaTabela} onFocus={aoFocarCelula}>
               <thead>
                 <tr className="bg-blue-600 text-white">
                   <th rowSpan={2} className="border border-blue-800 px-2 py-2 text-left text-xs font-semibold">
@@ -1188,6 +1255,7 @@ const FaseFragment = memo(function FaseFragment({
           ariaLabel={campo === 'dataPrevista' ? 'Data prevista da atividade' : 'Data de realização da atividade'}
           value={valorDe(nodeId, campo, original)}
           onChange={v => onCampoChange(nodeId, campo, v)}
+          setasNavegam
           className={clsData}
         />
       )
@@ -1357,7 +1425,7 @@ const FaseFragment = memo(function FaseFragment({
                   </OperumButton>
               </div>
             </td>
-            <td className="border border-gray-100 px-1 py-1">
+            <td data-coluna="elaborador" className="border border-gray-100 px-1 py-1">
               {canEdit ? (
                 <ElaboradoresSelect
                   tarefa={a.titulo}
@@ -1367,38 +1435,38 @@ const FaseFragment = memo(function FaseFragment({
                 />
               ) : texto(a.elaboradoPor)}
             </td>
-            <td className="border border-gray-100 px-1 py-1 text-right">
+            <td data-coluna="minOrcado" className="border border-gray-100 px-1 py-1 text-right">
               {canEdit ? campoInput(a.nodeId, 'minOrcado', a.minOrcado) : texto(String(a.minOrcado))}
             </td>
-            <td className="border border-gray-100 px-2 py-1 text-right">
+            <td data-coluna="horasOrcado" className="border border-gray-100 px-2 py-1 text-right">
               {canEdit ? campoHoras(a.nodeId, 'minOrcado', minO) : texto(hhmm(minO))}
             </td>
-            <td className="border border-gray-100 px-2 py-1 text-right">
+            <td data-coluna="diasOrcado" className="border border-gray-100 px-2 py-1 text-right">
               {canEdit ? campoDias(a.nodeId, 'minOrcado', minO, horasLinha) : texto(dois(minO / 60 / horasLinha))}
             </td>
             <td className="border border-gray-100 px-2 py-1 text-right">{celulaR(vpm)}</td>
-            <td className="border border-gray-100 px-1 py-1 text-right">
+            <td data-coluna="materiaisOrcado" className="border border-gray-100 px-1 py-1 text-right">
               {canEdit ? campoMoeda(a.nodeId, 'materiaisOrcado', matO) : texto(brl(matO))}
             </td>
             <td className="border border-gray-100 px-2 py-1 text-right font-semibold text-gray-900">{texto(totalO === null ? '—' : brl(totalO), 'Total = (Min × R$) + Materiais')}</td>
-            <td className="border border-gray-100 px-1 py-1 w-[116px] min-w-[116px]">
+            <td data-coluna="dataPrevista" className="border border-gray-100 px-1 py-1 w-[116px] min-w-[116px]">
               {canEdit ? campoInput(a.nodeId, 'dataPrevista', a.dataPrevista) : texto(fmtDataBR(a.dataPrevista))}
             </td>
-            <td className="border border-gray-100 px-1 py-1 text-right">
+            <td data-coluna="minReal" className="border border-gray-100 px-1 py-1 text-right">
               {canReal ? campoInput(a.nodeId, 'minReal', Math.round(a.minReal * 100) / 100) : texto(formatarMinutos(minR))}
             </td>
-            <td className="border border-gray-100 px-2 py-1 text-right">
+            <td data-coluna="horasReal" className="border border-gray-100 px-2 py-1 text-right">
               {canReal ? campoHoras(a.nodeId, 'minReal', minR) : texto(hhmm(minR))}
             </td>
-            <td className="border border-gray-100 px-2 py-1 text-right">
+            <td data-coluna="diasReal" className="border border-gray-100 px-2 py-1 text-right">
               {canReal ? campoDias(a.nodeId, 'minReal', minR, horasLinha) : texto(dois(minR / 60 / horasLinha))}
             </td>
             <td className="border border-gray-100 px-2 py-1 text-right">{celulaR(vpm)}</td>
-            <td className="border border-gray-100 px-1 py-1 text-right">
+            <td data-coluna="materiaisReal" className="border border-gray-100 px-1 py-1 text-right">
               {canReal ? campoMoeda(a.nodeId, 'materiaisReal', matR) : texto(brl(matR))}
             </td>
             <td className="border border-gray-100 px-2 py-1 text-right font-semibold text-gray-900">{texto(totalR === null ? '—' : brl(totalR), 'Total = (Min realizados × R$) + Materiais')}</td>
-            <td className="border border-gray-100 px-1 py-1 w-[116px] min-w-[116px]">
+            <td data-coluna="dataRealizacao" className="border border-gray-100 px-1 py-1 w-[116px] min-w-[116px]">
               {canReal ? campoInput(a.nodeId, 'dataRealizacao', a.dataRealizacao) : texto(fmtDataBR(a.dataRealizacao))}
             </td>
             <td className="border border-gray-100 px-1 py-1 text-center">
