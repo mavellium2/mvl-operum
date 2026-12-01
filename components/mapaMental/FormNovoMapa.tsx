@@ -1,148 +1,139 @@
 'use client'
 
 import './mapa-mental.css'
-import { useMemo, useState } from 'react'
-import { BrainCircuit, Compass, Network, ShieldCheck, Sparkles, Wand2 } from 'lucide-react'
+import { useRef, useState, type KeyboardEvent } from 'react'
+import { ArrowUp, BrainCircuit, Compass, FileText, Network, ShieldAlert, Sparkles } from 'lucide-react'
 import GlassButton from '@/components/ui/GlassButton'
-import GlassSegmentedControl from '@/components/ui/GlassSegmentedControl'
+import GlassPopover from '@/components/ui/GlassPopover'
 import OpcoesMultiplas from '@/components/ui/OpcoesMultiplas'
-import FormActions, { FormBody } from '@/components/ui/FormActions'
-import { Textarea } from '@/components/ui/Field'
+import Select from '@/components/ui/Select'
+import { FieldGroup, Textarea } from '@/components/ui/Field'
 import { DETALHES, ESTRUTURAS, type Detalhe, type Estrutura } from '@/lib/mapaMental/prompt'
 import type { FonteDisponivel } from '@/services/mapaMentalService'
 
 export interface PedidoNovoMapa { fontes: string[]; detalhe: Detalhe; estrutura: Estrutura; instrucoes?: string }
-
-const CARTAO_ESTRUTURA: Record<Estrutura, { Icone: typeof Network; descricao: string }> = {
-  livre: { Icone: Wand2, descricao: 'Segue o seu pedido, como no Mapify.' },
-  eap: { Icone: Network, descricao: 'Entregas e fases até as tarefas, para a equipe montar a EAP.' },
-  visao: { Icone: Compass, descricao: 'Objetivos, escopo, cronograma, riscos e envolvidos.' },
-}
 
 const EXEMPLO_PEDIDO = `Personagem: você é um gerente de projetos experiente.
 Ação: liste as tarefas necessárias para entregar o aplicativo da horta comunitária.
 Contexto: inclua levantamento de requisitos, protótipo, desenvolvimento, testes e implantação.
 Expectativa: dicas para não atrasar a entrega e riscos a acompanhar.`
 
-const tamanho = (n: number) => n >= 1000 ? `${(n / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} mil caracteres` : `${n} caracteres`
+/** Sugestões de partida, como na tela inicial do ChatGPT, Claude e Gemini. Só preenchem o pedido. */
+const SUGESTOES: { Icone: typeof Network; titulo: string; descricao: string; pedido: string; estrutura: Estrutura; documentos: boolean }[] = [
+  { Icone: Network, titulo: 'Tarefas para montar a EAP', descricao: 'Entregas, fases e tarefas a partir dos documentos', estrutura: 'eap', documentos: true,
+    pedido: 'Liste as entregas, fases e tarefas necessárias para realizar este projeto, para a equipe analisar e montar a EAP.' },
+  { Icone: Compass, titulo: 'Visão geral do projeto', descricao: 'Objetivos, escopo, cronograma e envolvidos', estrutura: 'visao', documentos: true,
+    pedido: 'Resuma o projeto: objetivos, escopo, requisitos, cronograma, partes interessadas, premissas e restrições.' },
+  { Icone: ShieldAlert, titulo: 'Riscos e como evitá-los', descricao: 'O que pode dar errado e o que fazer', estrutura: 'livre', documentos: true,
+    pedido: 'Mapeie os riscos do projeto, agrupados por tema, com causas, sinais de alerta e ações para evitar ou reduzir cada um.' },
+  { Icone: Sparkles, titulo: 'Exemplo no estilo Mapify', descricao: 'Personagem, ação, contexto e expectativa', estrutura: 'livre', documentos: false,
+    pedido: EXEMPLO_PEDIDO },
+]
 
-export default function FormNovoMapa({ fontes, provedor, gerando, onGerar }: {
+export default function FormNovoMapa({ fontes, gerando, onGerar }: {
   fontes: FonteDisponivel[]
-  /** Rótulo do provedor e modelo configurados ("Anthropic (Claude) · claude-sonnet-5-5"). */
-  provedor: string
   gerando: boolean
   onGerar: (pedido: PedidoNovoMapa) => void
 }) {
-  // Como no Mapify, o pedido é a entrada principal; documentos do projeto entram se o usuário marcar.
   const [selecionadas, setSelecionadas] = useState<string[]>([])
   const [detalhe, setDetalhe] = useState<Detalhe>('medio')
   const [estrutura, setEstrutura] = useState<Estrutura>('livre')
-  const [instrucoes, setInstrucoes] = useState('')
+  const [pedido, setPedido] = useState('')
+  const [docsAberto, setDocsAberto] = useState(false)
+  const botaoDocs = useRef<HTMLButtonElement>(null)
+  const campo = useRef<HTMLTextAreaElement>(null)
 
-  const grupos = useMemo(() => {
-    const mapa = new Map<string, FonteDisponivel[]>()
-    for (const f of fontes) mapa.set(f.grupo, [...(mapa.get(f.grupo) ?? []), f])
-    return [...mapa.entries()]
-  }, [fontes])
-  const total = fontes.filter(f => selecionadas.includes(f.id)).reduce((s, f) => s + f.caracteres, 0)
-  const todasMarcadas = selecionadas.length === fontes.length
+  const pode = !gerando && (!!pedido.trim() || selecionadas.length > 0)
+  const enviar = () => {
+    if (!pode) return
+    onGerar({ fontes: selecionadas, detalhe, estrutura, instrucoes: pedido.trim() || undefined })
+  }
+  const grupos = [...fontes.reduce((m, f) => m.set(f.grupo, [...(m.get(f.grupo) ?? []), f]), new Map<string, FonteDisponivel[]>())]
+
+  const usarSugestao = (s: typeof SUGESTOES[number]) => {
+    setPedido(s.pedido)
+    setEstrutura(s.estrutura)
+    setSelecionadas(s.documentos ? fontes.filter(f => f.padrao).map(f => f.id) : [])
+    campo.current?.focus()
+  }
 
   return (
-    <form
-      className="form-layout h-full"
-      aria-busy={gerando}
-      onSubmit={e => {
-        e.preventDefault()
-        if (gerando || (!selecionadas.length && !instrucoes.trim())) return
-        onGerar({ fontes: fontes.filter(f => selecionadas.includes(f.id)).map(f => f.id), detalhe, estrutura, instrucoes: instrucoes.trim() || undefined })
-      }}
-    >
-      <FormBody>
-        <div className="mx-auto max-w-3xl space-y-7 px-6 py-8 sm:px-10">
-          <header className="flex flex-col items-center text-center">
-            <span className="mb-3 grid h-12 w-12 place-items-center rounded-2xl bg-[color-mix(in_srgb,var(--ap-accent,#7c5cc4)_14%,transparent)] text-[var(--ap-accent,#7c5cc4)]">
-              <BrainCircuit size={24} aria-hidden="true" />
-            </span>
-            <h2 className="text-xl font-semibold text-[var(--ap-text,#1f2937)]">Monte um mapa mental com IA</h2>
-            <p className="mt-1 max-w-lg text-sm text-[var(--ap-muted,#64748b)]">Escreva o que você quer mapear. A IA organiza tudo num mapa que serve de norte para a equipe e de base para a EAP.</p>
-          </header>
+    <form className="mm-novo" aria-busy={gerando} onSubmit={e => { e.preventDefault(); enviar() }}>
+      <div className="mm-novo__centro">
+        <span className="mm-novo__marca" aria-hidden="true"><BrainCircuit size={26} /></span>
+        <h2 className="mm-novo__titulo">O que vamos mapear?</h2>
+        <p className="mm-novo__subtitulo">A IA organiza as ideias num mapa mental: o norte da equipe e a base para a EAP.</p>
+        <ul className="mm-novo__sugestoes" aria-label="Sugestões">
+          {SUGESTOES.map(s => (
+            <li key={s.titulo}>
+              <GlassButton variant="custom" className="mm-sugestao" disabled={gerando} onClick={() => usarSugestao(s)}>
+                <s.Icone size={18} aria-hidden="true" className="mm-sugestao__icone" />
+                <span className="mm-sugestao__titulo">{s.titulo}</span>
+                <span className="mm-sugestao__descricao">{s.descricao}</span>
+              </GlassButton>
+            </li>
+          ))}
+        </ul>
+      </div>
 
-          <section>
-            <div className="mb-2 flex items-center justify-between gap-3">
-              <label htmlFor="mm-pedido" className="text-sm font-semibold text-[var(--ap-text,#1f2937)]">O que você quer mapear?</label>
-              <GlassButton variant="ghost" className="glass-button--small font-normal" disabled={gerando} onClick={() => setInstrucoes(EXEMPLO_PEDIDO)}>Usar exemplo</GlassButton>
-            </div>
-            <Textarea id="mm-pedido" rows={6} maxLength={4000} value={instrucoes} onChange={e => setInstrucoes(e.target.value)} disabled={gerando}
-              aria-describedby="mm-pedido-dica" placeholder={'Ex.: Você é um gerente de projetos experiente. Liste as tarefas para entregar o aplicativo da horta, incluindo requisitos, protótipo, testes e implantação, com dicas para não atrasar.'}
-              className="w-full text-[15px] leading-relaxed" />
-            <p id="mm-pedido-dica" className="mt-1.5 text-xs text-[var(--ap-muted,#64748b)]">
-              Dica: diga quem a IA deve ser (personagem), o que fazer (ação), o contexto e o que você espera do resultado.
-            </p>
-          </section>
-
-          <section aria-labelledby="mm-fontes" className="rounded-2xl border border-[var(--ap-border,#e2e8f0)] p-5">
-            <div className="mb-3 flex items-baseline justify-between gap-3">
-              <h3 id="mm-fontes" className="text-sm font-semibold text-[var(--ap-text,#1f2937)]">Documentos do projeto <span className="font-normal text-[var(--ap-muted,#64748b)]">(opcional, como contexto)</span></h3>
-              {fontes.length > 1 && (
-                <GlassButton variant="ghost" className="glass-button--small" disabled={gerando}
-                  onClick={() => setSelecionadas(todasMarcadas ? [] : fontes.map(f => f.id))}>
-                  {todasMarcadas ? 'Limpar' : 'Marcar todas'}
-                </GlassButton>
-              )}
-            </div>
-            {fontes.length === 0 ? (
-              <p className="text-sm text-[var(--ap-muted,#64748b)]">O projeto ainda não tem conteúdo para a IA ler. Preencha o cadastro do projeto ou aprove o Termo de Abertura.</p>
-            ) : grupos.map(([grupo, itens]) => (
-              <OpcoesMultiplas
-                key={grupo}
-                legenda={grupo}
-                opcoes={itens.map(f => ({ value: f.id, label: f.titulo }))}
-                valores={selecionadas.filter(id => itens.some(f => f.id === id))}
-                onChange={marcadas => setSelecionadas(atual => [...atual.filter(id => !itens.some(f => f.id === id)), ...marcadas])}
-              />
-            ))}
-            <p className="text-xs text-[var(--ap-muted,#64748b)]">
-              {selecionadas.length ? `${selecionadas.length} ${selecionadas.length === 1 ? 'documento' : 'documentos'} · ${tamanho(total)}` : 'Nenhum documento marcado: a IA usa só o seu pedido.'}
-            </p>
-          </section>
-
-          <section aria-labelledby="mm-estrutura">
-            <h3 id="mm-estrutura" className="mb-3 text-sm font-semibold text-[var(--ap-text,#1f2937)]">Como organizar</h3>
-            <div role="radiogroup" aria-labelledby="mm-estrutura" className="grid gap-3 sm:grid-cols-3">
-              {(Object.keys(ESTRUTURAS) as Estrutura[]).map(v => {
-                const { Icone, descricao } = CARTAO_ESTRUTURA[v]
-                const marcada = estrutura === v
-                return (
-                  <GlassButton key={v} variant="custom" role="radio" aria-checked={marcada} disabled={gerando}
-                    onClick={() => setEstrutura(v)}
-                    className={`mm-opcao flex flex-col items-start gap-1.5 rounded-2xl border p-4 text-left ${marcada ? 'mm-opcao--marcada' : ''}`}>
-                    <Icone size={18} aria-hidden="true" className="mm-opcao__icone" />
-                    <span className="text-sm font-semibold text-[var(--ap-text,#1f2937)]">{ESTRUTURAS[v]}</span>
-                    <span className="text-xs leading-snug text-[var(--ap-muted,#64748b)]">{descricao}</span>
-                  </GlassButton>
-                )
-              })}
-            </div>
-          </section>
-
-          <section aria-labelledby="mm-detalhe" className="grid items-center gap-3 sm:grid-cols-[auto_1fr]">
-            <h3 id="mm-detalhe" className="text-sm font-semibold text-[var(--ap-text,#1f2937)] sm:w-36">Nível de detalhe</h3>
-            <GlassSegmentedControl variant="compact" className="!mb-0" label="Nível de detalhe" value={detalhe} onChange={setDetalhe}
+      {/* Campo composto: a moldura, o foco e o hover vêm do FieldGroup (Field.css). */}
+      <FieldGroup className="mm-composer" aria-disabled={gerando || undefined}>
+        <label htmlFor="mm-pedido" className="sr-only">O que você quer mapear?</label>
+        <Textarea
+          ref={campo}
+          data-field-embedded
+          id="mm-pedido"
+          rows={3}
+          maxLength={4000}
+          value={pedido}
+          disabled={gerando}
+          onChange={e => setPedido(e.target.value)}
+          onKeyDown={(e: KeyboardEvent<HTMLTextAreaElement>) => {
+            if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); enviar() }
+          }}
+          placeholder="Descreva o que você quer mapear: quem a IA deve ser, o que fazer, o contexto e o que espera do resultado…"
+          className="mm-composer__campo"
+        />
+        <div className="mm-composer__barra">
+          <GlassButton ref={botaoDocs} variant="custom" className="mm-pilula" disabled={gerando || !fontes.length}
+            aria-haspopup="dialog" aria-expanded={docsAberto} onClick={() => setDocsAberto(v => !v)}
+            title={fontes.length ? 'Usar documentos do projeto como contexto' : 'O projeto ainda não tem documentos para a IA ler'}>
+            <FileText size={14} aria-hidden="true" />
+            Documentos
+            {selecionadas.length > 0 && <span className="mm-pilula__contador">{selecionadas.length}</span>}
+          </GlassButton>
+          <div className="mm-pilula-select" title="Como organizar o mapa">
+            <Select compact searchable={false} ariaLabel="Organização do mapa" value={estrutura} disabled={gerando}
+              onChange={v => { if (v) setEstrutura(v as Estrutura) }}
+              options={(Object.keys(ESTRUTURAS) as Estrutura[]).map(v => ({ value: v, label: ESTRUTURAS[v] }))} />
+          </div>
+          <div className="mm-pilula-select" title="Nível de detalhe">
+            <Select compact searchable={false} ariaLabel="Nível de detalhe" value={detalhe} disabled={gerando}
+              onChange={v => { if (v) setDetalhe(v as Detalhe) }}
               options={(Object.keys(DETALHES) as Detalhe[]).map(v => ({ value: v, label: DETALHES[v] }))} />
-          </section>
-
+          </div>
+          <span className="flex-1" />
+          <GlassButton type="submit" variant="custom" className="mm-enviar" disabled={!pode} aria-label="Gerar mapa" title="Gerar mapa (Enter)">
+            {gerando ? <span className="mm-enviar__girando" aria-hidden="true" /> : <ArrowUp size={18} strokeWidth={2.5} aria-hidden="true" />}
+          </GlassButton>
         </div>
-      </FormBody>
-      <FormActions className="px-6">
-        <p className="mr-auto flex min-w-0 items-center gap-2 text-xs text-[var(--ap-muted,#64748b)]">
-          <ShieldCheck size={15} aria-hidden="true" className="shrink-0" />
-          <span>Enviado a <strong className="font-semibold text-[var(--ap-text,#1f2937)]">{provedor}</strong>. Avaliações de R.H. e contatos nunca são enviados.</span>
-        </p>
-        <GlassButton type="submit" variant="primary" disabled={gerando || (!selecionadas.length && !instrucoes.trim())}>
-          <Sparkles size={16} aria-hidden="true" />
-          {gerando ? 'Gerando…' : 'Gerar mapa'}
-        </GlassButton>
-      </FormActions>
+      </FieldGroup>
+
+      <GlassPopover open={docsAberto} onClose={() => setDocsAberto(false)} anchor={botaoDocs} label="Documentos do projeto">
+        <div className="mb-3 flex items-baseline justify-between gap-3">
+          <p className="text-sm font-semibold text-slate-800">Documentos do projeto</p>
+          <GlassButton variant="ghost" className="glass-button--small" onClick={() => setSelecionadas(selecionadas.length === fontes.length ? [] : fontes.map(f => f.id))}>
+            {selecionadas.length === fontes.length ? 'Limpar' : 'Marcar todos'}
+          </GlassButton>
+        </div>
+        <p className="mb-3 text-xs text-slate-500">A IA usa os documentos marcados como contexto, além do seu pedido. Só versões aprovadas entram.</p>
+        {grupos.map(([grupo, itens]) => (
+          <OpcoesMultiplas key={grupo} legenda={grupo}
+            opcoes={itens.map(f => ({ value: f.id, label: f.titulo }))}
+            valores={selecionadas.filter(id => itens.some(f => f.id === id))}
+            onChange={marcadas => setSelecionadas(atual => [...atual.filter(id => !itens.some(f => f.id === id)), ...marcadas])} />
+        ))}
+      </GlassPopover>
     </form>
   )
 }

@@ -277,6 +277,21 @@ espaço demais.
   para a página inteira, para os menus em portal continuarem aparecendo; Esc sai.
 - O formulário de novo mapa ocupa a mesma área, com "Voltar ao mapa".
 
+## 7.5 Novo mapa no padrão do ChatGPT, Claude e Gemini (ajuste de 01/12/2026)
+
+Pedido do usuário: a tela estava branca, chapada e com hierarquia ruim; deve ter um chat
+embaixo, sem o aviso de envio, e o botão de gerar na linha do prompt.
+
+- Fundo com tom suave (não branco) e um brilho da cor de destaque no topo.
+- No centro: ícone, a pergunta "O que vamos mapear?" em destaque e uma linha de apoio; abaixo,
+  quatro **sugestões** em cartões (tarefas para a EAP, visão geral, riscos, exemplo no estilo
+  Mapify) que só preenchem o pedido, a organização e os documentos.
+- Embaixo, a **caixa de chat** (elemento principal, com sombra): o pedido e, na mesma caixa, a
+  linha de controles: pílula **Documentos** (popover com os documentos do projeto e contador),
+  **Organização** e **Detalhe** (seletores compactos) e o botão redondo **Gerar** à direita.
+  Enter gera; Shift+Enter quebra a linha. A caixa é um `FieldGroup` (foco e hover do Field.css).
+- Sem o aviso "Enviado a …" no rodapé.
+
 ## 8. Testes
 
 - Adaptadores: leitura de SSE da Anthropic e do formato OpenAI com `fetch` simulado, erros

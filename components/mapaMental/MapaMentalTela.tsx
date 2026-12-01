@@ -167,8 +167,8 @@ export default function MapaMentalTela({ projetoId, fontes, mapasIniciais, podeG
   return (
     <section className={`mm-tela ${foco ? 'mm-tela--foco' : ''}`} aria-label="Mapa mental">
       {modo === 'novo' ? (
-        <GlassCard className="flex h-full min-h-0 flex-col overflow-hidden">
-          <div className="flex items-center gap-2 border-b border-[var(--ap-border,#e2e8f0)] px-3 py-2">
+        <div className="mm-tela-novo">
+          <div className="mm-tela-novo__topo">
             {seletor}
             {mapas.length > 0 && (
               <GlassButton variant="ghost" className="glass-button--small" onClick={() => void abrir(mapas[0].id)}><ArrowLeft size={14} aria-hidden="true" /> Voltar ao mapa</GlassButton>
@@ -176,16 +176,14 @@ export default function MapaMentalTela({ projetoId, fontes, mapasIniciais, podeG
             <span className="flex-1" />
             {botaoFoco}
           </div>
-          <div className="min-h-0 flex-1">
-            {!provedor ? (
-              <EmptyState heading="A IA não está configurada" subtext="Peça ao administrador para definir IA_PROVEDOR, IA_MODELO e IA_API_KEY no servidor. Qualquer provedor compatível pode ser usado (Claude, OpenAI, Gemini, Groq, OpenRouter, Ollama…)." />
-            ) : !podeGerar ? (
-              <EmptyState heading="Sem permissão para gerar mapas" subtext="Gerar mapas mentais exige a permissão de editar documentos do projeto." />
-            ) : (
-              <FormNovoMapa fontes={fontes} provedor={provedor} gerando={gerando} onGerar={p => void gerar(p)} />
-            )}
-          </div>
-        </GlassCard>
+          {!provedor ? (
+            <div className="grid flex-1 place-items-center"><EmptyState heading="A IA não está configurada" subtext="Peça ao administrador para definir IA_PROVEDOR, IA_MODELO e IA_API_KEY no servidor. Qualquer provedor compatível pode ser usado (Claude, OpenAI, Gemini, Groq, OpenRouter, Ollama…)." /></div>
+          ) : !podeGerar ? (
+            <div className="grid flex-1 place-items-center"><EmptyState heading="Sem permissão para gerar mapas" subtext="Gerar mapas mentais exige a permissão de editar documentos do projeto." /></div>
+          ) : (
+            <FormNovoMapa fontes={fontes} gerando={gerando} onGerar={p => void gerar(p)} />
+          )}
+        </div>
       ) : carregando || !raiz ? (
         <GlassCard className="flex h-full flex-col">
           <div className="flex items-center gap-2 px-3 py-2">{seletor}<span className="flex-1" />{botaoFoco}</div>
