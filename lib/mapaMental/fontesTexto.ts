@@ -28,14 +28,25 @@ export function rotular(chave: string): string {
 
 const ENTIDADES: Record<string, string> = { '&nbsp;': ' ', '&amp;': '&', '&lt;': '<', '&gt;': '>', '&quot;': '"', '&#39;': "'" }
 
+/** Repete a substituição até nada mais mudar: uma passada só deixa `<scr<script>ipt>` virar `<script>`. */
+function substituirAteEstabilizar(texto: string, padrao: RegExp, por: string): string {
+  let atual = texto
+  for (let i = 0; i < 20; i++) {
+    const proximo = atual.replace(padrao, por)
+    if (proximo === atual) return atual
+    atual = proximo
+  }
+  return atual
+}
+
 /** HTML dos editores ricos → texto com quebras de linha e marcadores. */
 export function htmlParaTexto(html: string): string {
-  return html
+  const semTags = substituirAteEstabilizar(html
     .replace(/<\s*br\s*\/?>/gi, '\n')
     .replace(/<\s*li[^>]*>/gi, '\n- ')
     .replace(/<\/\s*li\s*>/gi, '')
-    .replace(/<\/\s*(p|div|h[1-6]|tr|ul|ol)\s*>/gi, '\n')
-    .replace(/<[^>]+>/g, '')
+    .replace(/<\/\s*(p|div|h[1-6]|tr|ul|ol)\s*>/gi, '\n'), /<\/?[a-zA-Z!][^>]*>/g, '')
+  return semTags
     .replace(/&(nbsp|amp|lt|gt|quot|#39);/g, m => ENTIDADES[m] ?? m)
     .replace(/[ \t]+\n/g, '\n')
     .replace(/\n{3,}/g, '\n\n')
@@ -78,7 +89,8 @@ export function montarTextoDasFontes(fontes: FonteComTexto[], limite = LIMITE_CO
     const rodape = '\n</fonte>'
     const disponivel = limite - total - cabecalho.length - rodape.length
     if (disponivel <= 200) { truncado = true; break }
-    let corpo = f.texto.replace(/<\/?fonte[^>]*>/gi, '')
+    // Sem as marcas <fonte>: o texto de uma fonte não pode fechar nem abrir outra (injeção no prompt).
+    let corpo = substituirAteEstabilizar(f.texto, /<\/?\s*fonte[^>]*>/gi, '')
     if (corpo.length > disponivel) { corpo = corpo.slice(0, disponivel) + '\n[…texto cortado pelo limite]'; truncado = true }
     blocos.push(cabecalho + corpo + rodape)
     total += cabecalho.length + corpo.length + rodape.length
