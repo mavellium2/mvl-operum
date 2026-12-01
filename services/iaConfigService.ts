@@ -159,6 +159,19 @@ export async function salvarConexaoIa(s: SessaoAdmin, e: EntradaConexaoIa) {
   return obterConfigIa(s)
 }
 
+/**
+ * Conectar numa ação só (colar a chave e Enter): salva e já testa, guardando o resultado no
+ * cartão. A conexão fica salva mesmo se o teste falhar, para corrigir sem redigitar.
+ */
+export async function conectarIa(s: SessaoAdmin, e: EntradaConexaoIa) {
+  exigirAdmin(s)
+  const antes = new Set((await prisma.iaConexao.findMany({ where: { tenantId: s.tenantId }, select: { id: true } })).map(c => c.id))
+  const visao = await salvarConexaoIa(s, e)
+  const id = e.id ?? visao.conexoes.find(c => !antes.has(c.id))?.id
+  if (!id) return { visao, resultado: null }
+  return testarConexaoSalvaIa(s, id)
+}
+
 type Tx = Parameters<Parameters<typeof prisma.$transaction>[0]>[0]
 /** Sem padrão (excluída ou desativada): a conexão ativa mais antiga vira a padrão. */
 async function promoverPadrao(tx: Tx, tenantId: string) {

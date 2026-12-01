@@ -112,12 +112,13 @@ mudar quem o chama.
   detalhados, Gemini como alternativa barata, Ollama local). Uma é a **padrão**; as outras podem
   ser escolhidas no Mapa mental. Desativar ou excluir a padrão promove a ativa mais antiga.
 - **Tela:** Administração → **Inteligência artificial** (`/admin/inteligencia-artificial`), só
-  para o administrador. Cartões das conexões com a marca do provedor, modelo, final da chave,
-  situação do último teste e selo **Padrão**; ações Testar (grava o resultado no cartão),
-  Tornar padrão (estrela), Ativar/desativar, Editar e Excluir. "Adicionar provedor" abre uma
-  gaveta com a galeria de provedores e um formulário curto (modelo com sugestões, chave, URL
-  quando precisa, nome opcional, limite de tokens em Avançado) com Testar conexão e Salvar.
-  Sem conexões, a página mostra a galeria dos provedores mais usados.
+  para o administrador, no formato das listas de chaves do Cursor e do Raycast: **uma linha por
+  provedor**, com o modelo (com sugestões) e a chave (ou a URL, para Ollama, LM Studio e serviço
+  compatível) na própria linha. Colar a chave e apertar Enter (ou "Conectar") **salva e testa
+  numa ação só** (`conectarIa`); a conexão fica salva mesmo se o teste falhar. Os conectados
+  ficam em cima, com o último teste, a estrela de padrão, liga/desliga, testar de novo e
+  excluir; mudar modelo ou chave mostra "Salvar" na linha. O cabeçalho mostra numa linha qual é a
+  padrão (ou que vale o padrão do servidor).
 - **No Mapa mental:** com mais de uma conexão ativa, a caixa de chat mostra o seletor
   **Modelo de IA** (a padrão já escolhida). A conexão usada fica em `MapaMental.opcoes.conexaoId`
   e as ações de IA daquele mapa a reaproveitam (ou a padrão, se ela saiu).

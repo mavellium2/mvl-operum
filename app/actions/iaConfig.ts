@@ -1,7 +1,7 @@
 'use server'
 import { z } from 'zod'
 import { verifySession } from '@/lib/dal'
-import { definirPadraoIa, excluirConexaoIa, obterConfigIa, salvarConexaoIa, testarConexaoSalvaIa, testarEntradaIa } from '@/services/iaConfigService'
+import { conectarIa, definirPadraoIa, excluirConexaoIa, obterConfigIa, salvarConexaoIa, testarConexaoSalvaIa, testarEntradaIa } from '@/services/iaConfigService'
 
 const id = z.string().min(1).max(64)
 const entrada = z.object({
@@ -25,6 +25,12 @@ export async function obterConfigIaAction() {
 export async function salvarConexaoIaAction(dados: unknown) {
   try { return { success: true as const, config: await salvarConexaoIa(await verifySession(), entrada.parse(dados)) } }
   catch (e) { return erro(e, 'Erro ao salvar a conexão de IA') }
+}
+
+/** Salva e testa numa ação só (colar a chave e Enter). */
+export async function conectarIaAction(dados: unknown) {
+  try { const r = await conectarIa(await verifySession(), entrada.parse(dados)); return { success: true as const, config: r.visao, resultado: r.resultado } }
+  catch (e) { return erro(e, 'Erro ao conectar') }
 }
 
 export async function definirPadraoIaAction(conexaoId: string) {

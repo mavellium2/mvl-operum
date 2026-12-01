@@ -114,3 +114,18 @@ describe('conexões de IA da instituição', () => {
     expect(JSON.stringify(modelos)).not.toContain('apiKey')
   })
 })
+
+describe('conectar (salvar e testar numa ação só)', () => {
+  it('salva a conexão nova e grava o resultado do teste nela', async () => {
+    const { conectarIa } = await import('@/services/iaConfigService')
+    db.iaConexao.findMany.mockResolvedValueOnce([]).mockResolvedValue([conexao({ id: 'nova', provedor: 'gemini', modelo: 'gemini-2.5-flash', apiKeyCifrada: cifrar('g-1') })])
+    db.iaConexao.findFirst.mockResolvedValue(conexao({ id: 'nova', provedor: 'gemini', modelo: 'gemini-2.5-flash', apiKeyCifrada: cifrar('g-1') }))
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('{"error":{"message":"API key not valid"}}', { status: 400 })))
+    try {
+      const r = await conectarIa(admin, { provedor: 'gemini', modelo: 'gemini-2.5-flash', apiKey: 'g-1' })
+      expect(db.iaConexao.create).toHaveBeenCalled()
+      expect(r.resultado).toMatchObject({ ok: false, mensagem: expect.stringMatching(/API key not valid/) })
+      expect(db.iaConexao.update).toHaveBeenCalledWith({ where: { id: 'nova' }, data: expect.objectContaining({ ultimoTesteOk: false }) })
+    } finally { vi.unstubAllGlobals() }
+  })
+})
