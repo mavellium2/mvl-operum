@@ -87,7 +87,7 @@ export default function ConfigIaClient({ inicial, hostsLiberados }: { inicial: V
         {conexoes.length > 0 && (
           <>
           <div className="ia-grade ia-cabecalho-tabela" aria-hidden="true">
-            <span /><span>Ordem</span><span>Conexão</span><span>Modelo</span><span>Chave</span><span>Último teste</span><span className="ia-cabecalho-tabela__acoes">Ações</span>
+            <span>Ordem</span><span>Conexão</span><span>Modelo</span><span>Chave</span><span>Último teste</span><span className="ia-cabecalho-tabela__acoes">Ações</span>
           </div>
           <ol className="ia-ordem" aria-label="Conexões de IA em ordem de uso">
             {conexoes.map(c => (

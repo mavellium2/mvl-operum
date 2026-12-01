@@ -56,8 +56,10 @@ export default function LinhaConexaoIa({ conexao, posicao, total, ocupado, arras
   return (
     <li className="ia-conexao" data-ativo={conexao.ativo} data-primeira={posicao === 1 || undefined} data-arrastando={arrastando || undefined} data-sobre={sobre || undefined} {...arrastar}>
       <div className="ia-grade ia-conexao__linha">
-        <span className="ia-arrastar" aria-hidden="true" title="Arraste para mudar a ordem"><GripVertical size={16} /></span>
-        <span className="ia-posicao" aria-label={posicao ? `${posicao}ª na ordem de uso` : 'Desativada'}>{posicao ?? '–'}</span>
+        <div className="ia-ordem-celula" data-rotulo="Ordem">
+          <span className="ia-arrastar" aria-hidden="true" title="Arraste para mudar a ordem"><GripVertical size={16} /></span>
+          <span className="ia-posicao" aria-label={posicao ? `${posicao}ª na ordem de uso` : 'Desativada'}>{posicao ?? '–'}</span>
+        </div>
         <div className="ia-celula ia-celula--conexao" data-rotulo="Conexão">
           <MarcaProvedor provedor={conexao.provedor} tamanho={34} />
           <div className="min-w-0">
@@ -66,7 +68,7 @@ export default function LinhaConexaoIa({ conexao, posicao, total, ocupado, arras
               {posicao === 1 && <span className="ia-selo ia-selo--padrao">Usada primeiro</span>}
               {!conexao.ativo && <span className="ia-selo ia-selo--inativo">Desativada</span>}
             </p>
-            <p className="ia-conexao__sub">{titulo === rotulo ? (conexao.baseUrl ?? p?.descricao) : rotulo}</p>
+            {(titulo !== rotulo || conexao.baseUrl) && <p className="ia-conexao__sub">{titulo !== rotulo ? rotulo : conexao.baseUrl}</p>}
           </div>
         </div>
         <div className="ia-celula" data-rotulo="Modelo"><span className="sr-only">Modelo: </span><code className="ia-codigo" title={conexao.modelo}>{conexao.modelo}</code></div>
