@@ -8,6 +8,7 @@ import AnimatedTrashButton from '@/components/ui/AnimatedTrashButton'
 import EmptyState from '@/components/ui/EmptyState'
 import { useToast } from '@/components/ui/Toast'
 import MapaMentalCanvas from './MapaMentalCanvas'
+import MapaMentalEditor from './MapaMentalEditor'
 import FormNovoMapa, { type PedidoNovoMapa } from './FormNovoMapa'
 import { markdownParaArvore } from '@/lib/mapaMental/markdown'
 import { excluirMapaMentalAction, listarMapasMentaisAction, obterMapaMentalAction } from '@/app/actions/mapaMental'
@@ -17,7 +18,7 @@ import type { EventoGeracao } from '@/app/api/projetos/[projetoId]/mapas-mentais
 const SITUACAO: Record<MapaMentalResumo['situacao'], string> = { GERANDO: 'Gerando', PRONTO: 'Pronto', ERRO: 'Com erro', CANCELADO: 'Cancelado' }
 const fmt = (iso: string) => new Date(iso).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })
 
-interface Aberto { id: string | null; markdown: string; fontes: FonteUsada[]; erro: string | null; situacao: MapaMentalResumo['situacao'] }
+interface Aberto { id: string | null; markdown: string; fontes: FonteUsada[]; erro: string | null; situacao: MapaMentalResumo['situacao']; versao?: string }
 
 export default function MapaMentalTela({ projetoId, fontes, mapasIniciais, podeGerar, provedor }: {
   projetoId: string
@@ -49,7 +50,7 @@ export default function MapaMentalTela({ projetoId, fontes, mapasIniciais, podeG
     const r = await obterMapaMentalAction(projetoId, id)
     setCarregando(false)
     if ('error' in r) { toast(r.error ?? 'Erro ao abrir o mapa mental', 'error'); return }
-    setAberto({ id: r.mapa.id, markdown: r.mapa.markdown, fontes: r.mapa.fontes, erro: r.mapa.erro, situacao: r.mapa.situacao })
+    setAberto({ id: r.mapa.id, markdown: r.mapa.markdown, fontes: r.mapa.fontes, erro: r.mapa.erro, situacao: r.mapa.situacao, versao: r.mapa.versao })
   }, [gerando, projetoId, toast])
 
   // Abre o mapa mais recente ao entrar na tela.
@@ -64,6 +65,7 @@ export default function MapaMentalTela({ projetoId, fontes, mapasIniciais, podeG
     if (gerando) return
     const controle = new AbortController()
     cancelar.current = controle
+    let idGerado: string | null = null
     setGerando(true); setAviso(''); setModo('mapa')
     setAberto({ id: null, markdown: '', fontes: [], erro: null, situacao: 'GERANDO' })
     try {
@@ -91,6 +93,7 @@ export default function MapaMentalTela({ projetoId, fontes, mapasIniciais, podeG
           const e = JSON.parse(linha) as EventoGeracao
           if (e.t === 'texto') texto += e.v
           else if (e.t === 'inicio') {
+            idGerado = e.mapaId
             setAberto(a => a && { ...a, id: e.mapaId, fontes: e.fontes as FonteUsada[] })
             if (e.truncado) setAviso('As fontes passaram do limite de tamanho; o fim do texto não foi enviado à IA.')
           } else fim = e
@@ -106,6 +109,12 @@ export default function MapaMentalTela({ projetoId, fontes, mapasIniciais, podeG
       cancelar.current = null
       setGerando(false)
       void atualizarLista()
+      // Depois de gravado, lê a versão para o editor poder salvar as edições.
+      const mapaId = idGerado
+      if (mapaId) {
+        const r = await obterMapaMentalAction(projetoId, mapaId)
+        if ('mapa' in r) setAberto(a => a && a.id === mapaId ? { ...a, markdown: r.mapa.markdown, situacao: r.mapa.situacao, erro: r.mapa.erro, versao: r.mapa.versao } : a)
+      }
     }
   }
 
@@ -182,7 +191,21 @@ export default function MapaMentalTela({ projetoId, fontes, mapasIniciais, podeG
             {carregando || !raiz ? (
               <GlassCard className="grid flex-1 place-items-center text-sm text-[var(--ap-muted,#64748b)]">{carregando ? 'Abrindo o mapa…' : 'Escolha um mapa na lista.'}</GlassCard>
             ) : (
-              <MapaMentalCanvas key={aberto?.id ?? 'gerando'} raiz={raiz} titulosFontes={titulosFontes} gerando={gerando} className="flex-1" />
+              !gerando && podeGerar && aberto?.id && aberto.versao ? (
+                <MapaMentalEditor
+                  key={`${aberto.id}:${aberto.versao}`}
+                  projetoId={projetoId}
+                  mapaId={aberto.id}
+                  markdownInicial={aberto.markdown}
+                  versaoInicial={aberto.versao}
+                  titulosFontes={titulosFontes}
+                  provedor={provedor}
+                  onTituloAlterado={titulo => setMapas(ms => ms.map(m => (m.id === aberto.id ? { ...m, titulo } : m)))}
+                  onRecarregar={() => void abrir(aberto.id!)}
+                />
+              ) : (
+                <MapaMentalCanvas key={aberto?.id ?? 'gerando'} raiz={raiz} titulosFontes={titulosFontes} gerando={gerando} className="flex-1" />
+              )
             )}
           </>
         )}

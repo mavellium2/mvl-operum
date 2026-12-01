@@ -3,8 +3,9 @@ import prisma from '@/lib/prisma'
 import { Prisma } from '@/lib/generated/prisma'
 import { exigirPermissao, type SessaoAuthz } from '@/services/authz'
 import { htmlParaTexto, jsonParaTexto, montarTextoDasFontes } from '@/lib/mapaMental/fontesTexto'
-import { montarPromptSistema, montarPromptUsuario, type Detalhe, type Estrutura } from '@/lib/mapaMental/prompt'
-import { markdownParaArvore } from '@/lib/mapaMental/markdown'
+import { montarPromptRamo, montarPromptSistema, montarPromptSistemaRamo, montarPromptUsuario, type AcaoRamo, type Detalhe, type Estrutura } from '@/lib/mapaMental/prompt'
+import { markdownParaArvore, type NoMapa } from '@/lib/mapaMental/markdown'
+import { ramoParaLista } from '@/lib/mapaMental/edicao'
 import type { ProvedorIa } from '@/lib/ia/tipos'
 
 /**
@@ -140,6 +141,8 @@ export async function listarMapas(s: SessaoAuthz, projectId: string): Promise<Ma
 
 export interface MapaMentalCompleto extends MapaMentalResumo {
   markdown: string
+  /** Versão para salvar sem sobrescrever a edição de outra pessoa (updatedAt). */
+  versao: string
   erro: string | null
   fontes: FonteUsada[]
   opcoes: { detalhe: Detalhe; estrutura: Estrutura; instrucoes?: string }
@@ -154,7 +157,7 @@ export async function obterMapa(s: SessaoAuthz, projectId: string, mapaId: strin
   if (!m) throw new MapaMentalError('Mapa mental não encontrado.', 404)
   return {
     id: m.id, titulo: m.titulo, situacao: m.situacao, criadoPor: m.criadoPor?.name ?? null, createdAt: m.createdAt.toISOString(),
-    provedor: m.provedor, modelo: m.modelo, markdown: m.markdown, erro: m.erro,
+    provedor: m.provedor, modelo: m.modelo, markdown: m.markdown, versao: m.updatedAt.toISOString(), erro: m.erro,
     fontes: m.fontes as unknown as FonteUsada[], opcoes: m.opcoes as unknown as MapaMentalCompleto['opcoes'],
   }
 }
@@ -226,4 +229,73 @@ export async function concluirGeracao(mapaId: string, resultado: { markdown: str
       ...(raiz.texto ? { titulo: raiz.texto.slice(0, 300) } : {}),
     },
   })
+}
+
+/** Limite do Markdown salvo (edição manual): cerca de 5 mil nós. */
+export const LIMITE_MARKDOWN = 300_000
+
+/**
+ * Grava a edição do mapa. `versao` é o updatedAt lido; se outra pessoa salvou depois,
+ * responde 409 para o editor recarregar em vez de sobrescrever.
+ */
+export async function salvarMapa(s: SessaoAuthz, projectId: string, mapaId: string, markdown: string, versao: string): Promise<{ versao: string; titulo: string }> {
+  await exigirGeracao(s, projectId)
+  if (markdown.length > LIMITE_MARKDOWN) throw new MapaMentalError('O mapa ficou grande demais para salvar.')
+  const lido = new Date(versao)
+  if (Number.isNaN(lido.getTime())) throw new MapaMentalError('Versão do mapa inválida.')
+  const raiz = markdownParaArvore(markdown, '')
+  if (!raiz.texto) throw new MapaMentalError('O mapa precisa de um tema central.')
+  const titulo = raiz.texto.slice(0, 300)
+  const { count } = await prisma.mapaMental.updateMany({
+    where: { id: mapaId, projectId, tenantId: s.tenantId, deletedAt: null, updatedAt: lido, situacao: { not: 'GERANDO' } },
+    data: { markdown, titulo },
+  })
+  if (!count) {
+    const atual = await prisma.mapaMental.findFirst({ where: { id: mapaId, projectId, tenantId: s.tenantId, deletedAt: null }, select: { situacao: true } })
+    if (!atual) throw new MapaMentalError('Mapa mental não encontrado.', 404)
+    if (atual.situacao === 'GERANDO') throw new MapaMentalError('O mapa ainda está sendo gerado.', 409)
+    throw new MapaMentalError('Outra pessoa salvou este mapa depois que você o abriu. Recarregue para ver a versão atual.', 409)
+  }
+  const salvo = await prisma.mapaMental.findUniqueOrThrow({ where: { id: mapaId }, select: { updatedAt: true } })
+  return { versao: salvo.updatedAt.toISOString(), titulo }
+}
+
+function noPorPosicao(raiz: NoMapa, alvo: string): NoMapa[] {
+  const indices = alvo.split('.')
+  if (indices[0] !== '0') return []
+  const trilha = [raiz]
+  for (const i of indices.slice(1)) {
+    const proximo = trilha[trilha.length - 1].filhos[Number(i)]
+    if (!proximo) return []
+    trilha.push(proximo)
+  }
+  return trilha
+}
+
+/**
+ * Prepara uma ação de IA sobre um ramo (expandir, resumir, regenerar). O mapa vai como o
+ * editor tem agora (inclusive sem salvar); `alvo` é o id posicional ("0.2.1") nesse Markdown.
+ * As fontes são as mesmas usadas na geração do mapa, com as mesmas referências [Fn].
+ */
+export async function prepararAcaoRamo(s: SessaoAuthz, projectId: string, mapaId: string, entrada: { markdown: string; alvo: string; acao: AcaoRamo }) {
+  await exigirGeracao(s, projectId)
+  if (entrada.markdown.length > LIMITE_MARKDOWN) throw new MapaMentalError('O mapa está grande demais para a IA.')
+  const mapa = await prisma.mapaMental.findFirst({ where: { id: mapaId, projectId, tenantId: s.tenantId, deletedAt: null }, select: { fontes: true, situacao: true } })
+  if (!mapa) throw new MapaMentalError('Mapa mental não encontrado.', 404)
+  if (mapa.situacao === 'GERANDO') throw new MapaMentalError('O mapa ainda está sendo gerado.', 409)
+  const raiz = markdownParaArvore(entrada.markdown)
+  const trilha = noPorPosicao(raiz, entrada.alvo)
+  if (!trilha.length) throw new MapaMentalError('O ramo escolhido não existe mais no mapa.')
+  if (trilha.length === 1 && entrada.acao !== 'expandir') throw new MapaMentalError('Para refazer o mapa inteiro, gere um novo mapa.')
+
+  const usadas = (mapa.fontes ?? []) as unknown as FonteUsada[]
+  const todas = await carregarFontes(s, projectId)
+  const disponiveis = usadas.map(u => ({ u, f: todas.find(f => f.id === u.id) })).filter((x): x is { u: FonteUsada; f: NonNullable<typeof x.f> } => !!x.f)
+  const { texto } = montarTextoDasFontes(disponiveis.map(({ u, f }) => ({ ref: u.ref, titulo: f.titulo, texto: f.texto })))
+  return {
+    sistema: montarPromptSistemaRamo(),
+    mensagens: [{ role: 'user' as const, content: montarPromptRamo({ acao: entrada.acao, mapa: entrada.markdown, caminho: trilha.map(n => n.texto), ramo: ramoParaLista(trilha[trilha.length - 1]), textoFontes: texto || '(as fontes deste mapa não estão mais disponíveis)' }) }],
+    temperatura: entrada.acao === 'regenerar' ? 0.6 : 0.3,
+    maxTokens: 3000,
+  }
 }

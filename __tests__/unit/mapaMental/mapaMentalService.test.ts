@@ -11,7 +11,7 @@ const authz = vi.hoisted(() => ({ exigirPermissao: vi.fn() }))
 vi.mock('server-only', () => ({}))
 vi.mock('@/lib/prisma', () => ({ default: db }))
 vi.mock('@/services/authz', () => authz)
-import { concluirGeracao, iniciarGeracao, listarFontes } from '@/services/mapaMentalService'
+import { concluirGeracao, iniciarGeracao, listarFontes, prepararAcaoRamo, salvarMapa } from '@/services/mapaMentalService'
 
 const s = { userId: 'u', tenantId: 't', role: 'MEMBER' }
 const provedor = { id: 'anthropic', modelo: 'claude', async *gerarTexto() { yield '' } }
@@ -66,5 +66,42 @@ describe('mapaMentalService', () => {
   it('ao concluir, o título vem da raiz do mapa', async () => {
     await concluirGeracao('m1', { markdown: '# Robô de feira\n## Entregas', situacao: 'PRONTO' })
     expect(db.mapaMental.update).toHaveBeenCalledWith({ where: { id: 'm1' }, data: { markdown: '# Robô de feira\n## Entregas', situacao: 'PRONTO', erro: null, titulo: 'Robô de feira' } })
+  })
+})
+
+describe('mapaMentalService — edição e ações no ramo', () => {
+  const versao = '2026-12-01T12:00:00.000Z'
+  it('salva com a versão lida e devolve a nova; título vem da raiz', async () => {
+    Object.assign(db.mapaMental, { updateMany: vi.fn().mockResolvedValue({ count: 1 }), findUniqueOrThrow: vi.fn().mockResolvedValue({ updatedAt: new Date('2026-12-01T12:05:00Z') }) })
+    const r = await salvarMapa(s, 'p', 'm1', '# Robô\n## A\n', versao)
+    expect(r).toEqual({ versao: '2026-12-01T12:05:00.000Z', titulo: 'Robô' })
+    expect(db.mapaMental.updateMany).toHaveBeenCalledWith({ where: expect.objectContaining({ id: 'm1', updatedAt: new Date(versao), situacao: { not: 'GERANDO' } }), data: { markdown: '# Robô\n## A\n', titulo: 'Robô' } })
+    expect(authz.exigirPermissao).toHaveBeenCalledWith(s, 'p', 'documentos:editar')
+  })
+
+  it('versão antiga dá conflito 409, sem sobrescrever', async () => {
+    Object.assign(db.mapaMental, { updateMany: vi.fn().mockResolvedValue({ count: 0 }) })
+    db.mapaMental.findFirst.mockResolvedValueOnce({ situacao: 'PRONTO' })
+    await expect(salvarMapa(s, 'p', 'm1', '# R', versao)).rejects.toMatchObject({ status: 409, message: expect.stringMatching(/Outra pessoa salvou/) })
+    await expect(salvarMapa(s, 'p', 'm1', '## sem raiz', versao)).rejects.toThrow(/tema central/)
+  })
+
+  it('ação no ramo usa o caminho, o ramo atual e as mesmas fontes [Fn] do mapa', async () => {
+    db.mapaMental.findFirst.mockResolvedValueOnce({ situacao: 'PRONTO', fontes: [{ ref: 'F1', id: 'ata:a1', tipo: 'ATA', titulo: 'Ata 2' }, { ref: 'F2', id: 'sumiu', tipo: 'ATA', titulo: 'X' }] })
+    const pedido = await prepararAcaoRamo(s, 'p', 'm1', { markdown: '# Robô\n## Entregas\n- Motor\n## Riscos\n', alvo: '0.0', acao: 'expandir' })
+    const prompt = pedido.mensagens[0].content
+    expect(prompt).toContain('Ramo alvo: Robô > Entregas')
+    expect(prompt).toContain('- Entregas\n  - Motor')
+    expect(prompt).toContain('<fonte ref="F1" titulo="Ata 2 – 10/11/2026">')
+    expect(prompt).not.toContain('ref="F2"')
+    expect(pedido.sistema).toMatch(/lista Markdown/)
+  })
+
+  it('ramo inexistente, raiz sem expandir e mapa gerando são recusados', async () => {
+    db.mapaMental.findFirst.mockResolvedValue({ situacao: 'PRONTO', fontes: [] })
+    await expect(prepararAcaoRamo(s, 'p', 'm1', { markdown: '# R\n## A', alvo: '0.5', acao: 'resumir' })).rejects.toThrow(/não existe mais/)
+    await expect(prepararAcaoRamo(s, 'p', 'm1', { markdown: '# R\n## A', alvo: '0', acao: 'regenerar' })).rejects.toThrow(/gere um novo mapa/)
+    db.mapaMental.findFirst.mockResolvedValue({ situacao: 'GERANDO', fontes: [] })
+    await expect(prepararAcaoRamo(s, 'p', 'm1', { markdown: '# R', alvo: '0', acao: 'expandir' })).rejects.toMatchObject({ status: 409 })
   })
 })

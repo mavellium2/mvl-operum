@@ -1,0 +1,70 @@
+import { NextResponse } from 'next/server'
+import { z } from 'zod'
+import { verifySession } from '@/lib/dal'
+import { resolverConfigIa } from '@/lib/ia/config'
+import { criarProvedor } from '@/lib/ia/registro'
+import { ErroIa } from '@/lib/ia/tipos'
+import { SemPermissaoError } from '@/services/authz'
+import { LIMITE_MARKDOWN, MapaMentalError, prepararAcaoRamo } from '@/services/mapaMentalService'
+
+export const dynamic = 'force-dynamic'
+
+const corpo = z.object({
+  markdown: z.string().min(1).max(LIMITE_MARKDOWN),
+  alvo: z.string().regex(/^0(\.\d{1,4}){0,30}$/),
+  acao: z.enum(['expandir', 'resumir', 'regenerar']),
+})
+
+/** Evento da ação de IA no ramo, em NDJSON: pedaços da lista Markdown e o fim. */
+export type EventoRamo = { t: 'texto'; v: string } | { t: 'fim' } | { t: 'erro'; v: string }
+
+/**
+ * Expande, resume ou regenera um ramo do mapa com a IA e devolve a lista Markdown em
+ * streaming. Não grava: o editor aplica o resultado (com desfazer) e salva sozinho.
+ */
+export async function POST(request: Request, { params }: { params: Promise<{ projetoId: string; mapaId: string }> }) {
+  const { projetoId, mapaId } = await params
+  const sessao = await verifySession()
+  const dados = corpo.safeParse(await request.json().catch(() => null))
+  if (!dados.success) return NextResponse.json({ error: 'Pedido inválido.' }, { status: 400 })
+  const config = await resolverConfigIa(sessao.tenantId)
+  if (!config) return NextResponse.json({ error: 'A IA não está configurada neste ambiente.' }, { status: 503 })
+
+  let provedor: ReturnType<typeof criarProvedor>
+  let pedido: Awaited<ReturnType<typeof prepararAcaoRamo>>
+  try {
+    provedor = criarProvedor(config)
+    pedido = await prepararAcaoRamo(sessao, projetoId, mapaId, dados.data)
+  } catch (e) {
+    if (e instanceof SemPermissaoError) return NextResponse.json({ error: e.message }, { status: 403 })
+    if (e instanceof MapaMentalError) return NextResponse.json({ error: e.message }, { status: e.status })
+    if (e instanceof ErroIa) return NextResponse.json({ error: e.message }, { status: 503 })
+    throw e
+  }
+
+  const encoder = new TextEncoder()
+  const abortar = new AbortController()
+  request.signal.addEventListener('abort', () => abortar.abort(), { once: true })
+  const stream = new ReadableStream<Uint8Array>({
+    async start(controller) {
+      const enviar = (e: EventoRamo) => { try { controller.enqueue(encoder.encode(JSON.stringify(e) + '\n')) } catch { /* cliente saiu */ } }
+      let recebeu = false
+      try {
+        for await (const pedaco of provedor.gerarTexto({ ...pedido, signal: abortar.signal })) {
+          recebeu = true
+          enviar({ t: 'texto', v: pedaco })
+        }
+        if (!abortar.signal.aborted) enviar(recebeu ? { t: 'fim' } : { t: 'erro', v: 'A IA não devolveu conteúdo. Tente de novo.' })
+      } catch (e) {
+        if (!abortar.signal.aborted) {
+          if (!(e instanceof ErroIa)) console.error('[mapa-mental] ação no ramo falhou', e)
+          enviar({ t: 'erro', v: e instanceof ErroIa ? e.message : 'Falha inesperada na IA.' })
+        }
+      } finally {
+        try { controller.close() } catch { /* já fechado */ }
+      }
+    },
+    cancel() { abortar.abort() },
+  })
+  return new Response(stream, { headers: { 'Content-Type': 'application/x-ndjson; charset=utf-8', 'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no' } })
+}

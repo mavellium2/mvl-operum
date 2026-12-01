@@ -1,6 +1,6 @@
 # SDD — Mapa mental com IA (experiência inspirada no Mapify)
 
-> **Status:** fase 1 implementada na 1.65.0 (01/12/2026; decisão em ADR-117). Fases 2 a 5 são propostas.
+> **Status:** fases 1 e 3 implementadas na 1.65.0 (01/12/2026; decisão em ADR-117). Fases 2, 4 e 5 são propostas.
 >
 > **Pedido:** o cliente usa o Mapify e quer a mesma experiência dentro do Operum. A IA lê
 > as informações e os documentos do projeto e monta um mapa mental. O usuário consulta o
@@ -36,7 +36,7 @@ na tela) porque é a forma de não deixar o usuário olhando uma tela parada por
 |---|---|---|
 | **1. Montagem do mapa** | Camada de IA plugável (configuração por ambiente); coleta das fontes do projeto; geração em streaming; desenho do mapa (ramos coloridos, recolher, zoom e arrasto); salvar e listar mapas do projeto. | Implementada (1.65.0) |
 | 2. Provedor por instituição | Tela em Administração para cadastrar o provedor de IA do tenant (chave cifrada), testar a conexão e escolher modelos "rápido" e "avançado". Ambiente continua como padrão. | Proposta |
-| 3. Edição | Editar texto, adicionar, excluir e arrastar ramos; desfazer; ações de IA por ramo (expandir, resumir, regenerar). | Proposta |
+| 3. Edição | Editar texto, adicionar, excluir e arrastar ramos; desfazer; ações de IA por ramo (expandir, resumir, regenerar). | Implementada (1.65.0) |
 | 4. Chat com o mapa | Chat embaixo do mapa, que responde com base nas fontes e propõe mudanças com prévia (aplicar ou descartar). | Proposta |
 | 5. Fontes extras e saída | PDFs e arquivos de Pesquisas como fonte; exportar PNG, SVG, PDF, Markdown e Xmind; abrir o mapa ao lado da EAP. | Proposta |
 
@@ -189,6 +189,34 @@ Rota `/projetos/:projetoId/mapa-mental`, item "Mapa mental" no menu do projeto (
 - Respeita `prefers-reduced-motion` (os ramos entram sem animação) e funciona por teclado:
   o botão de cada ramo recolhe e expande; no mapa focado, setas movem, + e − dão zoom e 0
   ajusta à tela.
+
+## 7.1 Edição (fase 3)
+
+- **Selecionar:** clique num tópico. Uma barra aparece acima dele com: Editar texto, Adicionar
+  subtópico, Adicionar tópico ao lado, Expandir, Resumir e Regenerar com IA, e Excluir. Na raiz,
+  só Editar, Adicionar subtópico e Expandir.
+- **Teclado** (atalhos do Xmind): setas escolhem o tópico (↑↓ irmãos, ←→ pai e filhos conforme o
+  lado); Tab cria subtópico; Enter cria tópico ao lado; F2 ou espaço editam; Delete exclui;
+  Alt+↑↓ troca a ordem; Ctrl+Z desfaz; Ctrl+Shift+Z ou Ctrl+Y refaz; Esc tira a seleção.
+- **Mouse:** duplo clique edita; arrastar um tópico e soltar sobre outro o torna o último filho
+  dele (nunca dentro de si mesmo); arrastar o fundo move a vista.
+- **Ações de IA por ramo:** `POST /api/projetos/:id/mapas-mentais/:mapaId/ramo` recebe o mapa
+  como está no editor (salvo ou não), o id posicional do ramo (`0.2.1`) e a ação. A IA recebe o
+  caminho do ramo, o ramo atual, o mapa inteiro (para não repetir) e as mesmas fontes da geração,
+  com as mesmas referências `[Fn]`. A resposta é uma lista Markdown em streaming:
+  - **Expandir:** de 3 a 6 subtópicos novos, anexados ao ramo.
+  - **Resumir** e **Regenerar:** o ramo inteiro reescrito, que substitui o atual (mantém o id).
+  Os tópicos aparecem enquanto chegam, destacados. No fim, a mudança entra no histórico
+  (Ctrl+Z volta); em erro ou cancelamento, o mapa volta ao que era. A rota não grava nada.
+- **Salvamento automático:** 1,2 s depois da última mudança, com o status "Alterações não
+  salvas", "Salvando…", "Salvo" ou "Erro ao salvar" (com "Tentar de novo"). O salvamento usa a
+  versão lida (`updatedAt`): se outra pessoa salvou antes, nada é sobrescrito; a tela mostra
+  "Salvo por outra pessoa" e oferece "Recarregar". Sair com alterações pendentes pede
+  confirmação do navegador.
+- **Formato:** o editor guarda o mapa como Markdown (`lib/mapaMental/edicao.ts`,
+  `arvoreParaMarkdown`): `#` raiz, `##` e `###` para os dois primeiros níveis, listas abaixo.
+- **Ainda não:** cores e notas por tópico, edição simultânea em tempo real e histórico de
+  versões salvas (o desfazer vale só na sessão).
 
 ## 8. Testes
 

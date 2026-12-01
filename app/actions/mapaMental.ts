@@ -1,7 +1,7 @@
 'use server'
 import { z } from 'zod'
 import { verifySession } from '@/lib/dal'
-import { excluirMapa, listarFontes, listarMapas, obterMapa } from '@/services/mapaMentalService'
+import { excluirMapa, listarFontes, listarMapas, obterMapa, salvarMapa } from '@/services/mapaMentalService'
 
 const id = z.string().min(1).max(64)
 const erro = (e: unknown, padrao: string) => ({ error: e instanceof Error ? e.message : padrao })
@@ -24,4 +24,14 @@ export async function listarFontesMapaMentalAction(projetoId: string) {
 export async function excluirMapaMentalAction(projetoId: string, mapaId: string) {
   try { await excluirMapa(await verifySession(), id.parse(projetoId), id.parse(mapaId)); return { success: true as const } }
   catch (e) { return erro(e, 'Erro ao excluir o mapa mental') }
+}
+
+export async function salvarMapaMentalAction(projetoId: string, mapaId: string, markdown: string, versao: string) {
+  try {
+    const r = await salvarMapa(await verifySession(), id.parse(projetoId), id.parse(mapaId), z.string().parse(markdown), z.string().max(40).parse(versao))
+    return { success: true as const, ...r }
+  } catch (e) {
+    const conflito = e instanceof Error && 'status' in e && e.status === 409
+    return { ...erro(e, 'Erro ao salvar o mapa mental'), conflito }
+  }
 }

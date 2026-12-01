@@ -1,0 +1,286 @@
+'use client'
+
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
+import { CornerDownRight, ListPlus, Pencil, Plus, Redo2, RefreshCw, Shrink, Sparkles, Square, Trash2, Undo2 } from 'lucide-react'
+import GlassButton from '@/components/ui/GlassButton'
+import { useToast } from '@/components/ui/Toast'
+import MapaMentalCanvas from './MapaMentalCanvas'
+import { markdownParaArvore, type NoMapa } from '@/lib/mapaMental/markdown'
+import {
+  adicionarFilho, adicionarIrmao, anexarFilhos, arvoreParaMarkdown, buscar, comIdsEstaveis, editarTexto, idPosicional,
+  mover, moverEntreIrmaos, pai, remover, substituir,
+} from '@/lib/mapaMental/edicao'
+import { ACOES_RAMO, type AcaoRamo } from '@/lib/mapaMental/prompt'
+import { salvarMapaMentalAction } from '@/app/actions/mapaMental'
+import type { NoPosicionado } from '@/lib/mapaMental/layout'
+import type { EventoRamo } from '@/app/api/projetos/[projetoId]/mapas-mentais/[mapaId]/ramo/route'
+
+const LIMITE_HISTORICO = 100
+const ESPERA_SALVAR_MS = 1200
+
+type Salvamento = 'salvo' | 'pendente' | 'salvando' | 'erro' | 'conflito'
+const TEXTO_SALVAMENTO: Record<Salvamento, string> = {
+  salvo: 'Salvo', pendente: 'Alterações não salvas', salvando: 'Salvando…', erro: 'Erro ao salvar', conflito: 'Salvo por outra pessoa',
+}
+const ICONE_ACAO: Record<AcaoRamo, typeof Sparkles> = { expandir: Sparkles, resumir: Shrink, regenerar: RefreshCw }
+
+/** Ids determinísticos para os nós que a IA escreve: estáveis entre pedaços do streaming. */
+function prefixar(no: NoMapa, prefixo: string): NoMapa {
+  return { ...no, id: `${prefixo}${no.id}`, filhos: no.filhos.map(f => prefixar(f, prefixo)) }
+}
+
+function ids(no: NoMapa, saida = new Set<string>()): Set<string> {
+  saida.add(no.id)
+  for (const f of no.filhos) ids(f, saida)
+  return saida
+}
+
+export default function MapaMentalEditor({ projetoId, mapaId, markdownInicial, versaoInicial, titulosFontes, provedor, onTituloAlterado, onRecarregar }: {
+  projetoId: string
+  mapaId: string
+  markdownInicial: string
+  versaoInicial: string
+  titulosFontes: Record<string, string>
+  /** Provedor configurado; null = ações de IA indisponíveis. */
+  provedor: string | null
+  onTituloAlterado?: (titulo: string) => void
+  /** Recarrega o mapa do servidor (depois de um conflito de edição). */
+  onRecarregar?: () => void
+}) {
+  const { toast } = useToast()
+  const [estado, setEstado] = useState<{ arvore: NoMapa; passado: NoMapa[]; futuro: NoMapa[] }>(() => ({ arvore: comIdsEstaveis(markdownParaArvore(markdownInicial)), passado: [], futuro: [] }))
+  const arvore = estado.arvore
+  const [selecionado, setSelecionado] = useState<string | null>(null)
+  const [editando, setEditando] = useState<string | null>(null)
+  const [ia, setIa] = useState<{ noId: string; acao: AcaoRamo; destacados: Set<string> } | null>(null)
+  const [salvoMd, setSalvoMd] = useState(() => arvoreParaMarkdown(estado.arvore))
+  const [enviando, setEnviando] = useState(false)
+  const [falha, setFalha] = useState<'erro' | 'conflito' | null>(null)
+  const versao = useRef(versaoInicial)
+  const cancelarIa = useRef<AbortController | null>(null)
+  const seqIa = useRef(0)
+  // Callback do pai em ref: não reinicia o salvamento automático a cada render da tela.
+  const avisarTitulo = useRef(onTituloAlterado)
+  useEffect(() => { avisarTitulo.current = onTituloAlterado }, [onTituloAlterado])
+
+  const markdown = useMemo(() => arvoreParaMarkdown(arvore), [arvore])
+  const pendente = markdown !== salvoMd
+  const salvamento: Salvamento = enviando ? 'salvando' : falha ?? (pendente ? 'pendente' : 'salvo')
+
+  /** Aplica uma alteração sobre a árvore atual, com desfazer. */
+  const aplicar = useCallback((transformar: (atual: NoMapa) => NoMapa) => {
+    setEstado(e => {
+      const nova = transformar(e.arvore)
+      return nova === e.arvore ? e : { arvore: nova, passado: [...e.passado, e.arvore].slice(-LIMITE_HISTORICO), futuro: [] }
+    })
+  }, [])
+
+  const desfazer = useCallback(() => {
+    if (ia) return
+    setEstado(e => e.passado.length ? { arvore: e.passado[e.passado.length - 1], passado: e.passado.slice(0, -1), futuro: [e.arvore, ...e.futuro] } : e)
+  }, [ia])
+
+  const refazer = useCallback(() => {
+    if (ia) return
+    setEstado(e => e.futuro.length ? { arvore: e.futuro[0], passado: [...e.passado, e.arvore].slice(-LIMITE_HISTORICO), futuro: e.futuro.slice(1) } : e)
+  }, [ia])
+
+  // Salvamento automático depois de uma pausa; edições feitas durante o envio ficam para o próximo.
+  const salvar = useCallback(async (conteudo: string) => {
+    setEnviando(true)
+    const r = await salvarMapaMentalAction(projetoId, mapaId, conteudo, versao.current)
+    setEnviando(false)
+    if ('error' in r) {
+      setFalha(r.conflito ? 'conflito' : 'erro')
+      if (r.conflito) toast(r.error ?? 'O mapa foi alterado por outra pessoa.', 'warning')
+      return
+    }
+    versao.current = r.versao
+    setFalha(null)
+    setSalvoMd(conteudo)
+    avisarTitulo.current?.(r.titulo)
+  }, [mapaId, projetoId, toast])
+
+  useEffect(() => {
+    if (ia || !pendente || enviando || falha) return
+    const t = setTimeout(() => void salvar(markdown), ESPERA_SALVAR_MS)
+    return () => clearTimeout(t)
+  }, [enviando, falha, ia, markdown, pendente, salvar])
+
+  useEffect(() => {
+    if (!pendente) return
+    const aviso = (e: BeforeUnloadEvent) => { e.preventDefault() }
+    window.addEventListener('beforeunload', aviso)
+    return () => window.removeEventListener('beforeunload', aviso)
+  }, [pendente])
+
+  useEffect(() => () => cancelarIa.current?.abort(), [])
+
+  const criar = (tipo: 'filho' | 'irmao', id: string) => {
+    const r = tipo === 'filho' ? adicionarFilho(arvore, id) : adicionarIrmao(arvore, id)
+    if (!r.id) return
+    aplicar(() => r.raiz)
+    setSelecionado(r.id)
+    setEditando(r.id)
+  }
+
+  const excluir = (id: string) => {
+    if (id === arvore.id) return
+    const p = pai(arvore, id)
+    aplicar(a => remover(a, id))
+    setSelecionado(p?.id ?? null)
+  }
+
+  const acaoRamo = async (noId: string, acao: AcaoRamo) => {
+    if (ia || !provedor) return
+    const base = arvore
+    const alvo = idPosicional(base, noId)
+    const original = buscar(base, noId)
+    if (!alvo || !original) return
+    const prefixo = `ia${++seqIa.current}-`
+    const controle = new AbortController()
+    cancelarIa.current = controle
+    setEditando(null)
+    setIa({ noId, acao, destacados: new Set() })
+    let texto = ''
+    const montar = (final: boolean): NoMapa => {
+      const lista = markdownParaArvore(texto, '')
+      if (acao === 'expandir') {
+        const novos = lista.filhos.map(f => prefixar(f, prefixo))
+        return anexarFilhos(base, noId, novos)
+      }
+      const primeiro = lista.filhos[0]
+      if (!primeiro) return base
+      // O ramo mantém o id (seleção e recolhidos continuam valendo); extras viram filhos.
+      const extras = lista.filhos.slice(1).map(f => prefixar(f, prefixo))
+      const novo = prefixar(primeiro, prefixo)
+      return substituir(base, noId, { ...novo, id: noId, texto: novo.texto || original.texto, filhos: final ? [...novo.filhos, ...extras] : novo.filhos })
+    }
+    try {
+      const res = await fetch(`/api/projetos/${projetoId}/mapas-mentais/${mapaId}/ramo`, {
+        method: 'POST', headers: { 'content-type': 'application/json' }, signal: controle.signal,
+        body: JSON.stringify({ markdown: arvoreParaMarkdown(base), alvo, acao }),
+      })
+      if (!res.ok || !res.body) {
+        toast(((await res.json().catch(() => null)) as { error?: string } | null)?.error ?? 'A IA não respondeu.', 'error')
+        return
+      }
+      const leitor = res.body.getReader()
+      const decoder = new TextDecoder()
+      let buffer = ''
+      let fim: EventoRamo | null = null
+      while (true) {
+        const { value, done } = await leitor.read()
+        if (done) break
+        buffer += decoder.decode(value, { stream: true })
+        const linhas = buffer.split('\n')
+        buffer = linhas.pop() ?? ''
+        let mudou = false
+        for (const l of linhas) {
+          if (!l.trim()) continue
+          const e = JSON.parse(l) as EventoRamo
+          if (e.t === 'texto') { texto += e.v; mudou = true } else fim = e
+        }
+        if (mudou) {
+          const previa = montar(false)
+          const antes = ids(base)
+          setEstado(e => ({ ...e, arvore: previa }))
+          setIa(atual => atual && { ...atual, destacados: new Set([...ids(previa)].filter(id => !antes.has(id) || (acao !== 'expandir' && id === noId))) })
+        }
+      }
+      if (fim?.t === 'fim') {
+        const final = montar(true)
+        if (final === base) { setEstado(e => ({ ...e, arvore: base })); toast('A IA não devolveu tópicos para este ramo.', 'warning') }
+        else { setEstado(e => ({ arvore: final, passado: [...e.passado, base].slice(-LIMITE_HISTORICO), futuro: [] })); toast(`${ACOES_RAMO[acao]}: pronto. Use Desfazer (Ctrl+Z) para voltar.`, 'success') }
+      } else {
+        setEstado(e => ({ ...e, arvore: base }))
+        toast(fim?.t === 'erro' ? fim.v : 'A resposta da IA foi interrompida.', 'error')
+      }
+    } catch {
+      setEstado(e => ({ ...e, arvore: base }))
+      if (controle.signal.aborted) toast('Ação da IA cancelada.', 'warning')
+      else toast('Falha ao falar com a IA.', 'error')
+    } finally {
+      cancelarIa.current = null
+      setIa(null)
+    }
+  }
+
+  const onTecla = (e: KeyboardEvent, no: NoPosicionado | null): boolean => {
+    const mod = e.ctrlKey || e.metaKey
+    if (mod && e.key.toLowerCase() === 'z') { if (e.shiftKey) refazer(); else desfazer(); return true }
+    if (mod && e.key.toLowerCase() === 'y') { refazer(); return true }
+    if (ia) return e.key === 'Escape' ? (cancelarIa.current?.abort(), true) : false
+    if (!no) return false
+    if (e.key === 'Tab') { criar('filho', no.id); return true }
+    if (e.key === 'Enter') { criar(no.nivel === 0 ? 'filho' : 'irmao', no.id); return true }
+    if (e.key === 'F2' || e.key === ' ') { setEditando(no.id); return true }
+    if ((e.key === 'Delete' || e.key === 'Backspace') && no.nivel > 0) { excluir(no.id); return true }
+    if (e.key === 'Escape') { setSelecionado(null); return true }
+    if (e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) { aplicar(a => moverEntreIrmaos(a, no.id, e.key === 'ArrowUp' ? -1 : 1)); return true }
+    return false
+  }
+
+  const barra = (no: NoPosicionado) => {
+    const raiz = no.nivel === 0
+    const bloqueado = !!ia
+    const botao = (rotulo: string, Icone: typeof Plus, acao: () => void, desabilitado = bloqueado) => (
+      <GlassButton key={rotulo} variant="icon" className="h-8 w-8" aria-label={rotulo} title={rotulo} disabled={desabilitado} onClick={acao}>
+        <Icone size={15} aria-hidden="true" />
+      </GlassButton>
+    )
+    return (
+      <>
+        {botao('Editar texto (F2)', Pencil, () => setEditando(no.id))}
+        {botao('Adicionar subtópico (Tab)', CornerDownRight, () => criar('filho', no.id))}
+        {!raiz && botao('Adicionar tópico ao lado (Enter)', ListPlus, () => criar('irmao', no.id))}
+        {provedor && <span className="mm-barra__divisor" aria-hidden="true" />}
+        {provedor && (Object.keys(ACOES_RAMO) as AcaoRamo[]).filter(a => !raiz || a === 'expandir')
+          .map(a => botao(`${ACOES_RAMO[a]} com IA`, ICONE_ACAO[a], () => void acaoRamo(no.id, a)))}
+        {!raiz && <span className="mm-barra__divisor" aria-hidden="true" />}
+        {!raiz && botao('Excluir tópico (Delete)', Trash2, () => excluir(no.id))}
+      </>
+    )
+  }
+
+  const noIa = ia ? buscar(arvore, ia.noId) : null
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col gap-2">
+      <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-[var(--ap-border,#e2e8f0)] bg-[var(--ap-surface,#fff)] px-3 py-1.5 text-sm text-[var(--ap-text,#1f2937)]">
+        <GlassButton variant="icon" className="h-8 w-8" aria-label="Desfazer (Ctrl+Z)" title="Desfazer (Ctrl+Z)" disabled={!estado.passado.length || !!ia} onClick={desfazer}><Undo2 size={15} aria-hidden="true" /></GlassButton>
+        <GlassButton variant="icon" className="h-8 w-8" aria-label="Refazer (Ctrl+Shift+Z)" title="Refazer (Ctrl+Shift+Z)" disabled={!estado.futuro.length || !!ia} onClick={refazer}><Redo2 size={15} aria-hidden="true" /></GlassButton>
+        <span className="mx-1 h-5 w-px bg-[var(--ap-border,#e2e8f0)]" aria-hidden="true" />
+        {ia ? (
+          <span role="status" className="flex flex-1 items-center gap-2">
+            {ACOES_RAMO[ia.acao]} com IA: “{noIa?.texto}”…
+            <GlassButton variant="danger" className="glass-button--small" onClick={() => cancelarIa.current?.abort()}><Square size={12} aria-hidden="true" /> Cancelar</GlassButton>
+          </span>
+        ) : (
+          <span className="flex-1 text-xs text-[var(--ap-muted,#64748b)]">
+            Clique num tópico para ver as ações. Duplo clique edita · Tab cria subtópico · Enter cria ao lado · arraste um tópico sobre outro para movê-lo.
+          </span>
+        )}
+        <span role="status" className={`text-xs ${salvamento === 'erro' || salvamento === 'conflito' ? 'text-red-600' : 'text-[var(--ap-muted,#64748b)]'}`}>
+          {TEXTO_SALVAMENTO[salvamento]}
+        </span>
+        {salvamento === 'conflito' && onRecarregar && <GlassButton variant="ghost" className="glass-button--small" onClick={onRecarregar}>Recarregar</GlassButton>}
+        {salvamento === 'erro' && <GlassButton variant="ghost" className="glass-button--small" onClick={() => { setFalha(null); void salvar(markdown) }}>Tentar de novo</GlassButton>}
+      </div>
+      <MapaMentalCanvas
+        raiz={arvore}
+        titulosFontes={titulosFontes}
+        className="flex-1"
+        edicao={{
+          selecionado, onSelecionar: setSelecionado,
+          editando, onEditar: setEditando,
+          onConfirmarTexto: (id, texto) => aplicar(a => editarTexto(a, id, texto)),
+          onSoltar: (id, destino) => aplicar(a => mover(a, id, destino)),
+          onTecla, barra,
+          destacados: ia?.destacados,
+          bloqueado: !!ia,
+        }}
+      />
+    </div>
+  )
+}
