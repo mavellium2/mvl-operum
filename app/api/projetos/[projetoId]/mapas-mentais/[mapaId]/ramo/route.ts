@@ -12,7 +12,9 @@ export const dynamic = 'force-dynamic'
 const corpo = z.object({
   markdown: z.string().min(1).max(LIMITE_MARKDOWN),
   alvo: z.string().regex(/^0(\.\d{1,4}){0,30}$/),
-  acao: z.enum(['expandir', 'resumir', 'regenerar']),
+  acao: z.enum(['expandir', 'resumir', 'regenerar', 'detalhar', 'traduzir', 'pedido']),
+  idioma: z.enum(['pt-BR', 'en', 'es', 'fr', 'de', 'it']).optional(),
+  pedido: z.string().max(2000).optional(),
 })
 
 /** Evento da ação de IA no ramo, em NDJSON: pedaços da lista Markdown e o fim. */
@@ -35,6 +37,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ pro
   try {
     provedor = criarProvedor(config)
     pedido = await prepararAcaoRamo(sessao, projetoId, mapaId, dados.data)
+    // O cliente sabe pela raiz: ali a resposta é o mapa inteiro.
   } catch (e) {
     if (e instanceof SemPermissaoError) return NextResponse.json({ error: e.message }, { status: 403 })
     if (e instanceof MapaMentalError) return NextResponse.json({ error: e.message }, { status: e.status })
@@ -50,7 +53,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ pro
       const enviar = (e: EventoRamo) => { try { controller.enqueue(encoder.encode(JSON.stringify(e) + '\n')) } catch { /* cliente saiu */ } }
       let recebeu = false
       try {
-        for await (const pedaco of provedor.gerarTexto({ ...pedido, signal: abortar.signal })) {
+        const { mapaInteiro: _mapaInteiro, ...pedidoIa } = pedido
+        for await (const pedaco of provedor.gerarTexto({ ...pedidoIa, signal: abortar.signal })) {
           recebeu = true
           enviar({ t: 'texto', v: pedaco })
         }

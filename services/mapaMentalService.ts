@@ -3,7 +3,7 @@ import prisma from '@/lib/prisma'
 import { Prisma } from '@/lib/generated/prisma'
 import { exigirPermissao, type SessaoAuthz } from '@/services/authz'
 import { htmlParaTexto, jsonParaTexto, montarTextoDasFontes } from '@/lib/mapaMental/fontesTexto'
-import { montarPromptRamo, montarPromptSistema, montarPromptSistemaRamo, montarPromptUsuario, type AcaoRamo, type Detalhe, type Estrutura } from '@/lib/mapaMental/prompt'
+import { montarPromptRamo, montarPromptSistema, montarPromptSistemaMapa, montarPromptSistemaRamo, montarPromptUsuario, type AcaoRamo, type Detalhe, type Estrutura, type Idioma } from '@/lib/mapaMental/prompt'
 import { markdownParaArvore, type NoMapa } from '@/lib/mapaMental/markdown'
 import { ramoParaLista } from '@/lib/mapaMental/edicao'
 import type { ProvedorIa } from '@/lib/ia/tipos'
@@ -190,9 +190,10 @@ export async function iniciarGeracao(s: SessaoAuthz, projectId: string, pedido: 
   })
   if (emAndamento) throw new MapaMentalError('Você já tem um mapa mental sendo gerado. Aguarde terminar ou cancele.', 409)
 
-  const todas = await carregarFontes(s, projectId)
+  const todas = pedido.fontes.length ? await carregarFontes(s, projectId) : []
   const escolhidas = pedido.fontes.map(id => todas.find(f => f.id === id)).filter((f): f is NonNullable<typeof f> => !!f)
-  if (!escolhidas.length) throw new MapaMentalError('Escolha ao menos uma fonte com conteúdo.')
+  // Como no Mapify, o pedido escrito basta; as fontes do projeto são contexto opcional.
+  if (!escolhidas.length && !pedido.instrucoes?.trim()) throw new MapaMentalError('Escreva o que você quer mapear ou escolha ao menos uma fonte do projeto.')
   const usadas: FonteUsada[] = escolhidas.map((f, i) => ({ ref: `F${i + 1}`, id: f.id, tipo: f.tipo, titulo: f.titulo }))
   const { texto, truncado } = montarTextoDasFontes(escolhidas.map((f, i) => ({ ref: usadas[i].ref, titulo: f.titulo, texto: f.texto })))
 
@@ -277,25 +278,33 @@ function noPorPosicao(raiz: NoMapa, alvo: string): NoMapa[] {
  * editor tem agora (inclusive sem salvar); `alvo` é o id posicional ("0.2.1") nesse Markdown.
  * As fontes são as mesmas usadas na geração do mapa, com as mesmas referências [Fn].
  */
-export async function prepararAcaoRamo(s: SessaoAuthz, projectId: string, mapaId: string, entrada: { markdown: string; alvo: string; acao: AcaoRamo }) {
+export async function prepararAcaoRamo(s: SessaoAuthz, projectId: string, mapaId: string, entrada: { markdown: string; alvo: string; acao: AcaoRamo; idioma?: Idioma; pedido?: string }) {
   await exigirGeracao(s, projectId)
   if (entrada.markdown.length > LIMITE_MARKDOWN) throw new MapaMentalError('O mapa está grande demais para a IA.')
-  const mapa = await prisma.mapaMental.findFirst({ where: { id: mapaId, projectId, tenantId: s.tenantId, deletedAt: null }, select: { fontes: true, situacao: true } })
+  const mapa = await prisma.mapaMental.findFirst({ where: { id: mapaId, projectId, tenantId: s.tenantId, deletedAt: null }, select: { fontes: true, situacao: true, opcoes: true } })
   if (!mapa) throw new MapaMentalError('Mapa mental não encontrado.', 404)
   if (mapa.situacao === 'GERANDO') throw new MapaMentalError('O mapa ainda está sendo gerado.', 409)
   const raiz = markdownParaArvore(entrada.markdown)
   const trilha = noPorPosicao(raiz, entrada.alvo)
   if (!trilha.length) throw new MapaMentalError('O ramo escolhido não existe mais no mapa.')
-  if (trilha.length === 1 && entrada.acao !== 'expandir') throw new MapaMentalError('Para refazer o mapa inteiro, gere um novo mapa.')
+  if (entrada.acao === 'pedido' && !entrada.pedido?.trim()) throw new MapaMentalError('Escreva o que mudar no mapa.')
+  // Na raiz, as ações valem para o mapa inteiro e a resposta é o mapa completo (expandir na raiz cria ramos novos).
+  const mapaInteiro = trilha.length === 1 && entrada.acao !== 'expandir'
 
   const usadas = (mapa.fontes ?? []) as unknown as FonteUsada[]
-  const todas = await carregarFontes(s, projectId)
+  const todas = usadas.length ? await carregarFontes(s, projectId) : []
   const disponiveis = usadas.map(u => ({ u, f: todas.find(f => f.id === u.id) })).filter((x): x is { u: FonteUsada; f: NonNullable<typeof x.f> } => !!x.f)
   const { texto } = montarTextoDasFontes(disponiveis.map(({ u, f }) => ({ ref: u.ref, titulo: f.titulo, texto: f.texto })))
+  const pedidoOriginal = (mapa.opcoes as { instrucoes?: string } | null)?.instrucoes
   return {
-    sistema: montarPromptSistemaRamo(),
-    mensagens: [{ role: 'user' as const, content: montarPromptRamo({ acao: entrada.acao, mapa: entrada.markdown, caminho: trilha.map(n => n.texto), ramo: ramoParaLista(trilha[trilha.length - 1]), textoFontes: texto || '(as fontes deste mapa não estão mais disponíveis)' }) }],
+    mapaInteiro,
+    sistema: mapaInteiro ? montarPromptSistemaMapa() : montarPromptSistemaRamo(),
+    mensagens: [{ role: 'user' as const, content: montarPromptRamo({
+      acao: entrada.acao, mapa: entrada.markdown, caminho: trilha.map(n => n.texto), ramo: ramoParaLista(trilha[trilha.length - 1]),
+      textoFontes: texto || (usadas.length ? '(as fontes deste mapa não estão mais disponíveis)' : ''),
+      pedidoOriginal, idioma: entrada.idioma, pedido: entrada.pedido, mapaInteiro,
+    }) }],
     temperatura: entrada.acao === 'regenerar' ? 0.6 : 0.3,
-    maxTokens: 3000,
+    ...(mapaInteiro ? {} : { maxTokens: 3000 }),
   }
 }

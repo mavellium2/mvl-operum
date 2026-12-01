@@ -60,7 +60,14 @@ describe('mapaMentalService', () => {
   it('bloqueia uma segunda geração do mesmo usuário e fontes vazias', async () => {
     db.mapaMental.findFirst.mockResolvedValueOnce({ id: 'outro' })
     await expect(iniciarGeracao(s, 'p', { fontes: ['projeto'], detalhe: 'medio', estrutura: 'eap' }, provedor)).rejects.toMatchObject({ status: 409 })
-    await expect(iniciarGeracao(s, 'p', { fontes: ['inexistente'], detalhe: 'medio', estrutura: 'eap' }, provedor)).rejects.toThrow(/ao menos uma fonte/)
+    await expect(iniciarGeracao(s, 'p', { fontes: ['inexistente'], detalhe: 'medio', estrutura: 'eap' }, provedor)).rejects.toThrow(/Escreva o que você quer mapear/)
+  })
+
+  it('gera só com o pedido escrito, sem fontes do projeto', async () => {
+    const r = await iniciarGeracao(s, 'p', { fontes: [], detalhe: 'medio', estrutura: 'livre', instrucoes: 'Pizza de calabresa para jantar em família' }, provedor)
+    expect(r.fontes).toEqual([])
+    expect(db.documentVersion.findMany).not.toHaveBeenCalled()
+    expect(r.pedidoIa.mensagens[0].content).toContain('<pedido>\nPizza de calabresa para jantar em família\n</pedido>')
   })
 
   it('ao concluir, o título vem da raiz do mapa', async () => {
@@ -97,10 +104,24 @@ describe('mapaMentalService — edição e ações no ramo', () => {
     expect(pedido.sistema).toMatch(/lista Markdown/)
   })
 
-  it('ramo inexistente, raiz sem expandir e mapa gerando são recusados', async () => {
+  it('na raiz, as ações valem para o mapa inteiro, com o pedido original; traduzir e pedido livre', async () => {
+    db.mapaMental.findFirst.mockResolvedValue({ situacao: 'PRONTO', fontes: [], opcoes: { instrucoes: 'Pizza de calabresa' } })
+    const regenerar = await prepararAcaoRamo(s, 'p', 'm1', { markdown: '# R\n## [x] A', alvo: '0', acao: 'regenerar' })
+    expect(regenerar.mapaInteiro).toBe(true)
+    expect(regenerar.sistema).toMatch(/a primeira linha é "# "/)
+    expect(regenerar.mensagens[0].content).toContain('Pedido que originou o mapa: <pedido>Pizza de calabresa</pedido>')
+    const traduzir = await prepararAcaoRamo(s, 'p', 'm1', { markdown: '# R\n## A', alvo: '0', acao: 'traduzir', idioma: 'es' })
+    expect(traduzir.mensagens[0].content).toMatch(/Traduza o mapa inteiro para Espanhol/)
+    expect(traduzir.mensagens[0].content).toMatch(/Mantenha as marcas "\[x\]"/)
+    const pedido = await prepararAcaoRamo(s, 'p', 'm1', { markdown: '# R\n## A', alvo: '0', acao: 'pedido', pedido: 'separe por semestre' })
+    expect(pedido.mensagens[0].content).toContain('<pedido>separe por semestre</pedido>')
+    expect((await prepararAcaoRamo(s, 'p', 'm1', { markdown: '# R\n## A', alvo: '0', acao: 'expandir' })).mapaInteiro).toBe(false)
+  })
+
+  it('ramo inexistente, pedido vazio e mapa gerando são recusados', async () => {
     db.mapaMental.findFirst.mockResolvedValue({ situacao: 'PRONTO', fontes: [] })
     await expect(prepararAcaoRamo(s, 'p', 'm1', { markdown: '# R\n## A', alvo: '0.5', acao: 'resumir' })).rejects.toThrow(/não existe mais/)
-    await expect(prepararAcaoRamo(s, 'p', 'm1', { markdown: '# R\n## A', alvo: '0', acao: 'regenerar' })).rejects.toThrow(/gere um novo mapa/)
+    await expect(prepararAcaoRamo(s, 'p', 'm1', { markdown: '# R\n## A', alvo: '0', acao: 'pedido', pedido: '  ' })).rejects.toThrow(/Escreva o que mudar/)
     db.mapaMental.findFirst.mockResolvedValue({ situacao: 'GERANDO', fontes: [] })
     await expect(prepararAcaoRamo(s, 'p', 'm1', { markdown: '# R', alvo: '0', acao: 'expandir' })).rejects.toMatchObject({ status: 409 })
   })

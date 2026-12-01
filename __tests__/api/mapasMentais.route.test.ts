@@ -34,7 +34,7 @@ describe('POST /api/projetos/:id/mapas-mentais', () => {
     expect(lista.at(-1)).toEqual({ t: 'fim' })
     const markdown = lista.filter(e => e.t === 'texto').map(e => e.v).join('')
     expect(markdown.startsWith('# Mapa de exemplo')).toBe(true)
-    expect(svc.iniciarGeracao).toHaveBeenCalledWith(expect.anything(), 'p', { fontes: ['projeto'], detalhe: 'medio', estrutura: 'eap' }, expect.objectContaining({ id: 'fake' }))
+    expect(svc.iniciarGeracao).toHaveBeenCalledWith(expect.anything(), 'p', { fontes: ['projeto'], detalhe: 'medio', estrutura: 'livre' }, expect.objectContaining({ id: 'fake' }))
     expect(svc.concluirGeracao).toHaveBeenCalledWith('m1', { markdown, situacao: 'PRONTO' })
   })
 
@@ -42,7 +42,8 @@ describe('POST /api/projetos/:id/mapas-mentais', () => {
     vi.stubEnv('IA_PROVEDOR', '')
     expect((await pedir({ fontes: ['projeto'] })).status).toBe(503)
     vi.stubEnv('IA_PROVEDOR', 'fake')
-    expect((await pedir({ fontes: [] })).status).toBe(400)
+    expect((await pedir({ fontes: 'projeto' })).status).toBe(400)
+    expect((await pedir({ detalhe: 'enorme' })).status).toBe(400)
     const { MapaMentalError } = await import('@/services/mapaMentalService')
     svc.iniciarGeracao.mockRejectedValueOnce(new MapaMentalError('Já gerando', 409))
     const res = await pedir({ fontes: ['projeto'] })

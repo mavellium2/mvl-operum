@@ -6,7 +6,8 @@ import type { NoMapa, SituacaoTopico } from './markdown'
  * Coordenadas em px, origem no centro da raiz; (x, y) é o canto superior esquerdo do nó.
  */
 
-export const CORES_RAMOS = ['#7c5cc4', '#2f7fd8', '#14967f', '#d9822b', '#d14d72', '#5b8c32', '#b8860b', '#3d6fa8', '#a0522d', '#8e44ad']
+/** Cores dos ramos no tom do Mapify: saturadas, com texto branco legível no 1º nível. */
+export const CORES_RAMOS = ['#6d4ee0', '#3b5bdb', '#0b9f6e', '#ea580c', '#7c3aed', '#0e7fa8', '#d9367a', '#b45309', '#4d7c0f', '#2563eb']
 
 export interface Medida { w: number; h: number }
 export type MedirTexto = (texto: string, nivel: number) => Medida
@@ -37,10 +38,11 @@ export interface LayoutMapa {
   limites: { minX: number; minY: number; maxX: number; maxY: number }
 }
 
+/** Medidas do Mapify: tema grande, ramos em pílula, tópicos pequenos e compactos. */
 const ESTILO = [
-  { fonte: 18, linha: 24, maxW: 260, padX: 36, padY: 24 },
-  { fonte: 15, linha: 21, maxW: 230, padX: 28, padY: 18 },
-  { fonte: 13, linha: 19, maxW: 250, padX: 16, padY: 12 },
+  { fonte: 20, linha: 26, maxW: 320, padX: 44, padY: 30 },
+  { fonte: 13, linha: 18, maxW: 230, padX: 26, padY: 14 },
+  { fonte: 11.5, linha: 15, maxW: 240, padX: 14, padY: 7 },
 ]
 export const estiloDoNivel = (nivel: number) => ESTILO[Math.min(nivel, ESTILO.length - 1)]
 
@@ -53,8 +55,8 @@ export const medirPorEstimativa: MedirTexto = (texto, nivel) => {
   return { w: Math.round(Math.min(e.maxW, larguraTexto + e.padX)), h: linhas * e.linha + e.padY }
 }
 
-const GAP_X = [0, 72, 44]
-const GAP_Y = [0, 22, 10]
+const GAP_X = [0, 96, 24]
+const GAP_Y = [0, 18, 4]
 const gapX = (nivel: number) => GAP_X[Math.min(nivel, GAP_X.length - 1)]
 const gapY = (nivel: number) => GAP_Y[Math.min(nivel, GAP_Y.length - 1)]
 
@@ -84,9 +86,21 @@ export function dividirLados(alturas: number[]): ('direita' | 'esquerda')[] {
   return lados
 }
 
+/** Tema → ramos principais: curva suave. */
 function curva(x1: number, y1: number, x2: number, y2: number): string {
   const mx = (x1 + x2) / 2
   return `M${x1},${y1} C${mx},${y1} ${mx},${y2} ${x2},${y2}`
+}
+
+/** Níveis abaixo: "colchete" do Mapify, com a linha vertical perto do pai e cantos arredondados. */
+export function cotovelo(x1: number, y1: number, x2: number, y2: number): string {
+  const dir = x2 >= x1 ? 1 : -1
+  const mx = x1 + dir * Math.min(10, Math.abs(x2 - x1) / 2)
+  const dy = y2 - y1
+  if (Math.abs(dy) < 1) return `M${x1},${y1} H${x2}`
+  const v = dy > 0 ? 1 : -1
+  const r = Math.min(5, Math.abs(dy) / 2, Math.abs(mx - x1))
+  return `M${x1},${y1} H${mx - dir * r} Q${mx},${y1} ${mx},${y1 + v * r} V${y2 - v * r} Q${mx},${y2} ${mx + dir * r},${y2} H${x2}`
 }
 
 export function calcularLayout(raiz: NoMapa, opcoes: { medir?: MedirTexto; recolhidos?: ReadonlySet<string> } = {}): LayoutMapa {
@@ -106,7 +120,8 @@ export function calcularLayout(raiz: NoMapa, opcoes: { medir?: MedirTexto; recol
     const no: NoPosicionado = { id: caixa.no.id, texto: caixa.no.texto, refs: caixa.no.refs, nivel: caixa.nivel, lado, cor, x, y, w, h, temFilhos: caixa.no.filhos.length > 0, recolhido: caixa.recolhido, situacao: caixa.no.situacao, descartadoAcima }
     nos.push(no)
     const [x1, x2] = lado === 'direita' ? [pai.x + pai.w, x] : [pai.x, x + w]
-    ligacoes.push({ id: `${pai.id}>${no.id}`, de: pai.id, para: no.id, cor, nivel: caixa.nivel, d: curva(x1, pai.y + pai.h / 2, x2, y + h / 2) })
+    const tracado = caixa.nivel === 1 ? curva : cotovelo
+    ligacoes.push({ id: `${pai.id}>${no.id}`, de: pai.id, para: no.id, cor, nivel: caixa.nivel, d: tracado(x1, pai.y + pai.h / 2, x2, y + h / 2) })
     empilhar(caixa, no, lado, cor)
   }
   const empilhar = (caixa: Caixa, no: NoPosicionado, lado: 'direita' | 'esquerda', cor: string) => {

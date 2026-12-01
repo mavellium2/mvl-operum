@@ -121,3 +121,33 @@ describe('MapaMentalEditor — triagem da equipe', () => {
     } finally { vi.useRealTimers() }
   })
 })
+
+describe('MapaMentalEditor — barra do assistente (mapa inteiro, como no Mapify)', () => {
+  it('"Mais conciso" refaz o mapa inteiro com a resposta da IA; Ctrl+Z volta', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(ndjson([{ t: 'texto', v: '# Robô enxuto\n## Entregas\n' }, { t: 'fim' }]))
+    vi.stubGlobal('fetch', fetchMock)
+    try {
+      render(<MapaMentalEditor {...props} />)
+      fireEvent.click(screen.getByRole('button', { name: /Mais conciso/ }))
+      await waitFor(() => expect(screen.getByText('Robô enxuto')).toBeInTheDocument())
+      expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toMatchObject({ alvo: '0', acao: 'resumir' })
+      await waitFor(() => expect(screen.queryByText('Riscos')).not.toBeInTheDocument())
+      fireEvent.keyDown(mapa(), { key: 'z', ctrlKey: true })
+      expect(screen.getByText('Riscos')).toBeInTheDocument()
+    } finally { vi.unstubAllGlobals() }
+  })
+
+  it('pedido livre envia o texto e limpa o campo quando aplicado', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(ndjson([{ t: 'texto', v: '# Robô\n## 1º semestre\n## 2º semestre\n' }, { t: 'fim' }]))
+    vi.stubGlobal('fetch', fetchMock)
+    try {
+      render(<MapaMentalEditor {...props} />)
+      const campo = screen.getByRole('textbox', { name: 'Peça uma mudança no mapa' })
+      fireEvent.change(campo, { target: { value: 'separe por semestre' } })
+      fireEvent.click(screen.getByRole('button', { name: 'Enviar pedido' }))
+      await waitFor(() => expect(screen.getByText('1º semestre')).toBeInTheDocument())
+      expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toMatchObject({ alvo: '0', acao: 'pedido', pedido: 'separe por semestre' })
+      await waitFor(() => expect(campo).toHaveValue(''))
+    } finally { vi.unstubAllGlobals() }
+  })
+})

@@ -1,21 +1,22 @@
 /* Mapa mental (SDD docs/specs/mapa-mental-ia.md, seção 7). */
 .mm-viewport { position: relative; overflow: hidden; touch-action: none; cursor: grab; border-radius: 22px; min-height: 420px;
-  background-color: color-mix(in srgb, var(--ap-surface, #fff) 55%, transparent);
-  background-image: radial-gradient(color-mix(in srgb, var(--ap-muted, #64748b) 22%, transparent) 1px, transparent 1px);
-  background-size: 22px 22px; }
+  background: color-mix(in srgb, var(--ap-surface, #fff) 72%, #eef0f4); }
 .mm-viewport[data-arrastando='true'] { cursor: grabbing; }
 .mm-viewport:focus-visible { outline: 2px solid #ad91d3; outline-offset: 2px; }
 .mm-plano { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
 .mm-ligacoes { position: absolute; overflow: visible; pointer-events: none; }
-.mm-ligacao { fill: none; stroke-linecap: round; opacity: .85; }
+.mm-ligacao { fill: none; stroke-linecap: round; stroke-linejoin: round; opacity: .9; }
 
-.mm-no { position: absolute; box-sizing: border-box; display: flex; align-items: center; gap: 6px; overflow-wrap: anywhere; line-height: var(--mm-linha); font-size: var(--mm-fonte); color: var(--ap-text, #1f2937); cursor: default; }
-.mm-no--0 { justify-content: center; text-align: center; padding: 12px 18px; border-radius: 18px; font-weight: 700; color: #fff; background: #3b2f55; box-shadow: 0 10px 24px -14px #3b2f55aa; }
-.mm-no--1 { padding: 9px 14px; border-radius: 14px; font-weight: 600; border: 2px solid var(--mm-cor); background: color-mix(in srgb, var(--mm-cor) 13%, var(--ap-surface, #fff)); }
-.mm-no--2 { padding: 6px 8px; border-radius: 10px; border: 1.5px solid color-mix(in srgb, var(--mm-cor) 38%, transparent); background: color-mix(in srgb, var(--mm-cor) 5%, var(--ap-surface, #fff)); }
+/* Tópicos no estilo do Mapify: tema escuro, ramos em pílula sólida, tópicos pequenos com fundo da cor do ramo. */
+.mm-no { position: absolute; box-sizing: border-box; display: flex; align-items: center; gap: 4px; overflow-wrap: anywhere; line-height: var(--mm-linha); font-size: var(--mm-fonte); color: var(--ap-text, #1f2937); cursor: default; }
+.mm-no--0 { justify-content: center; text-align: center; padding: 15px 22px; border-radius: 10px; font-weight: 600; color: #fff; background: #161827; box-shadow: 0 12px 28px -16px #161827cc; }
+.mm-no--1 { justify-content: center; text-align: center; padding: 7px 13px; border-radius: 8px; font-weight: 600; color: #fff; background: var(--mm-cor); box-shadow: 0 6px 16px -10px var(--mm-cor); }
+.mm-no--2 { padding: 3px 7px; border-radius: 4px; font-weight: 500; color: #1f2433; background: color-mix(in srgb, var(--mm-cor) 13%, #fff); }
+body[data-operum-period='night'] .mm-no--0 { background: #0b0d18; box-shadow: 0 0 0 1px #ffffff1f, 0 12px 28px -16px #000; }
+body[data-operum-period='night'] .mm-no--2 { color: #e8e6f3; background: color-mix(in srgb, var(--mm-cor) 26%, #1b1d2b); }
 .mm-no__texto { flex: 1; min-width: 0; }
-.mm-ref { display: inline-block; margin-left: 4px; padding: 0 5px; border-radius: 6px; font-size: 10px; font-weight: 600; line-height: 16px; vertical-align: 1px; color: var(--ap-muted, #64748b); background: color-mix(in srgb, var(--ap-muted, #64748b) 13%, transparent); }
-.mm-no--0 .mm-ref { color: #e9dcff; background: #ffffff22; }
+.mm-ref { display: inline-block; margin-left: 4px; padding: 0 4px; border-radius: 4px; font-size: 9.5px; font-weight: 600; line-height: 14px; vertical-align: 1px; color: color-mix(in srgb, var(--mm-cor, #64748b) 80%, #000); background: color-mix(in srgb, var(--mm-cor, #64748b) 18%, transparent); }
+.mm-no--0 .mm-ref, .mm-no--1 .mm-ref { color: #fff; background: #ffffff2e; }
 
 .mm-alternar { position: absolute; top: 50%; width: 20px; height: 20px; margin-top: -10px; display: grid; place-items: center; border-radius: 999px; font-size: 11px; font-weight: 700; line-height: 1;
   color: var(--mm-cor); background: var(--ap-surface, #fff); border: 1.5px solid var(--mm-cor); cursor: pointer; transition: transform 180ms ease, background-color 180ms ease; }
@@ -25,7 +26,7 @@
 .mm-alternar:focus-visible { outline: 2px solid #ad91d3; outline-offset: 2px; }
 .mm-alternar[aria-expanded='false'] { min-width: 22px; width: auto; padding: 0 5px; }
 
-.mm-controles { position: absolute; right: 14px; bottom: 14px; display: flex; gap: 6px; z-index: 2; }
+.mm-controles { position: absolute; right: 14px; top: 14px; display: flex; gap: 6px; z-index: 2; padding: 3px; border-radius: 12px; background: color-mix(in srgb, var(--ap-surface, #fff) 85%, transparent); border: 1px solid var(--ap-border, #e2e8f0); }
 .mm-zoom { min-width: 48px; text-align: center; font-size: 12px; color: var(--ap-muted, #64748b); align-self: center; }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -75,10 +76,10 @@ body[data-operum-period='night'] .mm-no--0 { background: #5b4887; }
 
 /* Triagem da equipe: entra no projeto (✓) ou descartado (esmaecido e riscado, com os descendentes). */
 .mm-no__aceito { display: inline-block; margin-right: 4px; vertical-align: -2px; color: #15803d; }
-.mm-no[data-situacao='aceito'].mm-no--1, .mm-no[data-situacao='aceito'].mm-no--2 { border-style: solid; box-shadow: inset 0 0 0 1px #16a34a55; }
+.mm-no[data-situacao='aceito'].mm-no--2 { box-shadow: inset 0 0 0 1px #16a34a66; }
+.mm-no--1 .mm-no__aceito { color: #fff; }
 .mm-no[data-descartado='true'] { opacity: .5; }
 .mm-no[data-descartado='true'] .mm-no__texto { text-decoration: line-through; text-decoration-thickness: 1.5px; }
-.mm-no[data-situacao='descartado'] { border-style: dashed; }
 .mm-ligacao[data-descartado='true'] { opacity: .3; stroke-dasharray: 5 5; }
 body[data-operum-period='night'] .mm-no__aceito { color: #4ade80; }
 .mm-triagem { height: 6px; border-radius: 999px; overflow: hidden; display: flex; background: color-mix(in srgb, var(--ap-muted, #64748b) 15%, transparent); }
@@ -90,3 +91,15 @@ body[data-operum-period='night'] .mm-no__aceito { color: #4ade80; }
 .mm-triar--descartado[aria-pressed='true'] { color: #b45309; background: #f59e0b1f; }
 body[data-operum-period='night'] .mm-triar--aceito[aria-pressed='true'] { color: #4ade80; }
 body[data-operum-period='night'] .mm-triar--descartado[aria-pressed='true'] { color: #fbbf24; }
+.mm-no--2 .mm-alternar { width: 16px; height: 16px; margin-top: -8px; font-size: 10px; border-width: 1px; }
+.mm-no--2 .mm-alternar[data-lado='direita'] { right: -9px; }
+.mm-no--2 .mm-alternar[data-lado='esquerda'] { left: -9px; }
+
+/* Assistente embaixo do mapa (como a barra do Mapify): ações no mapa inteiro e pedido livre. */
+.mm-assistente { position: absolute; left: 50%; bottom: 16px; z-index: 3; width: min(600px, calc(100% - 32px)); transform: translateX(-50%);
+  display: flex; flex-direction: column; gap: 8px; padding: 8px; border-radius: 16px;
+  background: color-mix(in srgb, var(--ap-surface, #fff) 94%, transparent); border: 1px solid var(--ap-border, #e2e8f0);
+  box-shadow: 0 18px 40px -22px #25395480; -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); }
+.mm-assistente__acoes { display: flex; flex-wrap: wrap; gap: 6px; }
+.mm-assistente__pedido { display: flex; align-items: center; gap: 6px; }
+@media (prefers-reduced-transparency: reduce) { .mm-assistente { -webkit-backdrop-filter: none; backdrop-filter: none; background: var(--ap-surface, #fff); } }

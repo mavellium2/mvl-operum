@@ -240,6 +240,27 @@ Rota `/projetos/:projetoId/mapa-mental`, item "Mapa mental" no menu do projeto (
   (com verbo) nos últimos, incluindo tarefas usuais que as fontes não citam, sem fonte, para a
   equipe decidir.
 
+## 7.3 Experiência igual à do Mapify (ajuste de 01/12/2026)
+
+O cliente mostrou o resultado do Mapify para um pedido no formato Personagem, Ação, Contexto e
+Expectativa (receita de pizza). O que mudou para ficar igual:
+
+- **Entrada:** o campo principal é "O que você quer mapear?", com dica e botão "Usar
+  exemplo". Os documentos do projeto passam a ser **contexto opcional** (nenhum marcado por
+  padrão): dá para gerar só com o pedido. A organização padrão é "Livre" (segue o pedido).
+- **Densidade:** no nível Médio, 5 a 7 ramos, 4 níveis, 2 a 4 filhos, com folhas que explicam o
+  porquê ou o como ("Ajuda no crescimento da massa"); tópicos de até 10 palavras.
+- **Visual:** tema central escuro; ramos principais em pílula de cor sólida com texto branco;
+  tópicos menores pequenos (11,5 px), com fundo claro da cor do ramo; ligação curva do tema aos
+  ramos e "colchete" (linha vertical perto do pai, cantos arredondados) nos níveis abaixo;
+  espaçamento compacto; fundo liso; zoom no canto superior direito.
+- **Barra do assistente** embaixo do mapa: **Mais conciso**, **Adicionar detalhes**,
+  **Traduzir para** (português, inglês, espanhol, francês, alemão, italiano) e **Regenerar**,
+  que refazem o mapa inteiro, e o campo **"Peça uma mudança no mapa"** (ex.: "separe as tarefas
+  por semestre"). A IA recebe o mapa atual, o pedido original e as fontes, devolve o mapa
+  completo, e o resultado entra no desfazer. As marcas de triagem são mantidas. Perguntas e
+  respostas sobre o mapa (chat que só responde) ficam para a fase 4.
+
 ## 8. Testes
 
 - Adaptadores: leitura de SSE da Anthropic e do formato OpenAI com `fetch` simulado, erros

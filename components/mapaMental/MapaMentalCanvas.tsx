@@ -25,7 +25,7 @@ function criarMedidor(): MedirTexto {
     const salvo = cache.get(chave)
     if (salvo) return salvo
     const e = estiloDoNivel(nivel)
-    ctx.font = `${nivel === 0 ? 700 : nivel === 1 ? 600 : 400} ${e.fonte}px ${familia}`
+    ctx.font = `${nivel === 0 ? 600 : nivel === 1 ? 600 : 500} ${e.fonte}px ${familia}`
     const util = e.maxW - e.padX
     let linhas = 1, atual = 0, maior = 0
     for (const palavra of texto.split(/\s+/)) {
@@ -282,7 +282,7 @@ export default function MapaMentalCanvas({ raiz, titulosFontes = {}, gerando = f
           <g transform={`translate(${ox} ${oy})`}>
             {layout.ligacoes.map(l => {
               const alvo = porId.get(l.para)
-              return <path key={l.id} className="mm-ligacao" d={l.d} stroke={l.cor} strokeWidth={l.nivel === 1 ? 3 : 2}
+              return <path key={l.id} className="mm-ligacao" d={l.d} stroke={l.cor} strokeWidth={l.nivel === 1 ? 2.5 : 1.4}
                 data-descartado={alvo && (alvo.situacao === 'descartado' || alvo.descartadoAcima) || undefined} />
             })}
           </g>

@@ -10,10 +10,11 @@ import { concluirGeracao, iniciarGeracao, MapaMentalError } from '@/services/map
 export const dynamic = 'force-dynamic'
 
 const corpo = z.object({
-  fontes: z.array(z.string().min(1).max(100)).min(1).max(300),
+  fontes: z.array(z.string().min(1).max(100)).max(300).default([]),
   detalhe: z.enum(['conciso', 'medio', 'detalhado']).default('medio'),
-  estrutura: z.enum(['eap', 'visao', 'livre']).default('eap'),
-  instrucoes: z.string().max(2000).optional(),
+  estrutura: z.enum(['livre', 'eap', 'visao']).default('livre'),
+  /** Pedido escrito pelo usuário (entrada principal, como no Mapify). */
+  instrucoes: z.string().max(4000).optional(),
 })
 
 /** Evento da geração em NDJSON (uma linha JSON por evento). */

@@ -14,10 +14,15 @@ import type { FonteDisponivel } from '@/services/mapaMentalService'
 export interface PedidoNovoMapa { fontes: string[]; detalhe: Detalhe; estrutura: Estrutura; instrucoes?: string }
 
 const CARTAO_ESTRUTURA: Record<Estrutura, { Icone: typeof Network; descricao: string }> = {
-  eap: { Icone: Network, descricao: 'Entregas e fases decompostas em pacotes de trabalho.' },
+  livre: { Icone: Wand2, descricao: 'Segue o seu pedido, como no Mapify.' },
+  eap: { Icone: Network, descricao: 'Entregas e fases até as tarefas, para a equipe montar a EAP.' },
   visao: { Icone: Compass, descricao: 'Objetivos, escopo, cronograma, riscos e envolvidos.' },
-  livre: { Icone: Wand2, descricao: 'A IA escolhe como organizar as fontes.' },
 }
+
+const EXEMPLO_PEDIDO = `Personagem: você é um gerente de projetos experiente.
+Ação: liste as tarefas necessárias para entregar o aplicativo da horta comunitária.
+Contexto: inclua levantamento de requisitos, protótipo, desenvolvimento, testes e implantação.
+Expectativa: dicas para não atrasar a entrega e riscos a acompanhar.`
 
 const tamanho = (n: number) => n >= 1000 ? `${(n / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} mil caracteres` : `${n} caracteres`
 
@@ -28,9 +33,10 @@ export default function FormNovoMapa({ fontes, provedor, gerando, onGerar }: {
   gerando: boolean
   onGerar: (pedido: PedidoNovoMapa) => void
 }) {
-  const [selecionadas, setSelecionadas] = useState<string[]>(() => fontes.filter(f => f.padrao).map(f => f.id))
+  // Como no Mapify, o pedido é a entrada principal; documentos do projeto entram se o usuário marcar.
+  const [selecionadas, setSelecionadas] = useState<string[]>([])
   const [detalhe, setDetalhe] = useState<Detalhe>('medio')
-  const [estrutura, setEstrutura] = useState<Estrutura>('eap')
+  const [estrutura, setEstrutura] = useState<Estrutura>('livre')
   const [instrucoes, setInstrucoes] = useState('')
 
   const grupos = useMemo(() => {
@@ -47,7 +53,7 @@ export default function FormNovoMapa({ fontes, provedor, gerando, onGerar }: {
       aria-busy={gerando}
       onSubmit={e => {
         e.preventDefault()
-        if (gerando || !selecionadas.length) return
+        if (gerando || (!selecionadas.length && !instrucoes.trim())) return
         onGerar({ fontes: fontes.filter(f => selecionadas.includes(f.id)).map(f => f.id), detalhe, estrutura, instrucoes: instrucoes.trim() || undefined })
       }}
     >
@@ -58,12 +64,25 @@ export default function FormNovoMapa({ fontes, provedor, gerando, onGerar }: {
               <BrainCircuit size={24} aria-hidden="true" />
             </span>
             <h2 className="text-xl font-semibold text-[var(--ap-text,#1f2937)]">Monte um mapa mental com IA</h2>
-            <p className="mt-1 max-w-lg text-sm text-[var(--ap-muted,#64748b)]">A IA lê os documentos do projeto e organiza tudo num mapa. Use o resultado como base para montar a EAP.</p>
+            <p className="mt-1 max-w-lg text-sm text-[var(--ap-muted,#64748b)]">Escreva o que você quer mapear. A IA organiza tudo num mapa que serve de norte para a equipe e de base para a EAP.</p>
           </header>
+
+          <section>
+            <div className="mb-2 flex items-center justify-between gap-3">
+              <label htmlFor="mm-pedido" className="text-sm font-semibold text-[var(--ap-text,#1f2937)]">O que você quer mapear?</label>
+              <GlassButton variant="ghost" className="glass-button--small font-normal" disabled={gerando} onClick={() => setInstrucoes(EXEMPLO_PEDIDO)}>Usar exemplo</GlassButton>
+            </div>
+            <Textarea id="mm-pedido" rows={6} maxLength={4000} value={instrucoes} onChange={e => setInstrucoes(e.target.value)} disabled={gerando}
+              aria-describedby="mm-pedido-dica" placeholder={'Ex.: Você é um gerente de projetos experiente. Liste as tarefas para entregar o aplicativo da horta, incluindo requisitos, protótipo, testes e implantação, com dicas para não atrasar.'}
+              className="w-full text-[15px] leading-relaxed" />
+            <p id="mm-pedido-dica" className="mt-1.5 text-xs text-[var(--ap-muted,#64748b)]">
+              Dica: diga quem a IA deve ser (personagem), o que fazer (ação), o contexto e o que você espera do resultado.
+            </p>
+          </section>
 
           <section aria-labelledby="mm-fontes" className="rounded-2xl border border-[var(--ap-border,#e2e8f0)] p-5">
             <div className="mb-3 flex items-baseline justify-between gap-3">
-              <h3 id="mm-fontes" className="text-sm font-semibold text-[var(--ap-text,#1f2937)]">O que a IA deve ler</h3>
+              <h3 id="mm-fontes" className="text-sm font-semibold text-[var(--ap-text,#1f2937)]">Documentos do projeto <span className="font-normal text-[var(--ap-muted,#64748b)]">(opcional, como contexto)</span></h3>
               {fontes.length > 1 && (
                 <GlassButton variant="ghost" className="glass-button--small" disabled={gerando}
                   onClick={() => setSelecionadas(todasMarcadas ? [] : fontes.map(f => f.id))}>
@@ -83,7 +102,7 @@ export default function FormNovoMapa({ fontes, provedor, gerando, onGerar }: {
               />
             ))}
             <p className="text-xs text-[var(--ap-muted,#64748b)]">
-              {selecionadas.length ? `${selecionadas.length} ${selecionadas.length === 1 ? 'fonte' : 'fontes'} · ${tamanho(total)}` : 'Marque ao menos uma fonte.'}
+              {selecionadas.length ? `${selecionadas.length} ${selecionadas.length === 1 ? 'documento' : 'documentos'} · ${tamanho(total)}` : 'Nenhum documento marcado: a IA usa só o seu pedido.'}
             </p>
           </section>
 
@@ -112,13 +131,6 @@ export default function FormNovoMapa({ fontes, provedor, gerando, onGerar }: {
               options={(Object.keys(DETALHES) as Detalhe[]).map(v => ({ value: v, label: DETALHES[v] }))} />
           </section>
 
-          <section>
-            <label htmlFor="mm-instrucoes" className="mb-2 block text-sm font-semibold text-[var(--ap-text,#1f2937)]">
-              Instrução para a IA <span className="font-normal text-[var(--ap-muted,#64748b)]">(opcional)</span>
-            </label>
-            <Textarea id="mm-instrucoes" rows={3} maxLength={2000} value={instrucoes} onChange={e => setInstrucoes(e.target.value)} disabled={gerando}
-              placeholder="Ex.: foque nas entregas do 2º semestre e separe software de hardware." className="w-full" />
-          </section>
         </div>
       </FormBody>
       <FormActions className="px-6">
@@ -126,7 +138,7 @@ export default function FormNovoMapa({ fontes, provedor, gerando, onGerar }: {
           <ShieldCheck size={15} aria-hidden="true" className="shrink-0" />
           <span>Enviado a <strong className="font-semibold text-[var(--ap-text,#1f2937)]">{provedor}</strong>. Avaliações de R.H. e contatos nunca são enviados.</span>
         </p>
-        <GlassButton type="submit" variant="primary" disabled={gerando || !selecionadas.length}>
+        <GlassButton type="submit" variant="primary" disabled={gerando || (!selecionadas.length && !instrucoes.trim())}>
           <Sparkles size={16} aria-hidden="true" />
           {gerando ? 'Gerando…' : 'Gerar mapa'}
         </GlassButton>
