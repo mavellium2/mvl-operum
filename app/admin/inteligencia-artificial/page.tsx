@@ -1,7 +1,7 @@
 import type { Metadata } from 'next'
 import { verifySession } from '@/lib/dal'
 import ProjectAppearance from '@/components/aparencia/ProjectAppearance'
-import ConfigIaClient from '@/components/admin/ConfigIaClient'
+import ConfigIaClient from '@/components/admin/ia/ConfigIaClient'
 import { obterConfigIa } from '@/services/iaConfigService'
 import { hostsPermitidos } from '@/lib/ia/config'
 

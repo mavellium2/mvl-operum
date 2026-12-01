@@ -209,3 +209,4 @@ body[data-operum-period='night'] .mm-historico { background: #141520; }
 .mm-alternar:focus-visible { outline: 2px solid #ad91d3; outline-offset: 2px; }
 .mm-no--2 .mm-alternar { --mm-bola: 16px; font-size: 10px; border-width: 1px; }
 @media (prefers-reduced-motion: no-preference) { .mm-alternar { transition: transform 180ms ease, background-color 180ms ease; } }
+.mm-pilula-select--modelo { width: 210px; }

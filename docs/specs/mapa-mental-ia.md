@@ -41,7 +41,7 @@ na tela) porque é a forma de não deixar o usuário olhando uma tela parada por
 | Fase | Entrega | Status |
 |---|---|---|
 | **1. Montagem do mapa** | Camada de IA plugável (configuração por ambiente); coleta das fontes do projeto; geração em streaming; desenho do mapa (ramos coloridos, recolher, zoom e arrasto); salvar e listar mapas do projeto. | Implementada (1.65.0) |
-| 2. Provedor por instituição | Tela em Administração para cadastrar o provedor de IA do tenant (chave cifrada), testar a conexão e escolher o modelo. Ambiente continua como padrão. Modelos "rápido" e "avançado" separados ficam para depois. | Implementada (1.65.0) |
+| 2. Provedores por instituição | Tela em Administração para cadastrar várias conexões de IA (chave cifrada), testar, escolher a padrão; seletor de modelo no Mapa mental. Ambiente continua como reserva. | Implementada (1.65.0) |
 | 3. Edição | Editar texto, adicionar, excluir e arrastar ramos; desfazer; ações de IA por ramo (expandir, resumir, regenerar). | Implementada (1.65.0) |
 | 4. Chat com o mapa | Chat embaixo do mapa, que responde com base nas fontes e propõe mudanças com prévia (aplicar ou descartar). | Proposta |
 | 5. Fontes extras e saída | PDFs e arquivos de Pesquisas como fonte; exportar PNG, SVG, PDF, Markdown e Xmind; abrir o mapa ao lado da EAP. | Proposta |
@@ -106,24 +106,31 @@ mudar quem o chama.
   dentro das fontes não devem ser seguidas (injeção de prompt).
 - O mapa gerado é texto não confiável: é desenhado como texto puro, sem HTML nem links ativos.
 
-### 3.5 Provedor por instituição (fase 2, ADR-118)
+### 3.5 Conexões de IA por instituição (fase 2, ADR-118)
 
+- **Várias conexões:** a instituição cadastra quantos provedores quiser (ex.: Claude para mapas
+  detalhados, Gemini como alternativa barata, Ollama local). Uma é a **padrão**; as outras podem
+  ser escolhidas no Mapa mental. Desativar ou excluir a padrão promove a ativa mais antiga.
 - **Tela:** Administração → **Inteligência artificial** (`/admin/inteligencia-artificial`), só
-  para o administrador da instituição. Mostra o que está em uso agora (da instituição ou padrão
-  do servidor) e o formulário: ligar/desligar, provedor (catálogo `lib/ia/catalogo.ts`), modelo
-  (com sugestões), chave de API, URL do serviço (só para Compatível com OpenAI, Ollama e LM
-  Studio) e limite de tokens. Botões **Testar conexão** (chamada mínima, sem salvar), **Salvar**
-  e **Remover configuração**.
-- **Chave:** guardada cifrada (AES-256-GCM) em `TenantIaConfig.apiKeyCifrada`, com chave mestra
+  para o administrador. Cartões das conexões com a marca do provedor, modelo, final da chave,
+  situação do último teste e selo **Padrão**; ações Testar (grava o resultado no cartão),
+  Tornar padrão (estrela), Ativar/desativar, Editar e Excluir. "Adicionar provedor" abre uma
+  gaveta com a galeria de provedores e um formulário curto (modelo com sugestões, chave, URL
+  quando precisa, nome opcional, limite de tokens em Avançado) com Testar conexão e Salvar.
+  Sem conexões, a página mostra a galeria dos provedores mais usados.
+- **No Mapa mental:** com mais de uma conexão ativa, a caixa de chat mostra o seletor
+  **Modelo de IA** (a padrão já escolhida). A conexão usada fica em `MapaMental.opcoes.conexaoId`
+  e as ações de IA daquele mapa a reaproveitam (ou a padrão, se ela saiu).
+- **Chave:** cifrada (AES-256-GCM) em `IaConexao.apiKeyCifrada`, com chave mestra
   `IA_CHAVE_CIFRA` ou derivada de `SESSION_SECRET` (HKDF). Nunca volta para a tela: só os 4
-  últimos caracteres. Campo em branco mantém a chave salva; "Apagar chave salva" a remove.
-- **Precedência:** `resolverConfigIa(tenantId)` usa a configuração ativa da instituição; se não
-  houver, estiver desligada, com chave ilegível ou URL não liberada, usa a do servidor.
-- **SSRF:** URL própria só para hosts listados em `IA_HOSTS_PERMITIDOS` (vazio = nenhum), sem
-  usuário/senha na URL, conferida ao salvar e a cada uso. Provedores do catálogo com endereço
-  fixo ignoram URL informada.
-- **Auditoria:** `IA_CONFIG_SALVAR` e `IA_CONFIG_REMOVER` em `AuditLog`, com provedor, modelo e
-  se a chave foi alterada, mantida ou removida, nunca a chave.
+  últimos caracteres. Campo em branco mantém a chave salva (no mesmo provedor).
+- **Precedência:** `resolverConfigIa(tenantId, { conexaoId })` usa a conexão escolhida, senão a
+  padrão, senão a do servidor. Conexão desativada, incompleta, com chave ilegível ou URL não
+  liberada é ignorada.
+- **SSRF:** URL própria só para hosts em `IA_HOSTS_PERMITIDOS` (vazio = nenhum), sem usuário ou
+  senha na URL, conferida ao salvar e a cada uso.
+- **Auditoria:** `IA_CONEXAO_CRIAR`, `IA_CONEXAO_EDITAR`, `IA_CONEXAO_PADRAO` e
+  `IA_CONEXAO_EXCLUIR` em `AuditLog`, nunca com a chave.
 
 ## 4. Fontes do projeto
 

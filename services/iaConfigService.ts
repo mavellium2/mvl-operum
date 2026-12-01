@@ -2,14 +2,14 @@ import 'server-only'
 import prisma from '@/lib/prisma'
 import { cifrar, decifrar, finalDaChave } from '@/lib/ia/cifra'
 import { provedorDoCatalogo } from '@/lib/ia/catalogo'
-import { configDoAmbiente, resolverConfigIaComOrigem, validarUrlPropria, type OrigemConfigIa } from '@/lib/ia/config'
+import { configDoAmbiente, configDoRegistro, resolverConfigIaComOrigem, validarUrlPropria, type OrigemConfigIa } from '@/lib/ia/config'
 import { criarProvedor, rotuloProvedor } from '@/lib/ia/registro'
 import { ErroIa, type ConfigIa } from '@/lib/ia/tipos'
 import { registrarAcao } from '@/services/auditoriaService'
 
 /**
- * Provedor de IA da instituição (SDD mapa-mental-ia, fase 2; ADR-118). Só o administrador da
- * instituição lê e altera. A chave nunca volta para a tela: só os 4 últimos caracteres.
+ * Conexões de IA da instituição (SDD mapa-mental-ia, fase 2; ADR-118): várias por instituição,
+ * uma padrão. Só o administrador lê e altera. A chave nunca volta para a tela: só o final.
  */
 
 export interface SessaoAdmin { userId: string; tenantId: string; role: string }
@@ -25,50 +25,91 @@ function exigirAdmin(s: SessaoAdmin) {
   if (s.role !== 'admin') throw new IaConfigError('Só o administrador da instituição configura a inteligência artificial.', 403)
 }
 
+export interface ConexaoIaVisao {
+  id: string
+  nome: string
+  provedor: string
+  modelo: string
+  baseUrl: string | null
+  maxTokens: number | null
+  ativo: boolean
+  padrao: boolean
+  temChave: boolean
+  finalChave: string | null
+  ultimoTeste: { em: string; ok: boolean; erro: string | null } | null
+  atualizadoEm: string
+  atualizadoPor: string | null
+}
+
 export interface VisaoConfigIa {
-  /** Configuração salva da instituição (sem a chave). */
-  instituicao: { provedor: string; modelo: string; baseUrl: string | null; maxTokens: number | null; ativo: boolean; temChave: boolean; finalChave: string | null; atualizadoEm: string; atualizadoPor: string | null } | null
+  conexoes: ConexaoIaVisao[]
   /** Padrão do servidor (variáveis IA_*), sem a chave. */
   servidor: { provedor: string; rotulo: string; modelo: string } | null
-  /** O que está valendo agora para a instituição. */
-  emUso: { origem: OrigemConfigIa; rotulo: string; modelo: string } | null
+  /** O que o Mapa mental usa quando ninguém escolhe outra conexão. */
+  emUso: { origem: OrigemConfigIa; rotulo: string; modelo: string; nome?: string } | null
 }
 
 export async function obterConfigIa(s: SessaoAdmin): Promise<VisaoConfigIa> {
   exigirAdmin(s)
-  const r = await prisma.tenantIaConfig.findUnique({ where: { tenantId: s.tenantId } })
-  const autor = r?.atualizadoPorId ? await prisma.user.findFirst({ where: { id: r.atualizadoPorId, tenantId: s.tenantId }, select: { name: true } }) : null
+  const conexoes = await prisma.iaConexao.findMany({ where: { tenantId: s.tenantId }, orderBy: [{ padrao: 'desc' }, { createdAt: 'asc' }] })
+  const autores = new Map((await prisma.user.findMany({
+    where: { tenantId: s.tenantId, id: { in: [...new Set(conexoes.map(c => c.atualizadoPorId).filter((id): id is string => !!id))] } },
+    select: { id: true, name: true },
+  })).map(u => [u.id, u.name]))
   const servidor = configDoAmbiente()
   const emUso = await resolverConfigIaComOrigem(s.tenantId)
   return {
-    instituicao: r && {
-      provedor: r.provedor, modelo: r.modelo, baseUrl: r.baseUrl, maxTokens: r.maxTokens, ativo: r.ativo,
-      temChave: !!r.apiKeyCifrada, finalChave: r.apiKeyFinal, atualizadoEm: r.updatedAt.toISOString(), atualizadoPor: autor?.name ?? null,
-    },
+    conexoes: conexoes.map(c => ({
+      id: c.id, nome: c.nome, provedor: c.provedor, modelo: c.modelo, baseUrl: c.baseUrl, maxTokens: c.maxTokens, ativo: c.ativo, padrao: c.padrao,
+      temChave: !!c.apiKeyCifrada, finalChave: c.apiKeyFinal,
+      ultimoTeste: c.ultimoTesteEm ? { em: c.ultimoTesteEm.toISOString(), ok: !!c.ultimoTesteOk, erro: c.ultimoTesteErro } : null,
+      atualizadoEm: c.updatedAt.toISOString(), atualizadoPor: c.atualizadoPorId ? autores.get(c.atualizadoPorId) ?? null : null,
+    })),
     servidor: servidor && { provedor: servidor.provedor, rotulo: rotuloProvedor(servidor.provedor), modelo: servidor.modelo },
-    emUso: emUso && { origem: emUso.origem, rotulo: rotuloProvedor(emUso.config.provedor), modelo: emUso.config.modelo },
+    emUso: emUso && { origem: emUso.origem, rotulo: rotuloProvedor(emUso.config.provedor), modelo: emUso.config.modelo, nome: emUso.nome },
   }
 }
 
-export interface EntradaConfigIa {
+/** Opções de modelo para quem gera mapas (sem chaves): conexões ativas e o padrão do servidor. */
+export interface OpcaoModeloIa { id: string; nome: string; rotulo: string; modelo: string; padrao: boolean }
+export async function listarModelosIa(tenantId: string): Promise<OpcaoModeloIa[]> {
+  const conexoes = await prisma.iaConexao.findMany({ where: { tenantId, ativo: true }, orderBy: [{ padrao: 'desc' }, { createdAt: 'asc' }] }).catch(() => [])
+  const usaveis = conexoes.filter(c => configDoRegistro(c))
+  const opcoes: OpcaoModeloIa[] = usaveis.map(c => ({ id: c.id, nome: c.nome, rotulo: rotuloProvedor(c.provedor), modelo: c.modelo, padrao: c.padrao }))
+  const servidor = configDoAmbiente()
+  if (servidor && !opcoes.some(o => o.padrao)) opcoes.unshift({ id: '', nome: 'Padrão do servidor', rotulo: rotuloProvedor(servidor.provedor), modelo: servidor.modelo, padrao: true })
+  return opcoes
+}
+
+export interface EntradaConexaoIa {
+  /** Ausente = nova conexão. */
+  id?: string
+  nome?: string
   provedor: string
   modelo: string
-  /** undefined ou vazio = manter a chave salva. */
+  /** undefined ou vazio = manter a chave salva (se o provedor não mudou). */
   apiKey?: string
   /** true = apagar a chave salva. */
   removerChave?: boolean
   baseUrl?: string
   maxTokens?: number | null
-  ativo: boolean
+  ativo?: boolean
+}
+
+async function buscar(s: SessaoAdmin, id: string) {
+  const c = await prisma.iaConexao.findFirst({ where: { id, tenantId: s.tenantId } })
+  if (!c) throw new IaConfigError('Conexão de IA não encontrada.', 404)
+  return c
 }
 
 /** Valida a entrada e monta a configuração efetiva (com a chave salva, se a nova vier vazia). */
-async function montar(s: SessaoAdmin, e: EntradaConfigIa): Promise<{ config: ConfigIa; chaveNova: string | null; manterChave: boolean }> {
+async function montar(s: SessaoAdmin, e: EntradaConexaoIa) {
   const catalogo = provedorDoCatalogo(e.provedor)
   if (!catalogo) throw new IaConfigError('Escolha um provedor da lista.')
   const modelo = e.modelo.trim()
   if (!modelo) throw new IaConfigError('Informe o modelo.')
   if (modelo.length > 200) throw new IaConfigError('Nome de modelo longo demais.')
+  const nome = (e.nome?.trim() || `${catalogo.rotulo} · ${modelo}`).slice(0, 80)
   const baseUrl = e.baseUrl?.trim() || undefined
   if (catalogo.urlPersonalizada) {
     if (!baseUrl) throw new IaConfigError('Informe a URL do serviço.')
@@ -77,52 +118,82 @@ async function montar(s: SessaoAdmin, e: EntradaConfigIa): Promise<{ config: Con
   }
   const chaveNova = e.apiKey?.trim() || null
   if (chaveNova && chaveNova.length > 500) throw new IaConfigError('Chave de API longa demais.')
+  const existente = e.id ? await buscar(s, e.id) : null
+  // A chave salva só vale para o mesmo provedor.
+  const manterChave = !chaveNova && !e.removerChave && !!existente?.apiKeyCifrada && existente.provedor === catalogo.nome
   let chave = chaveNova ?? undefined
-  const manterChave = !chaveNova && !e.removerChave
   if (manterChave) {
-    const salvo = await prisma.tenantIaConfig.findUnique({ where: { tenantId: s.tenantId }, select: { apiKeyCifrada: true } })
-    if (salvo?.apiKeyCifrada) {
-      try { chave = decifrar(salvo.apiKeyCifrada) } catch { throw new IaConfigError('A chave salva não pôde ser lida (a chave de cifra do servidor mudou). Informe a chave de novo.') }
-    }
+    try { chave = decifrar(existente!.apiKeyCifrada!) } catch { throw new IaConfigError('A chave salva não pôde ser lida (a chave de cifra do servidor mudou). Informe a chave de novo.') }
   }
   if (catalogo.exigeChave && !chave) throw new IaConfigError(`Informe a chave de API do ${catalogo.rotulo}.`)
   const max = e.maxTokens ?? undefined
   if (max !== undefined && (!Number.isInteger(max) || max < 256 || max > 64000)) throw new IaConfigError('O limite de tokens deve ficar entre 256 e 64.000.')
-  return { config: { provedor: catalogo.nome, modelo, apiKey: chave, baseUrl: catalogo.urlPersonalizada ? baseUrl : undefined, maxTokens: max }, chaveNova, manterChave }
+  const config: ConfigIa = { provedor: catalogo.nome, modelo, apiKey: chave, baseUrl: catalogo.urlPersonalizada ? baseUrl : undefined, maxTokens: max }
+  return { config, nome, chaveNova, manterChave, existente }
 }
 
-export async function salvarConfigIa(s: SessaoAdmin, e: EntradaConfigIa) {
+export async function salvarConexaoIa(s: SessaoAdmin, e: EntradaConexaoIa) {
   exigirAdmin(s)
-  const { config, chaveNova, manterChave } = await montar(s, e)
+  const { config, nome, chaveNova, manterChave, existente } = await montar(s, e)
   const chaveCampos = chaveNova
     ? { apiKeyCifrada: cifrar(chaveNova), apiKeyFinal: finalDaChave(chaveNova) }
     : manterChave ? {} : { apiKeyCifrada: null, apiKeyFinal: null }
-  const dados = { provedor: config.provedor, modelo: config.modelo, baseUrl: config.baseUrl ?? null, maxTokens: config.maxTokens ?? null, ativo: e.ativo, atualizadoPorId: s.userId }
-  await prisma.tenantIaConfig.upsert({
-    where: { tenantId: s.tenantId },
-    create: { tenantId: s.tenantId, ...dados, ...chaveCampos },
-    update: { ...dados, ...chaveCampos },
+  const ativo = e.ativo ?? true
+  const dados = { nome, provedor: config.provedor, modelo: config.modelo, baseUrl: config.baseUrl ?? null, maxTokens: config.maxTokens ?? null, ativo, atualizadoPorId: s.userId }
+  // Mudou o que a conexão faz: o último teste não vale mais.
+  const mudou = !existente || chaveNova || !manterChave || existente.provedor !== config.provedor || existente.modelo !== config.modelo || existente.baseUrl !== (config.baseUrl ?? null)
+  const semTeste = mudou ? { ultimoTesteEm: null, ultimoTesteOk: null, ultimoTesteErro: null } : {}
+  let id = existente?.id
+  await prisma.$transaction(async tx => {
+    if (existente) {
+      await tx.iaConexao.update({ where: { id: existente.id }, data: { ...dados, ...chaveCampos, ...semTeste, ...(ativo ? {} : { padrao: false }) } })
+    } else {
+      const temPadrao = await tx.iaConexao.count({ where: { tenantId: s.tenantId, padrao: true } })
+      id = (await tx.iaConexao.create({ data: { tenantId: s.tenantId, ...dados, ...chaveCampos, padrao: ativo && !temPadrao }, select: { id: true } })).id
+    }
+    if (existente?.padrao && !ativo) await promoverPadrao(tx, s.tenantId)
   })
   // Auditoria sem a chave: só se ela mudou.
-  await registrarAcao({ tenantId: s.tenantId, userId: s.userId, action: 'IA_CONFIG_SALVAR', entity: 'Tenant', entityId: s.tenantId,
-    details: { provedor: config.provedor, modelo: config.modelo, baseUrl: config.baseUrl ?? null, ativo: e.ativo, chave: chaveNova ? 'alterada' : manterChave ? 'mantida' : 'removida' } })
+  await registrarAcao({ tenantId: s.tenantId, userId: s.userId, action: existente ? 'IA_CONEXAO_EDITAR' : 'IA_CONEXAO_CRIAR', entity: 'IaConexao', entityId: id,
+    details: { nome, provedor: config.provedor, modelo: config.modelo, baseUrl: config.baseUrl ?? null, ativo, chave: chaveNova ? 'alterada' : manterChave ? 'mantida' : 'sem chave' } })
   return obterConfigIa(s)
 }
 
-export async function removerConfigIa(s: SessaoAdmin) {
+type Tx = Parameters<Parameters<typeof prisma.$transaction>[0]>[0]
+/** Sem padrão (excluída ou desativada): a conexão ativa mais antiga vira a padrão. */
+async function promoverPadrao(tx: Tx, tenantId: string) {
+  const proxima = await tx.iaConexao.findFirst({ where: { tenantId, ativo: true, padrao: false }, orderBy: { createdAt: 'asc' }, select: { id: true } })
+  if (proxima && !(await tx.iaConexao.count({ where: { tenantId, padrao: true } }))) await tx.iaConexao.update({ where: { id: proxima.id }, data: { padrao: true } })
+}
+
+export async function definirPadraoIa(s: SessaoAdmin, id: string) {
   exigirAdmin(s)
-  await prisma.tenantIaConfig.deleteMany({ where: { tenantId: s.tenantId } })
-  await registrarAcao({ tenantId: s.tenantId, userId: s.userId, action: 'IA_CONFIG_REMOVER', entity: 'Tenant', entityId: s.tenantId })
+  const c = await buscar(s, id)
+  if (!c.ativo) throw new IaConfigError('Ative a conexão antes de torná-la padrão.')
+  await prisma.$transaction([
+    prisma.iaConexao.updateMany({ where: { tenantId: s.tenantId, padrao: true }, data: { padrao: false } }),
+    prisma.iaConexao.update({ where: { id }, data: { padrao: true } }),
+  ])
+  await registrarAcao({ tenantId: s.tenantId, userId: s.userId, action: 'IA_CONEXAO_PADRAO', entity: 'IaConexao', entityId: id, details: { nome: c.nome } })
+  return obterConfigIa(s)
+}
+
+export async function excluirConexaoIa(s: SessaoAdmin, id: string) {
+  exigirAdmin(s)
+  const c = await buscar(s, id)
+  await prisma.$transaction(async tx => {
+    await tx.iaConexao.delete({ where: { id } })
+    if (c.padrao) await promoverPadrao(tx, s.tenantId)
+  })
+  await registrarAcao({ tenantId: s.tenantId, userId: s.userId, action: 'IA_CONEXAO_EXCLUIR', entity: 'IaConexao', entityId: id, details: { nome: c.nome, provedor: c.provedor } })
   return obterConfigIa(s)
 }
 
 const LIMITE_TESTE_MS = 25_000
 
-/** Faz uma chamada mínima ao provedor com o que está no formulário (sem salvar). */
-export async function testarConfigIa(s: SessaoAdmin, e: EntradaConfigIa): Promise<{ ok: true; mensagem: string; ms: number } | { ok: false; mensagem: string }> {
-  exigirAdmin(s)
-  let config: ConfigIa
-  try { ({ config } = await montar(s, e)) } catch (err) { return { ok: false, mensagem: err instanceof Error ? err.message : 'Configuração inválida.' } }
+type ResultadoTeste = { ok: true; mensagem: string; ms: number } | { ok: false; mensagem: string }
+
+async function chamar(config: ConfigIa): Promise<ResultadoTeste> {
   const controle = new AbortController()
   const limite = setTimeout(() => controle.abort(), LIMITE_TESTE_MS)
   const inicio = Date.now()
@@ -141,4 +212,20 @@ export async function testarConfigIa(s: SessaoAdmin, e: EntradaConfigIa): Promis
   } finally {
     clearTimeout(limite)
   }
+}
+
+/** Testa o formulário (antes de salvar), sem gravar nada. */
+export async function testarEntradaIa(s: SessaoAdmin, e: EntradaConexaoIa): Promise<ResultadoTeste> {
+  exigirAdmin(s)
+  try { return await chamar((await montar(s, e)).config) } catch (err) { return { ok: false, mensagem: err instanceof Error ? err.message : 'Configuração inválida.' } }
+}
+
+/** Testa uma conexão salva e guarda o resultado no cartão. */
+export async function testarConexaoSalvaIa(s: SessaoAdmin, id: string) {
+  exigirAdmin(s)
+  const c = await buscar(s, id)
+  const config = configDoRegistro({ ...c, ativo: true })
+  const r: ResultadoTeste = config ? await chamar(config) : { ok: false, mensagem: 'A conexão está incompleta ou a URL não está liberada neste servidor. Edite e salve de novo.' }
+  await prisma.iaConexao.update({ where: { id }, data: { ultimoTesteEm: new Date(), ultimoTesteOk: r.ok, ultimoTesteErro: r.ok ? null : r.mensagem.slice(0, 500) } })
+  return { resultado: r, visao: await obterConfigIa(s) }
 }

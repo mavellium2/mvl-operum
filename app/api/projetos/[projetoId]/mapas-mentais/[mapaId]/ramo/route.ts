@@ -29,15 +29,15 @@ export async function POST(request: Request, { params }: { params: Promise<{ pro
   const sessao = await verifySession()
   const dados = corpo.safeParse(await request.json().catch(() => null))
   if (!dados.success) return NextResponse.json({ error: 'Pedido inválido.' }, { status: 400 })
-  const config = await resolverConfigIa(sessao.tenantId)
-  if (!config) return NextResponse.json({ error: 'A IA não está configurada neste ambiente.' }, { status: 503 })
-
   let provedor: ReturnType<typeof criarProvedor>
   let pedido: Awaited<ReturnType<typeof prepararAcaoRamo>>
   try {
-    provedor = criarProvedor(config)
-    pedido = await prepararAcaoRamo(sessao, projetoId, mapaId, dados.data)
     // O cliente sabe pela raiz: ali a resposta é o mapa inteiro.
+    pedido = await prepararAcaoRamo(sessao, projetoId, mapaId, dados.data)
+    // As ações usam a mesma conexão da geração do mapa (ou a padrão, se ela saiu).
+    const config = await resolverConfigIa(sessao.tenantId, { conexaoId: pedido.conexaoId })
+    if (!config) return NextResponse.json({ error: 'A IA não está configurada. Peça ao administrador para conectar um provedor em Administração → Inteligência artificial.' }, { status: 503 })
+    provedor = criarProvedor(config)
   } catch (e) {
     if (e instanceof SemPermissaoError) return NextResponse.json({ error: e.message }, { status: 403 })
     if (e instanceof MapaMentalError) return NextResponse.json({ error: e.message }, { status: e.status })
@@ -53,7 +53,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ pro
       const enviar = (e: EventoRamo) => { try { controller.enqueue(encoder.encode(JSON.stringify(e) + '\n')) } catch { /* cliente saiu */ } }
       let recebeu = false
       try {
-        const { mapaInteiro: _mapaInteiro, ...pedidoIa } = pedido
+        const { mapaInteiro: _mapaInteiro, conexaoId: _conexaoId, ...pedidoIa } = pedido
         for await (const pedaco of provedor.gerarTexto({ ...pedidoIa, signal: abortar.signal })) {
           recebeu = true
           enviar({ t: 'texto', v: pedaco })

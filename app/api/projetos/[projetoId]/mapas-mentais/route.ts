@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
 import { verifySession } from '@/lib/dal'
-import { resolverConfigIa } from '@/lib/ia/config'
+import { resolverConfigIaComOrigem } from '@/lib/ia/config'
 import { criarProvedor, rotuloProvedor } from '@/lib/ia/registro'
 import { ErroIa } from '@/lib/ia/tipos'
 import { SemPermissaoError } from '@/services/authz'
@@ -15,6 +15,8 @@ const corpo = z.object({
   estrutura: z.enum(['livre', 'eap', 'visao']).default('livre'),
   /** Pedido escrito pelo usuário (entrada principal, como no Mapify). */
   instrucoes: z.string().max(4000).optional(),
+  /** Conexão de IA escolhida no seletor de modelo; vazio = padrão. */
+  conexaoId: z.string().max(64).optional(),
 })
 
 /** Evento da geração em NDJSON (uma linha JSON por evento). */
@@ -34,14 +36,15 @@ export async function POST(request: Request, { params }: { params: Promise<{ pro
   const dados = corpo.safeParse(await request.json().catch(() => null))
   if (!dados.success) return NextResponse.json({ error: 'Pedido inválido.' }, { status: 400 })
 
-  const config = await resolverConfigIa(sessao.tenantId)
-  if (!config) return NextResponse.json({ error: 'A IA não está configurada neste ambiente.' }, { status: 503 })
+  const resolvido = await resolverConfigIaComOrigem(sessao.tenantId, { conexaoId: dados.data.conexaoId || null })
+  if (!resolvido) return NextResponse.json({ error: 'A IA não está configurada. Peça ao administrador para conectar um provedor em Administração → Inteligência artificial.' }, { status: 503 })
+  const config = resolvido.config
 
   let preparo: Awaited<ReturnType<typeof iniciarGeracao>>
   let provedor: ReturnType<typeof criarProvedor>
   try {
     provedor = criarProvedor(config)
-    preparo = await iniciarGeracao(sessao, projetoId, dados.data, provedor)
+    preparo = await iniciarGeracao(sessao, projetoId, { ...dados.data, conexaoId: resolvido.conexaoId }, provedor)
   } catch (e) {
     if (e instanceof SemPermissaoError) return NextResponse.json({ error: e.message }, { status: 403 })
     if (e instanceof MapaMentalError) return NextResponse.json({ error: e.message }, { status: e.status })

@@ -12,18 +12,21 @@ import FormNovoMapa, { type PedidoNovoMapa } from './FormNovoMapa'
 import { markdownParaArvore } from '@/lib/mapaMental/markdown'
 import { excluirMapaMentalAction, listarMapasMentaisAction, obterMapaMentalAction } from '@/app/actions/mapaMental'
 import type { FonteDisponivel, FonteUsada, MapaMentalResumo } from '@/services/mapaMentalService'
+import type { OpcaoModeloIa } from '@/services/iaConfigService'
 import type { EventoGeracao } from '@/app/api/projetos/[projetoId]/mapas-mentais/route'
 
 
 interface Aberto { id: string | null; markdown: string; fontes: FonteUsada[]; erro: string | null; situacao: MapaMentalResumo['situacao']; versao?: string }
 
-export default function MapaMentalTela({ projetoId, fontes, mapasIniciais, podeGerar, provedor }: {
+export default function MapaMentalTela({ projetoId, fontes, mapasIniciais, podeGerar, provedor, modelos = [] }: {
   projetoId: string
   fontes: FonteDisponivel[]
   mapasIniciais: MapaMentalResumo[]
   podeGerar: boolean
   /** Provedor configurado ("Anthropic (Claude) · modelo"); null = IA desligada. */
   provedor: string | null
+  /** Conexões de IA para o seletor de modelo (a padrão primeiro). */
+  modelos?: OpcaoModeloIa[]
 }) {
   const { toast } = useToast()
   const [mapas, setMapas] = useState(mapasIniciais)
@@ -200,11 +203,11 @@ export default function MapaMentalTela({ projetoId, fontes, mapasIniciais, podeG
             {botaoFoco}
           </div>
           {!provedor ? (
-            <div className="grid flex-1 place-items-center"><EmptyState heading="A IA não está configurada" subtext="Peça ao administrador para definir IA_PROVEDOR, IA_MODELO e IA_API_KEY no servidor. Qualquer provedor compatível pode ser usado (Claude, OpenAI, Gemini, Groq, OpenRouter, Ollama…)." /></div>
+            <div className="grid flex-1 place-items-center"><EmptyState heading="A IA não está configurada" subtext="Peça ao administrador da instituição para conectar um provedor (Claude, OpenAI, Gemini, Ollama…) em Administração → Inteligência artificial." /></div>
           ) : !podeGerar ? (
             <div className="grid flex-1 place-items-center"><EmptyState heading="Sem permissão para gerar mapas" subtext="Gerar mapas mentais exige a permissão de editar documentos do projeto." /></div>
           ) : (
-            <FormNovoMapa fontes={fontes} gerando={gerando} onGerar={p => void gerar(p)} />
+            <FormNovoMapa fontes={fontes} modelos={modelos} gerando={gerando} onGerar={p => void gerar(p)} />
           )}
         </div>
       ) : carregando || !raiz ? (

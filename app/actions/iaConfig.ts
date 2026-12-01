@@ -1,16 +1,19 @@
 'use server'
 import { z } from 'zod'
 import { verifySession } from '@/lib/dal'
-import { obterConfigIa, removerConfigIa, salvarConfigIa, testarConfigIa } from '@/services/iaConfigService'
+import { definirPadraoIa, excluirConexaoIa, obterConfigIa, salvarConexaoIa, testarConexaoSalvaIa, testarEntradaIa } from '@/services/iaConfigService'
 
+const id = z.string().min(1).max(64)
 const entrada = z.object({
+  id: id.optional(),
+  nome: z.string().max(80).optional(),
   provedor: z.string().min(1).max(60),
   modelo: z.string().max(200),
   apiKey: z.string().max(500).optional(),
   removerChave: z.boolean().optional(),
   baseUrl: z.string().max(500).optional(),
   maxTokens: z.number().int().nullable().optional(),
-  ativo: z.boolean(),
+  ativo: z.boolean().optional(),
 })
 const erro = (e: unknown, padrao: string) => ({ error: e instanceof z.ZodError ? 'Dados inválidos.' : e instanceof Error ? e.message : padrao })
 
@@ -19,17 +22,27 @@ export async function obterConfigIaAction() {
   catch (e) { return erro(e, 'Erro ao carregar a configuração de IA') }
 }
 
-export async function salvarConfigIaAction(dados: unknown) {
-  try { return { success: true as const, config: await salvarConfigIa(await verifySession(), entrada.parse(dados)) } }
-  catch (e) { return erro(e, 'Erro ao salvar a configuração de IA') }
+export async function salvarConexaoIaAction(dados: unknown) {
+  try { return { success: true as const, config: await salvarConexaoIa(await verifySession(), entrada.parse(dados)) } }
+  catch (e) { return erro(e, 'Erro ao salvar a conexão de IA') }
 }
 
-export async function removerConfigIaAction() {
-  try { return { success: true as const, config: await removerConfigIa(await verifySession()) } }
-  catch (e) { return erro(e, 'Erro ao remover a configuração de IA') }
+export async function definirPadraoIaAction(conexaoId: string) {
+  try { return { success: true as const, config: await definirPadraoIa(await verifySession(), id.parse(conexaoId)) } }
+  catch (e) { return erro(e, 'Erro ao definir a conexão padrão') }
 }
 
-export async function testarConfigIaAction(dados: unknown) {
-  try { return await testarConfigIa(await verifySession(), entrada.parse(dados)) }
+export async function excluirConexaoIaAction(conexaoId: string) {
+  try { return { success: true as const, config: await excluirConexaoIa(await verifySession(), id.parse(conexaoId)) } }
+  catch (e) { return erro(e, 'Erro ao excluir a conexão de IA') }
+}
+
+export async function testarEntradaIaAction(dados: unknown) {
+  try { return await testarEntradaIa(await verifySession(), entrada.parse(dados)) }
   catch (e) { return { ok: false as const, mensagem: erro(e, 'Erro ao testar a conexão').error } }
+}
+
+export async function testarConexaoSalvaIaAction(conexaoId: string) {
+  try { const r = await testarConexaoSalvaIa(await verifySession(), id.parse(conexaoId)); return { success: true as const, ...r } }
+  catch (e) { return erro(e, 'Erro ao testar a conexão') }
 }

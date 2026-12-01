@@ -173,6 +173,8 @@ export interface PedidoGeracao {
   detalhe: Detalhe
   estrutura: Estrutura
   instrucoes?: string
+  /** Conexão de IA usada (para as ações do mapa reaproveitarem). */
+  conexaoId?: string
 }
 
 /** Uma geração por usuário por vez; uma geração parada há mais de 10 min não bloqueia. */
@@ -201,7 +203,7 @@ export async function iniciarGeracao(s: SessaoAuthz, projectId: string, pedido: 
   const mapa = await prisma.mapaMental.create({
     data: {
       tenantId: s.tenantId, projectId, titulo: projeto.name.slice(0, 300), criadoPorId: s.userId,
-      fontes: usadas as unknown as object, opcoes: { detalhe: pedido.detalhe, estrutura: pedido.estrutura, instrucoes: pedido.instrucoes?.trim() || undefined },
+      fontes: usadas as unknown as object, opcoes: { detalhe: pedido.detalhe, estrutura: pedido.estrutura, instrucoes: pedido.instrucoes?.trim() || undefined, conexaoId: pedido.conexaoId || undefined },
       provedor: provedor.id, modelo: provedor.modelo,
     },
     select: { id: true },
@@ -295,9 +297,11 @@ export async function prepararAcaoRamo(s: SessaoAuthz, projectId: string, mapaId
   const todas = usadas.length ? await carregarFontes(s, projectId) : []
   const disponiveis = usadas.map(u => ({ u, f: todas.find(f => f.id === u.id) })).filter((x): x is { u: FonteUsada; f: NonNullable<typeof x.f> } => !!x.f)
   const { texto } = montarTextoDasFontes(disponiveis.map(({ u, f }) => ({ ref: u.ref, titulo: f.titulo, texto: f.texto })))
-  const pedidoOriginal = (mapa.opcoes as { instrucoes?: string } | null)?.instrucoes
+  const opcoesMapa = mapa.opcoes as { instrucoes?: string; conexaoId?: string } | null
+  const pedidoOriginal = opcoesMapa?.instrucoes
   return {
     mapaInteiro,
+    conexaoId: opcoesMapa?.conexaoId ?? null,
     sistema: mapaInteiro ? montarPromptSistemaMapa() : montarPromptSistemaRamo(),
     mensagens: [{ role: 'user' as const, content: montarPromptRamo({
       acao: entrada.acao, mapa: entrada.markdown, caminho: trilha.map(n => n.texto), ramo: ramoParaLista(trilha[trilha.length - 1]),

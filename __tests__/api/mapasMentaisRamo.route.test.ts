@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 const svc = vi.hoisted(() => ({ prepararAcaoRamo: vi.fn() }))
 vi.mock('server-only', () => ({}))
 // Sem configuração de IA da instituição: vale a do ambiente (IA_PROVEDOR).
-vi.mock('@/lib/prisma', () => ({ default: { tenantIaConfig: { findUnique: async () => null } } }))
+vi.mock('@/lib/prisma', () => ({ default: { iaConexao: { findMany: async () => [] } } }))
 vi.mock('@/lib/dal', () => ({ verifySession: vi.fn().mockResolvedValue({ userId: 'u', tenantId: 't', role: 'ADMIN' }) }))
 vi.mock('@/services/mapaMentalService', () => {
   class MapaMentalError extends Error { constructor(m: string, readonly status = 400) { super(m) } }

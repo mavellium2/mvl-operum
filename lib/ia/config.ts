@@ -6,19 +6,23 @@ import type { ConfigIa } from './tipos'
 
 /**
  * Configuração de IA usada por um tenant (SDD mapa-mental-ia, seção 3.3; ADR-118):
- * 1. a da instituição, cadastrada em Administração → Inteligência artificial;
- * 2. senão, a do servidor (variáveis IA_*).
+ * 1. a conexão pedida (ex.: a escolhida no Mapa mental), se ativa e válida;
+ * 2. senão, a conexão padrão da instituição (Administração → Inteligência artificial);
+ * 3. senão, a do servidor (variáveis IA_*).
  * `null` = IA desligada.
  */
 export type OrigemConfigIa = 'instituicao' | 'servidor'
 
 export interface RegistroTenantIa {
+  id?: string
+  nome?: string
   provedor: string
   modelo: string
   apiKeyCifrada: string | null
   baseUrl: string | null
   maxTokens: number | null
   ativo: boolean
+  padrao?: boolean
 }
 
 export function configDoAmbiente(env: NodeJS.ProcessEnv = process.env): ConfigIa | null {
@@ -73,22 +77,31 @@ export function configDoRegistro(r: RegistroTenantIa, env: NodeJS.ProcessEnv = p
   }
 }
 
-export async function resolverConfigIaComOrigem(
-  tenantId: string,
-  env: NodeJS.ProcessEnv = process.env,
-  carregar: (tenantId: string) => Promise<RegistroTenantIa | null> = id => prisma.tenantIaConfig.findUnique({ where: { tenantId: id } }),
-): Promise<{ config: ConfigIa; origem: OrigemConfigIa } | null> {
-  const registro = await carregar(tenantId).catch(() => null)
-  const daInstituicao = registro ? configDoRegistro(registro, env) : null
-  if (daInstituicao) return { config: daInstituicao, origem: 'instituicao' }
+export interface OpcoesResolver {
+  /** Conexão escolhida pelo usuário; se não puder ser usada, vale a padrão. */
+  conexaoId?: string | null
+  env?: NodeJS.ProcessEnv
+  /** Conexões ativas da instituição (injetável nos testes). */
+  carregar?: (tenantId: string) => Promise<RegistroTenantIa[]>
+}
+
+const carregarConexoes = (tenantId: string) => prisma.iaConexao.findMany({ where: { tenantId, ativo: true }, orderBy: { createdAt: 'asc' } })
+
+export async function resolverConfigIaComOrigem(tenantId: string, opcoes: OpcoesResolver = {}): Promise<{ config: ConfigIa; origem: OrigemConfigIa; conexaoId?: string; nome?: string } | null> {
+  const env = opcoes.env ?? process.env
+  const conexoes = await (opcoes.carregar ?? carregarConexoes)(tenantId).catch(() => [] as RegistroTenantIa[])
+  const candidatas = [
+    ...(opcoes.conexaoId ? conexoes.filter(c => c.id === opcoes.conexaoId) : []),
+    ...conexoes.filter(c => c.padrao),
+  ]
+  for (const c of candidatas) {
+    const config = configDoRegistro(c, env)
+    if (config) return { config, origem: 'instituicao', conexaoId: c.id, nome: c.nome }
+  }
   const doServidor = configDoAmbiente(env)
   return doServidor ? { config: doServidor, origem: 'servidor' } : null
 }
 
-export async function resolverConfigIa(
-  tenantId: string,
-  env: NodeJS.ProcessEnv = process.env,
-  carregar?: (tenantId: string) => Promise<RegistroTenantIa | null>,
-): Promise<ConfigIa | null> {
-  return (await resolverConfigIaComOrigem(tenantId, env, carregar))?.config ?? null
+export async function resolverConfigIa(tenantId: string, opcoes: OpcoesResolver = {}): Promise<ConfigIa | null> {
+  return (await resolverConfigIaComOrigem(tenantId, opcoes))?.config ?? null
 }

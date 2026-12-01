@@ -101,13 +101,16 @@ describe('mapaMentalService — edição e ações no ramo', () => {
     expect(prompt).toContain('- Entregas\n  - Motor')
     expect(prompt).toContain('<fonte ref="F1" titulo="Ata 2 – 10/11/2026">')
     expect(prompt).not.toContain('ref="F2"')
+    expect(pedido.conexaoId).toBeNull()
     expect(pedido.sistema).toMatch(/lista Markdown/)
   })
 
   it('na raiz, as ações valem para o mapa inteiro, com o pedido original; traduzir e pedido livre', async () => {
-    db.mapaMental.findFirst.mockResolvedValue({ situacao: 'PRONTO', fontes: [], opcoes: { instrucoes: 'Pizza de calabresa' } })
+    db.mapaMental.findFirst.mockResolvedValue({ situacao: 'PRONTO', fontes: [], opcoes: { instrucoes: 'Pizza de calabresa', conexaoId: 'c2' } })
     const regenerar = await prepararAcaoRamo(s, 'p', 'm1', { markdown: '# R\n## [x] A', alvo: '0', acao: 'regenerar' })
     expect(regenerar.mapaInteiro).toBe(true)
+    // As ações reaproveitam a conexão de IA usada na geração.
+    expect(regenerar.conexaoId).toBe('c2')
     expect(regenerar.sistema).toMatch(/a primeira linha é "# "/)
     expect(regenerar.mensagens[0].content).toContain('Pedido que originou o mapa: <pedido>Pizza de calabresa</pedido>')
     const traduzir = await prepararAcaoRamo(s, 'p', 'm1', { markdown: '# R\n## A', alvo: '0', acao: 'traduzir', idioma: 'es' })

@@ -43,3 +43,26 @@ describe('FormNovoMapa (caixa de chat)', () => {
     expect(onGerar).toHaveBeenCalledWith(expect.objectContaining({ fontes: ['ata:a1'] }))
   })
 })
+
+describe('FormNovoMapa — seletor de modelo (várias conexões de IA)', () => {
+  const modelos = [
+    { id: 'c1', nome: 'Claude', rotulo: 'Anthropic (Claude)', modelo: 'claude-sonnet-5-5', padrao: true },
+    { id: 'c2', nome: 'Gemini barato', rotulo: 'Google Gemini', modelo: 'gemini-2.5-flash', padrao: false },
+  ]
+  it('com uma conexão só, não mostra o seletor e usa a padrão', () => {
+    const onGerar = vi.fn()
+    render(<FormNovoMapa fontes={fontes} modelos={[modelos[0]]} gerando={false} onGerar={onGerar} />)
+    expect(screen.queryByRole('combobox', { name: 'Modelo de IA' })).not.toBeInTheDocument()
+    fireEvent.change(screen.getByLabelText('O que você quer mapear?'), { target: { value: 'x' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Gerar mapa' }))
+    expect(onGerar).toHaveBeenCalledWith(expect.objectContaining({ conexaoId: 'c1' }))
+  })
+  it('com várias, mostra o seletor com a padrão escolhida', () => {
+    const onGerar = vi.fn()
+    render(<FormNovoMapa fontes={fontes} modelos={modelos} gerando={false} onGerar={onGerar} />)
+    expect(screen.getByLabelText('Modelo de IA')).toBeInTheDocument()
+    fireEvent.change(screen.getByLabelText('O que você quer mapear?'), { target: { value: 'x' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Gerar mapa' }))
+    expect(onGerar).toHaveBeenCalledWith(expect.objectContaining({ conexaoId: 'c1' }))
+  })
+})

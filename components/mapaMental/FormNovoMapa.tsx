@@ -10,8 +10,9 @@ import Select from '@/components/ui/Select'
 import { FieldGroup, Textarea } from '@/components/ui/Field'
 import { DETALHES, ESTRUTURAS, type Detalhe, type Estrutura } from '@/lib/mapaMental/prompt'
 import type { FonteDisponivel } from '@/services/mapaMentalService'
+import type { OpcaoModeloIa } from '@/services/iaConfigService'
 
-export interface PedidoNovoMapa { fontes: string[]; detalhe: Detalhe; estrutura: Estrutura; instrucoes?: string }
+export interface PedidoNovoMapa { fontes: string[]; detalhe: Detalhe; estrutura: Estrutura; instrucoes?: string; conexaoId?: string }
 
 const EXEMPLO_PEDIDO = `Personagem: você é um gerente de projetos experiente.
 Ação: liste as tarefas necessárias para entregar o aplicativo da horta comunitária.
@@ -30,8 +31,10 @@ const SUGESTOES: { Icone: typeof Network; titulo: string; descricao: string; ped
     pedido: EXEMPLO_PEDIDO },
 ]
 
-export default function FormNovoMapa({ fontes, gerando, onGerar }: {
+export default function FormNovoMapa({ fontes, modelos = [], gerando, onGerar }: {
   fontes: FonteDisponivel[]
+  /** Conexões de IA da instituição: o seletor aparece quando há mais de uma. */
+  modelos?: OpcaoModeloIa[]
   gerando: boolean
   onGerar: (pedido: PedidoNovoMapa) => void
 }) {
@@ -39,6 +42,7 @@ export default function FormNovoMapa({ fontes, gerando, onGerar }: {
   const [detalhe, setDetalhe] = useState<Detalhe>('medio')
   const [estrutura, setEstrutura] = useState<Estrutura>('livre')
   const [pedido, setPedido] = useState('')
+  const [conexaoId, setConexaoId] = useState(() => (modelos.find(m => m.padrao) ?? modelos[0])?.id ?? '')
   const [docsAberto, setDocsAberto] = useState(false)
   const botaoDocs = useRef<HTMLButtonElement>(null)
   const campo = useRef<HTMLTextAreaElement>(null)
@@ -46,7 +50,7 @@ export default function FormNovoMapa({ fontes, gerando, onGerar }: {
   const pode = !gerando && (!!pedido.trim() || selecionadas.length > 0)
   const enviar = () => {
     if (!pode) return
-    onGerar({ fontes: selecionadas, detalhe, estrutura, instrucoes: pedido.trim() || undefined })
+    onGerar({ fontes: selecionadas, detalhe, estrutura, instrucoes: pedido.trim() || undefined, ...(conexaoId ? { conexaoId } : {}) })
   }
   const grupos = [...fontes.reduce((m, f) => m.set(f.grupo, [...(m.get(f.grupo) ?? []), f]), new Map<string, FonteDisponivel[]>())]
 
@@ -113,6 +117,13 @@ export default function FormNovoMapa({ fontes, gerando, onGerar }: {
               options={(Object.keys(DETALHES) as Detalhe[]).map(v => ({ value: v, label: DETALHES[v] }))} />
           </div>
           <span className="flex-1" />
+          {modelos.length > 1 && (
+            <div className="mm-pilula-select mm-pilula-select--modelo" title="Modelo de IA">
+              <Select compact searchable={false} ariaLabel="Modelo de IA" value={conexaoId} disabled={gerando}
+                onChange={v => setConexaoId(v)}
+                options={modelos.map(m => ({ value: m.id, label: m.nome, description: `${m.rotulo} · ${m.modelo}${m.padrao ? ' · padrão' : ''}`, icone: <Sparkles size={13} aria-hidden="true" /> }))} />
+            </div>
+          )}
           <GlassButton type="submit" variant="custom" className="mm-enviar" disabled={!pode} aria-label="Gerar mapa" title="Gerar mapa (Enter)">
             {gerando ? <span className="mm-enviar__girando" aria-hidden="true" /> : <ArrowUp size={18} strokeWidth={2.5} aria-hidden="true" />}
           </GlassButton>
