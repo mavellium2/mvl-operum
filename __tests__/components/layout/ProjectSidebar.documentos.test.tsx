@@ -55,6 +55,23 @@ describe('menu lateral do projeto — documentos', () => {
     route.pathname = '/projetos/p1/documentacao'
   })
 
+  it('fora da Documentação, clicar em "Documentação" só expande a lista, sem abrir tela; escolher um documento abre', () => {
+    route.pathname = '/projetos/p1/dashboard'
+    nav.push.mockClear(); nav.replace.mockClear()
+    render(<ProjectSidebar projetoId="p1" canManageMembers />)
+    const item = screen.getByRole('link', { name: 'Documentação' })
+    // fireEvent devolve false quando o clique teve o padrão cancelado (o link não navega).
+    expect(fireEvent.click(item)).toBe(false)
+    expect(nav.push).not.toHaveBeenCalled()
+    expect(item).toHaveAttribute('aria-expanded', 'true')
+    const documentos = screen.getByRole('navigation', { name: 'Documentos' })
+    expect(within(documentos).getByRole('button', { name: 'Canvas' })).not.toHaveAttribute('aria-current')
+    fireEvent.click(within(documentos).getByRole('button', { name: 'Canvas' }))
+    expect(nav.push).toHaveBeenCalledWith('/projetos/p1/documentacao?doc=canvas')
+    expect(nav.replace).not.toHaveBeenCalled()
+    route.pathname = '/projetos/p1/documentacao'
+  })
+
   it('Fotos e Vídeos e Apresentação Final e Vídeos ficam dentro da Documentação, não soltos no menu', () => {
     render(<ProjectSidebar projetoId="p1" canManageMembers />)
     const documentos = screen.getByRole('navigation', { name: 'Documentos' })

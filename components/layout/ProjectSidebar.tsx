@@ -29,15 +29,15 @@ export default function ProjectSidebar({ projetoId, projectName, canManageMember
     pathname === href || pathname.startsWith(href + '/') || (href === `/projetos/${projetoId}/documentacao` && (isAta || !!secaoArquivos))
   const docsHref = `/projetos/${projetoId}/documentacao`
   const naDocumentacao = isActive(docsHref)
-  // Clicar de novo em "Documentação" recolhe os documentos; volta a abrir ao clicar outra vez
-  // ou ao entrar de novo na Documentação vindo de outra tela.
-  const [docsRecolhidos, setDocsRecolhidos] = useState(false)
+  // Clicar em "Documentação" só expande ou recolhe a lista de documentos, sem abrir tela
+  // (ajustes de 01/12/2026); a tela abre ao escolher um documento. Entrar na Documentação
+  // por outro caminho (link, voltar do navegador) já mostra a lista aberta.
+  const [docsAbertos, setDocsAbertos] = useState(naDocumentacao)
   const [estavaNaDocumentacao, setEstavaNaDocumentacao] = useState(naDocumentacao)
   if (estavaNaDocumentacao !== naDocumentacao) {
     setEstavaNaDocumentacao(naDocumentacao)
-    if (!naDocumentacao) setDocsRecolhidos(false)
+    if (naDocumentacao) setDocsAbertos(true)
   }
-  const docsAbertos = naDocumentacao && !docsRecolhidos
 
   const navItems = [
     { href: `/projetos/${projetoId}/dashboard`, label: 'Dashboard', Icon: LayoutDashboard },
@@ -98,17 +98,17 @@ export default function ProjectSidebar({ projetoId, projectName, canManageMember
                 label={label}
                 active={isActive(href)}
                 expanded={documentacao ? docsAbertos : undefined}
-                onClick={documentacao && naDocumentacao ? event => { event.preventDefault(); setDocsRecolhidos(v => !v) } : undefined}
+                onClick={documentacao ? event => { event.preventDefault(); setDocsAbertos(v => !v) } : undefined}
               ><Icon /></SidebarNavLink>
               {/* Documentos logo abaixo do item Documentação, quando ele está aberto. */}
               {documentacao && permissions.has('documentos:ver') && docsAbertos && (
                 <DocumentSidebar
                   embedded
                   projetoId={projetoId}
-                  activeDoc={secaoArquivos?.slug ?? (isAta ? 'atas' : searchParams.get('doc') ?? 'stakeholder')}
+                  activeDoc={!naDocumentacao ? '' : secaoArquivos?.slug ?? (isAta ? 'atas' : searchParams.get('doc') ?? 'stakeholder')}
                   onSelect={doc => {
                     if (Object.values(SECOES_ARQUIVOS).some(s => s.slug === doc)) router.push(`/projetos/${projetoId}/${doc}`)
-                    else if (secaoArquivos || isAta) router.push(`/projetos/${projetoId}/documentacao?doc=${encodeURIComponent(doc)}`)
+                    else if (!naDocumentacao || secaoArquivos || isAta) router.push(`/projetos/${projetoId}/documentacao?doc=${encodeURIComponent(doc)}`)
                     else router.replace(`/projetos/${projetoId}/documentacao?doc=${encodeURIComponent(doc)}`)
                   }}
                 />
