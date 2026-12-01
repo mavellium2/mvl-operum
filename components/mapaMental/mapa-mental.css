@@ -26,7 +26,7 @@ body[data-operum-period='night'] .mm-no--2 { color: #e8e6f3; background: color-m
 .mm-alternar:focus-visible { outline: 2px solid #ad91d3; outline-offset: 2px; }
 .mm-alternar[aria-expanded='false'] { min-width: 22px; width: auto; padding: 0 5px; }
 
-.mm-controles { position: absolute; right: 14px; top: 14px; display: flex; gap: 6px; z-index: 2; padding: 3px; border-radius: 12px; background: color-mix(in srgb, var(--ap-surface, #fff) 85%, transparent); border: 1px solid var(--ap-border, #e2e8f0); }
+.mm-controles { position: absolute; right: 14px; bottom: 16px; display: flex; gap: 6px; z-index: 2; padding: 3px; border-radius: 12px; background: color-mix(in srgb, var(--ap-surface, #fff) 85%, transparent); border: 1px solid var(--ap-border, #e2e8f0); }
 .mm-zoom { min-width: 48px; text-align: center; font-size: 12px; color: var(--ap-muted, #64748b); align-self: center; }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -103,3 +103,20 @@ body[data-operum-period='night'] .mm-triar--descartado[aria-pressed='true'] { co
 .mm-assistente__acoes { display: flex; flex-wrap: wrap; gap: 6px; }
 .mm-assistente__pedido { display: flex; align-items: center; gap: 6px; }
 @media (prefers-reduced-transparency: reduce) { .mm-assistente { -webkit-backdrop-filter: none; backdrop-filter: none; background: var(--ap-surface, #fff); } }
+
+/* Tela do mapa: ocupa a área inteira da página; sem painel lateral. */
+.mm-tela { height: 100dvh; min-height: 520px; padding: 12px; box-sizing: border-box; }
+.mm-tela .mm-viewport { height: 100%; }
+/* Tela cheia: cobre a janela (inclusive o menu do Operum). */
+.mm-tela--foco { position: fixed; inset: 0; z-index: 60; padding: 0; min-height: 0; background: var(--ap-bg, #f4f5f8); }
+.mm-tela--foco .mm-viewport { border-radius: 0; }
+
+/* Barra fina sobre o mapa: seletor, desfazer, análise da equipe, salvamento, tela cheia. */
+.mm-topo { position: absolute; top: 12px; left: 12px; right: 12px; z-index: 3; display: flex; align-items: center; gap: 4px; min-width: 0;
+  padding: 4px 6px; border-radius: 14px; background: color-mix(in srgb, var(--ap-surface, #fff) 90%, transparent);
+  border: 1px solid var(--ap-border, #e2e8f0); box-shadow: 0 10px 28px -20px #25395466; -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }
+.mm-topo__divisor { width: 1px; height: 20px; margin: 0 4px; background: var(--ap-border, #e2e8f0); flex-shrink: 0; }
+.mm-topo__aviso { display: flex; align-items: center; min-width: 0; font-size: 12.5px; color: var(--ap-text, #1f2937); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mm-topo__triagem { display: flex; flex-direction: column; gap: 3px; width: 230px; min-width: 120px; padding: 0 4px; }
+@media (max-width: 1100px) { .mm-topo__detalhe { display: none; } .mm-topo__triagem { width: 140px; } }
+@media (prefers-reduced-transparency: reduce) { .mm-topo { -webkit-backdrop-filter: none; backdrop-filter: none; background: var(--ap-surface, #fff); } }

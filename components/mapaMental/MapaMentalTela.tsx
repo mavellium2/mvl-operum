@@ -1,11 +1,11 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { BrainCircuit, Plus, Square } from 'lucide-react'
+import { ArrowLeft, Maximize2, Minimize2, Square } from 'lucide-react'
 import GlassButton from '@/components/ui/GlassButton'
 import GlassCard from '@/components/ui/GlassCard'
-import AnimatedTrashButton from '@/components/ui/AnimatedTrashButton'
 import EmptyState from '@/components/ui/EmptyState'
+import SeletorMapas from './SeletorMapas'
 import { useToast } from '@/components/ui/Toast'
 import MapaMentalCanvas from './MapaMentalCanvas'
 import MapaMentalEditor from './MapaMentalEditor'
@@ -15,8 +15,6 @@ import { excluirMapaMentalAction, listarMapasMentaisAction, obterMapaMentalActio
 import type { FonteDisponivel, FonteUsada, MapaMentalResumo } from '@/services/mapaMentalService'
 import type { EventoGeracao } from '@/app/api/projetos/[projetoId]/mapas-mentais/route'
 
-const SITUACAO: Record<MapaMentalResumo['situacao'], string> = { GERANDO: 'Gerando', PRONTO: 'Pronto', ERRO: 'Com erro', CANCELADO: 'Cancelado' }
-const fmt = (iso: string) => new Date(iso).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })
 
 interface Aberto { id: string | null; markdown: string; fontes: FonteUsada[]; erro: string | null; situacao: MapaMentalResumo['situacao']; versao?: string }
 
@@ -128,88 +126,102 @@ export default function MapaMentalTela({ projetoId, fontes, mapasIniciais, podeG
   const raiz = useMemo(() => aberto ? markdownParaArvore(aberto.markdown, gerando ? 'Lendo as fontes…' : 'Mapa mental') : null, [aberto, gerando])
   const titulosFontes = useMemo(() => Object.fromEntries((aberto?.fontes ?? []).map(f => [f.ref, f.titulo])), [aberto?.fontes])
 
-  return (
-    <div className="flex h-[calc(100dvh-7rem)] min-h-[520px] gap-4 p-4">
-      <GlassCard as="div" role="complementary" className="flex w-72 shrink-0 flex-col overflow-hidden" aria-label="Mapas mentais do projeto">
-        <div className="flex items-center justify-between gap-2 border-b border-[var(--ap-border,#e2e8f0)] p-4">
-          <h1 className="flex items-center gap-2 text-base font-semibold text-[var(--ap-text,#1f2937)]"><BrainCircuit size={18} aria-hidden="true" /> Mapas mentais</h1>
-          {podeGerar && provedor && (
-            <GlassButton variant="primary" className="glass-button--small" onClick={() => { setModo('novo'); setAberto(null) }} disabled={gerando} aria-pressed={modo === 'novo'}>
-              <Plus size={15} aria-hidden="true" /> Novo
-            </GlassButton>
-          )}
-        </div>
-        <ul className="flex-1 space-y-1 overflow-y-auto p-2">
-          {mapas.length === 0 && <li className="p-3 text-sm text-[var(--ap-muted,#64748b)]">Nenhum mapa ainda.</li>}
-          {mapas.map(m => {
-            const ativo = modo === 'mapa' && aberto?.id === m.id
-            return (
-              <li key={m.id} className="flex items-center gap-1">
-                <GlassButton variant="custom" onClick={() => void abrir(m.id)} disabled={gerando} aria-current={ativo || undefined}
-                  className={`flex-1 rounded-xl px-3 py-2 text-left transition-colors hover:bg-[var(--ap-glow,#ede9fe)] ${ativo ? 'bg-[var(--ap-glow,#ede9fe)]' : ''}`}>
-                  <span className="block truncate text-sm font-medium text-[var(--ap-text,#1f2937)]">{m.titulo}</span>
-                  <span className="block text-xs text-[var(--ap-muted,#64748b)]">{fmt(m.createdAt)}{m.criadoPor ? ` · ${m.criadoPor}` : ''}{m.situacao !== 'PRONTO' ? ` · ${SITUACAO[m.situacao]}` : ''}</span>
-                </GlassButton>
-                {podeGerar && <AnimatedTrashButton effect="button" label={`Excluir o mapa "${m.titulo}"`} disabled={gerando} onDelete={() => excluir(m.id)} />}
-              </li>
-            )
-          })}
-        </ul>
-      </GlassCard>
+  // Tela cheia: o mapa cobre a janela (esconde o menu do Operum) e o navegador entra em tela
+  // cheia na página inteira, para os menus em portal (seletor, idiomas) continuarem visíveis.
+  const [foco, setFoco] = useState(false)
+  useEffect(() => {
+    const sair = () => { if (!document.fullscreenElement) setFoco(false) }
+    document.addEventListener('fullscreenchange', sair)
+    return () => document.removeEventListener('fullscreenchange', sair)
+  }, [])
+  useEffect(() => {
+    if (!foco) return
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape' && !document.fullscreenElement && !e.defaultPrevented) setFoco(false) }
+    document.addEventListener('keydown', esc)
+    return () => document.removeEventListener('keydown', esc)
+  }, [foco])
+  const alternarFoco = () => {
+    if (foco) { setFoco(false); if (document.fullscreenElement) void document.exitFullscreen().catch(() => {}) }
+    else { setFoco(true); void document.documentElement.requestFullscreen?.().catch(() => {}) }
+  }
 
-      <section className="flex min-w-0 flex-1 flex-col gap-3" aria-label="Mapa mental">
-        {modo === 'novo' ? (
-          !provedor ? (
-            <GlassCard className="p-6">
+  const tituloAtual = modo === 'novo' ? 'Novo mapa' : mapas.find(m => m.id === aberto?.id)?.titulo ?? (gerando ? 'Gerando…' : 'Mapa mental')
+  const seletor = (
+    <SeletorMapas
+      mapas={mapas} atualId={modo === 'mapa' ? aberto?.id ?? null : null} titulo={tituloAtual} bloqueado={gerando}
+      podeCriar={podeGerar && !!provedor && modo !== 'novo'}
+      onAbrir={id => void abrir(id)} onNovo={() => { setModo('novo'); setAberto(null) }}
+      onExcluir={podeGerar ? excluir : undefined}
+    />
+  )
+  const botaoFoco = (
+    <GlassButton variant="icon" className="h-8 w-8" aria-pressed={foco} aria-label={foco ? 'Sair da tela cheia' : 'Tela cheia'} title={foco ? 'Sair da tela cheia (Esc)' : 'Tela cheia'} onClick={alternarFoco}>
+      {foco ? <Minimize2 size={15} aria-hidden="true" /> : <Maximize2 size={15} aria-hidden="true" />}
+    </GlassButton>
+  )
+  const aviso_ = gerando ? `Gerando com ${provedor ?? 'a IA'}… os ramos aparecem conforme chegam.${aviso ? ` ${aviso}` : ''}`
+    : aberto?.erro ? `A geração falhou: ${aberto.erro}`
+    : aberto?.situacao === 'CANCELADO' ? 'Geração cancelada: o mapa mostra só o que chegou.'
+    : aviso
+
+  return (
+    <section className={`mm-tela ${foco ? 'mm-tela--foco' : ''}`} aria-label="Mapa mental">
+      {modo === 'novo' ? (
+        <GlassCard className="flex h-full min-h-0 flex-col overflow-hidden">
+          <div className="flex items-center gap-2 border-b border-[var(--ap-border,#e2e8f0)] px-3 py-2">
+            {seletor}
+            {mapas.length > 0 && (
+              <GlassButton variant="ghost" className="glass-button--small" onClick={() => void abrir(mapas[0].id)}><ArrowLeft size={14} aria-hidden="true" /> Voltar ao mapa</GlassButton>
+            )}
+            <span className="flex-1" />
+            {botaoFoco}
+          </div>
+          <div className="min-h-0 flex-1">
+            {!provedor ? (
               <EmptyState heading="A IA não está configurada" subtext="Peça ao administrador para definir IA_PROVEDOR, IA_MODELO e IA_API_KEY no servidor. Qualquer provedor compatível pode ser usado (Claude, OpenAI, Gemini, Groq, OpenRouter, Ollama…)." />
-            </GlassCard>
-          ) : !podeGerar ? (
-            <GlassCard className="p-6"><EmptyState heading="Sem permissão para gerar mapas" subtext="Gerar mapas mentais exige a permissão de editar documentos do projeto." /></GlassCard>
-          ) : (
-            <GlassCard className="min-h-0 flex-1 overflow-hidden">
-              <FormNovoMapa fontes={fontes} provedor={provedor} gerando={gerando} onGerar={p => void gerar(p)} />
-            </GlassCard>
-          )
-        ) : (
-          <>
-            {(gerando || aviso || aberto?.erro || aberto?.situacao === 'CANCELADO') && (
-              <div role="status" className="flex items-center gap-3 rounded-2xl border border-[var(--ap-border,#e2e8f0)] bg-[var(--ap-surface,#fff)] px-4 py-2 text-sm text-[var(--ap-text,#1f2937)]">
-                <span className="flex-1">
-                  {gerando ? `Gerando o mapa com ${provedor ?? 'a IA'}… os ramos aparecem conforme chegam.`
-                    : aberto?.erro ? `A geração falhou: ${aberto.erro}`
-                    : aberto?.situacao === 'CANCELADO' ? 'Geração cancelada: o mapa mostra só o que chegou.'
-                    : aviso}
-                  {gerando && aviso ? ` ${aviso}` : ''}
-                </span>
-                {gerando && (
-                  <GlassButton variant="danger" className="glass-button--small" onClick={() => cancelar.current?.abort()}>
-                    <Square size={13} aria-hidden="true" /> Cancelar
-                  </GlassButton>
-                )}
-              </div>
-            )}
-            {carregando || !raiz ? (
-              <GlassCard className="grid flex-1 place-items-center text-sm text-[var(--ap-muted,#64748b)]">{carregando ? 'Abrindo o mapa…' : 'Escolha um mapa na lista.'}</GlassCard>
+            ) : !podeGerar ? (
+              <EmptyState heading="Sem permissão para gerar mapas" subtext="Gerar mapas mentais exige a permissão de editar documentos do projeto." />
             ) : (
-              !gerando && podeGerar && aberto?.id && aberto.versao ? (
-                <MapaMentalEditor
-                  key={`${aberto.id}:${aberto.versao}`}
-                  projetoId={projetoId}
-                  mapaId={aberto.id}
-                  markdownInicial={aberto.markdown}
-                  versaoInicial={aberto.versao}
-                  titulosFontes={titulosFontes}
-                  provedor={provedor}
-                  onTituloAlterado={titulo => setMapas(ms => ms.map(m => (m.id === aberto.id ? { ...m, titulo } : m)))}
-                  onRecarregar={() => void abrir(aberto.id!)}
-                />
-              ) : (
-                <MapaMentalCanvas key={aberto?.id ?? 'gerando'} raiz={raiz} titulosFontes={titulosFontes} gerando={gerando} className="flex-1" />
-              )
+              <FormNovoMapa fontes={fontes} provedor={provedor} gerando={gerando} onGerar={p => void gerar(p)} />
             )}
-          </>
-        )}
-      </section>
-    </div>
+          </div>
+        </GlassCard>
+      ) : carregando || !raiz ? (
+        <GlassCard className="flex h-full flex-col">
+          <div className="flex items-center gap-2 px-3 py-2">{seletor}<span className="flex-1" />{botaoFoco}</div>
+          <p className="grid flex-1 place-items-center text-sm text-[var(--ap-muted,#64748b)]">{carregando ? 'Abrindo o mapa…' : 'Escolha um mapa.'}</p>
+        </GlassCard>
+      ) : !gerando && podeGerar && aberto?.id && aberto.versao ? (
+        <MapaMentalEditor
+          key={`${aberto.id}:${aberto.versao}`}
+          projetoId={projetoId}
+          mapaId={aberto.id}
+          markdownInicial={aberto.markdown}
+          versaoInicial={aberto.versao}
+          titulosFontes={titulosFontes}
+          provedor={provedor}
+          cabecalho={seletor}
+          extras={botaoFoco}
+          aviso={aviso_ || undefined}
+          onTituloAlterado={titulo => setMapas(ms => ms.map(m => (m.id === aberto.id ? { ...m, titulo } : m)))}
+          onRecarregar={() => void abrir(aberto.id!)}
+        />
+      ) : (
+        <div className="relative h-full">
+          <MapaMentalCanvas key={aberto?.id ?? 'gerando'} raiz={raiz} titulosFontes={titulosFontes} gerando={gerando} className="h-full" />
+          <div className="mm-topo">
+            {seletor}
+            {aviso_ && <span role="status" className="mm-topo__aviso">{aviso_}</span>}
+            {gerando && (
+              <GlassButton variant="danger" className="glass-button--small" onClick={() => cancelar.current?.abort()}>
+                <Square size={13} aria-hidden="true" /> Cancelar
+              </GlassButton>
+            )}
+            <span className="flex-1" />
+            {botaoFoco}
+          </div>
+        </div>
+      )}
+    </section>
   )
 }

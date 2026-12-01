@@ -1,0 +1,45 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+const acoes = vi.hoisted(() => ({
+  listarMapasMentaisAction: vi.fn(), obterMapaMentalAction: vi.fn(), excluirMapaMentalAction: vi.fn(), salvarMapaMentalAction: vi.fn(),
+}))
+vi.mock('@/app/actions/mapaMental', () => acoes)
+vi.mock('@/components/ui/Toast', () => ({ useToast: () => ({ toast: vi.fn() }) }))
+import MapaMentalTela from '@/components/mapaMental/MapaMentalTela'
+
+const mapas = [
+  { id: 'm1', titulo: 'Pizza de calabresa', situacao: 'PRONTO' as const, criadoPor: 'Ana', createdAt: '2026-12-01T12:00:00.000Z', provedor: 'fake', modelo: '' },
+  { id: 'm2', titulo: 'App da horta', situacao: 'PRONTO' as const, criadoPor: 'Ana', createdAt: '2026-11-30T12:00:00.000Z', provedor: 'fake', modelo: '' },
+]
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  acoes.obterMapaMentalAction.mockImplementation(async (_p: string, id: string) => ({
+    success: true,
+    mapa: { ...mapas.find(m => m.id === id)!, markdown: `# ${mapas.find(m => m.id === id)!.titulo}\n## Massa\n`, versao: '2026-12-01T12:00:00.000Z', erro: null, fontes: [], opcoes: { detalhe: 'medio', estrutura: 'livre' } },
+  }))
+})
+
+describe('MapaMentalTela', () => {
+  it('sem painel lateral: o seletor no topo mostra o mapa atual e troca pela lista', async () => {
+    render(<MapaMentalTela projetoId="p" fontes={[]} mapasIniciais={mapas} podeGerar provedor="Exemplo" />)
+    await waitFor(() => expect(screen.getByText('Massa')).toBeInTheDocument())
+    expect(screen.queryByRole('complementary')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /Pizza de calabresa/ }))
+    expect(screen.getByRole('dialog', { name: 'Mapas mentais do projeto' })).toBeInTheDocument()
+    fireEvent.click(screen.getByText('App da horta'))
+    await waitFor(() => expect(acoes.obterMapaMentalAction).toHaveBeenLastCalledWith('p', 'm2'))
+  })
+
+  it('Novo mapa abre o formulário com "Voltar ao mapa"; tela cheia cobre a janela', async () => {
+    const { container } = render(<MapaMentalTela projetoId="p" fontes={[]} mapasIniciais={mapas} podeGerar provedor="Exemplo" />)
+    await waitFor(() => expect(screen.getByText('Massa')).toBeInTheDocument())
+    fireEvent.click(screen.getByRole('button', { name: 'Tela cheia' }))
+    expect(container.querySelector('.mm-tela')).toHaveClass('mm-tela--foco')
+    fireEvent.click(screen.getByRole('button', { name: 'Sair da tela cheia' }))
+    expect(container.querySelector('.mm-tela')).not.toHaveClass('mm-tela--foco')
+    fireEvent.click(screen.getByRole('button', { name: /Novo mapa/ }))
+    expect(screen.getByLabelText('O que você quer mapear?')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Voltar ao mapa/ })).toBeInTheDocument()
+  })
+})

@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { ArrowUp, Ban, CircleCheck, CornerDownRight, EyeOff, Languages, ListPlus, ListTree, MessageSquareText, Pencil, Plus, Redo2, RefreshCw, Shrink, Sparkles, Square, Trash2, Undo2 } from 'lucide-react'
 import Select from '@/components/ui/Select'
 import { Input } from '@/components/ui/Field'
@@ -18,6 +18,8 @@ import type { NoPosicionado } from '@/lib/mapaMental/layout'
 import type { EventoRamo } from '@/app/api/projetos/[projetoId]/mapas-mentais/[mapaId]/ramo/route'
 
 const LIMITE_HISTORICO = 100
+/** Barra do topo e assistente embaixo: o mapa se ajusta ao espaço entre elas. */
+const MARGENS_EDITOR = { topo: 64, base: 140 }
 const ESPERA_SALVAR_MS = 1200
 
 type Salvamento = 'salvo' | 'pendente' | 'salvando' | 'erro' | 'conflito'
@@ -41,7 +43,7 @@ function ids(no: NoMapa, saida = new Set<string>()): Set<string> {
   return saida
 }
 
-export default function MapaMentalEditor({ projetoId, mapaId, markdownInicial, versaoInicial, titulosFontes, provedor, onTituloAlterado, onRecarregar }: {
+export default function MapaMentalEditor({ projetoId, mapaId, markdownInicial, versaoInicial, titulosFontes, provedor, onTituloAlterado, onRecarregar, cabecalho, extras, aviso }: {
   projetoId: string
   mapaId: string
   markdownInicial: string
@@ -52,6 +54,11 @@ export default function MapaMentalEditor({ projetoId, mapaId, markdownInicial, v
   onTituloAlterado?: (titulo: string) => void
   /** Recarrega o mapa do servidor (depois de um conflito de edição). */
   onRecarregar?: () => void
+  /** Início da barra do topo (seletor de mapas). */
+  cabecalho?: ReactNode
+  /** Fim da barra do topo (tela cheia). */
+  extras?: ReactNode
+  aviso?: string
 }) {
   const { toast } = useToast()
   const [estado, setEstado] = useState<{ arvore: NoMapa; passado: NoMapa[]; futuro: NoMapa[] }>(() => ({ arvore: comIdsEstaveis(markdownParaArvore(markdownInicial)), passado: [], futuro: [] }))
@@ -288,45 +295,51 @@ export default function MapaMentalEditor({ projetoId, mapaId, markdownInicial, v
   const noIa = ia ? buscar(arvore, ia.noId) : null
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-2">
-      <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-[var(--ap-border,#e2e8f0)] bg-[var(--ap-surface,#fff)] px-3 py-1.5 text-sm text-[var(--ap-text,#1f2937)]">
+    <div className="relative h-full">
+      {/* Barra fina sobre o mapa (no lugar do cabeçalho e do painel lateral): o mapa ocupa a área toda. */}
+      <div className="mm-topo">
+        {cabecalho}
+        <span className="mm-topo__divisor" aria-hidden="true" />
         <GlassButton variant="icon" className="h-8 w-8" aria-label="Desfazer (Ctrl+Z)" title="Desfazer (Ctrl+Z)" disabled={!estado.passado.length || !!ia} onClick={desfazer}><Undo2 size={15} aria-hidden="true" /></GlassButton>
         <GlassButton variant="icon" className="h-8 w-8" aria-label="Refazer (Ctrl+Shift+Z)" title="Refazer (Ctrl+Shift+Z)" disabled={!estado.futuro.length || !!ia} onClick={refazer}><Redo2 size={15} aria-hidden="true" /></GlassButton>
-        <span className="mx-1 h-5 w-px bg-[var(--ap-border,#e2e8f0)]" aria-hidden="true" />
+        <span className="mm-topo__divisor" aria-hidden="true" />
         {ia ? (
-          <span role="status" className="flex flex-1 items-center gap-2">
+          <span role="status" className="mm-topo__aviso">
             {ia.mapaInteiro ? `${ROTULO_MAPA[ia.acao] ?? ACOES_RAMO[ia.acao]}: a IA está refazendo o mapa…` : `${ACOES_RAMO[ia.acao]} com IA: “${noIa?.texto}”…`}
-            <GlassButton variant="danger" className="glass-button--small" onClick={() => cancelarIa.current?.abort()}><Square size={12} aria-hidden="true" /> Cancelar</GlassButton>
+            <GlassButton variant="danger" className="glass-button--small ml-2" onClick={() => cancelarIa.current?.abort()}><Square size={12} aria-hidden="true" /> Cancelar</GlassButton>
           </span>
+        ) : aviso ? (
+          <span role="status" className="mm-topo__aviso">{aviso}</span>
         ) : (
-          <span className="flex min-w-0 flex-1 items-center gap-3">
-            <span className="flex min-w-[180px] flex-1 flex-col gap-1" title="Clique num tópico e marque se ele entra no projeto (M) ou se será descartado (D).">
-              <span className="text-xs text-[var(--ap-muted,#64748b)]">
-                Análise da equipe: <strong className="text-[var(--ap-text,#1f2937)]">{triagem.aceitos + triagem.descartados} de {triagem.total}</strong>
-                {' '}· {triagem.aceitos} {triagem.aceitos === 1 ? 'entra' : 'entram'} no projeto · {triagem.descartados} {triagem.descartados === 1 ? 'descartado' : 'descartados'}
-              </span>
-              <span className="mm-triagem" role="progressbar" aria-label="Tópicos analisados" aria-valuemin={0} aria-valuemax={triagem.total} aria-valuenow={triagem.aceitos + triagem.descartados}>
-                <span className="mm-triagem__aceitos" style={{ width: `${triagem.total ? (triagem.aceitos / triagem.total) * 100 : 0}%` }} />
-                <span className="mm-triagem__descartados" style={{ width: `${triagem.total ? (triagem.descartados / triagem.total) * 100 : 0}%` }} />
-              </span>
+          <span className="mm-topo__triagem" title={`Análise da equipe: ${triagem.aceitos + triagem.descartados} de ${triagem.total} tópicos (${triagem.aceitos} entram no projeto, ${triagem.descartados} descartados). Clique num tópico e use M ou D.`}>
+            <span className="text-xs text-[var(--ap-muted,#64748b)]">
+              Análise: <strong className="text-[var(--ap-text,#1f2937)]">{triagem.aceitos + triagem.descartados} de {triagem.total}</strong>
+              <span className="mm-topo__detalhe"> · {triagem.aceitos} {triagem.aceitos === 1 ? 'entra' : 'entram'} · {triagem.descartados} {triagem.descartados === 1 ? 'descartado' : 'descartados'}</span>
             </span>
-            <GlassButton variant="ghost" className="glass-button--small" aria-pressed={ocultarDescartados} disabled={!triagem.descartados && !ocultarDescartados}
-              onClick={() => setOcultarDescartados(v => !v)}>
-              <EyeOff size={14} aria-hidden="true" /> {ocultarDescartados ? 'Mostrar descartados' : 'Ocultar descartados'}
-            </GlassButton>
+            <span className="mm-triagem" role="progressbar" aria-label="Tópicos analisados pela equipe" aria-valuemin={0} aria-valuemax={100} aria-valuenow={triagem.total ? Math.round(((triagem.aceitos + triagem.descartados) / triagem.total) * 100) : 0}>
+              <span className="mm-triagem__aceitos" style={{ width: `${triagem.total ? (triagem.aceitos / triagem.total) * 100 : 0}%` }} />
+              <span className="mm-triagem__descartados" style={{ width: `${triagem.total ? (triagem.descartados / triagem.total) * 100 : 0}%` }} />
+            </span>
           </span>
         )}
-        <span role="status" className={`text-xs ${salvamento === 'erro' || salvamento === 'conflito' ? 'text-red-600' : 'text-[var(--ap-muted,#64748b)]'}`}>
+        <GlassButton variant="icon" className="h-8 w-8" aria-pressed={ocultarDescartados} disabled={!triagem.descartados && !ocultarDescartados}
+          aria-label={ocultarDescartados ? 'Mostrar descartados' : 'Ocultar descartados'} title={ocultarDescartados ? 'Mostrar descartados' : 'Ocultar descartados'}
+          onClick={() => setOcultarDescartados(v => !v)}>
+          <EyeOff size={15} aria-hidden="true" />
+        </GlassButton>
+        <span className="flex-1" />
+        <span role="status" className={`whitespace-nowrap text-xs ${salvamento === 'erro' || salvamento === 'conflito' ? 'text-red-600' : 'text-[var(--ap-muted,#64748b)]'}`}>
           {TEXTO_SALVAMENTO[salvamento]}
         </span>
         {salvamento === 'conflito' && onRecarregar && <GlassButton variant="ghost" className="glass-button--small" onClick={onRecarregar}>Recarregar</GlassButton>}
         {salvamento === 'erro' && <GlassButton variant="ghost" className="glass-button--small" onClick={() => { setFalha(null); void salvar(markdown) }}>Tentar de novo</GlassButton>}
+        {extras}
       </div>
-      <div className="relative flex min-h-0 flex-1 flex-col">
       <MapaMentalCanvas
         raiz={visivel}
         titulosFontes={titulosFontes}
-        className="flex-1"
+        className="h-full"
+        margens={MARGENS_EDITOR}
         edicao={{
           selecionado, onSelecionar: setSelecionado,
           editando, onEditar: setEditando,
@@ -359,7 +372,6 @@ export default function MapaMentalEditor({ projetoId, mapaId, markdownInicial, v
           </div>
         </form>
       )}
-      </div>
     </div>
   )
 }

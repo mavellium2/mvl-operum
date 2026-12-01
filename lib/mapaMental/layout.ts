@@ -67,7 +67,7 @@ function montarCaixas(raiz: NoMapa, medir: MedirTexto, recolhidos: ReadonlySet<s
     const recolhido = recolhidos.has(no.id) && no.filhos.length > 0
     const filhos = recolhido ? [] : no.filhos.map(f => criar(f, nivel + 1))
     // A marca de triagem (✓) ocupa espaço ao lado do texto.
-    const medida = medir(no.situacao === 'aceito' ? `✓ ${no.texto}` : no.texto, nivel)
+    const medida = medir(no.situacao === 'aceito' ? `✓✓ ${no.texto}` : no.texto, nivel)
     const somaFilhos = filhos.reduce((s, f) => s + f.altura, 0) + Math.max(0, filhos.length - 1) * gapY(nivel + 1)
     return { no, nivel, medida, filhos, altura: Math.max(medida.h, somaFilhos), recolhido }
   }

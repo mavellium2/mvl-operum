@@ -63,7 +63,10 @@ export interface EdicaoCanvas {
 
 const MOVER_MIN = 6
 
-export default function MapaMentalCanvas({ raiz, titulosFontes = {}, gerando = false, className = '', edicao }: {
+/** Área coberta pelas barras sobre o mapa (topo e assistente), descontada ao ajustar à tela. */
+const MARGENS_PADRAO = { topo: 64, base: 24 }
+
+export default function MapaMentalCanvas({ raiz, titulosFontes = {}, gerando = false, className = '', edicao, margens = MARGENS_PADRAO }: {
   raiz: NoMapa
   /** "F1" → título da fonte, para a etiqueta de citação. */
   titulosFontes?: Record<string, string>
@@ -71,6 +74,7 @@ export default function MapaMentalCanvas({ raiz, titulosFontes = {}, gerando = f
   gerando?: boolean
   className?: string
   edicao?: EdicaoCanvas
+  margens?: { topo: number; base: number }
 }) {
   const [recolhidos, setRecolhidos] = useState<Set<string>>(() => new Set())
   const [medir] = useState<MedirTexto>(() => criarMedidor())
@@ -92,9 +96,10 @@ export default function MapaMentalCanvas({ raiz, titulosFontes = {}, gerando = f
     const el = viewport.current
     if (!el) return
     const { clientWidth: W, clientHeight: H } = el
-    const z = Math.max(ZOOM_MIN, Math.min(1, W / largura, H / altura))
-    setVista({ z, x: (W - largura * z) / 2, y: (H - altura * z) / 2 })
-  }, [largura, altura])
+    const util = Math.max(120, H - margens.topo - margens.base)
+    const z = Math.max(ZOOM_MIN, Math.min(1, W / largura, util / altura))
+    setVista({ z, x: (W - largura * z) / 2, y: margens.topo + (util - altura * z) / 2 })
+  }, [largura, altura, margens.topo, margens.base])
 
   // Ajusta à tela na abertura e enquanto gera (até o usuário assumir o controle).
   useEffect(() => {
@@ -163,7 +168,7 @@ export default function MapaMentalCanvas({ raiz, titulosFontes = {}, gerando = f
       const y1 = v.y + (selecionado.y + oy) * v.z, y2 = y1 + selecionado.h * v.z
       const m = 40
       const dx = x1 < m ? m - x1 : x2 > el.clientWidth - m ? el.clientWidth - m - x2 : 0
-      const dy = y1 < m + 44 ? m + 44 - y1 : y2 > el.clientHeight - m ? el.clientHeight - m - y2 : 0
+      const dy = y1 < margens.topo + 48 ? margens.topo + 48 - y1 : y2 > el.clientHeight - margens.base - m ? el.clientHeight - margens.base - m - y2 : 0
       return dx || dy ? { ...v, x: v.x + dx, y: v.y + dy } : v
     })
     // Só quando muda o nó selecionado, não a cada redesenho.

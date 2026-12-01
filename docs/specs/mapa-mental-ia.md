@@ -261,6 +261,22 @@ Expectativa (receita de pizza). O que mudou para ficar igual:
   completo, e o resultado entra no desfazer. As marcas de triagem são mantidas. Perguntas e
   respostas sobre o mapa (chat que só responde) ficam para a fase 4.
 
+## 7.4 Mapa na tela inteira (ajuste de 01/12/2026)
+
+Pedido do usuário: o mapa deve ocupar a tela toda; o painel lateral "Mapas mentais" ocupava
+espaço demais.
+
+- O painel lateral saiu. A lista de mapas virou um **seletor no topo** (título do mapa atual ▾
+  → popover com os mapas, data, autor, situação e exclusão) com o botão **Novo mapa** ao lado.
+- O cabeçalho do editor virou uma **barra fina flutuante** sobre o mapa: seletor, desfazer e
+  refazer, análise da equipe compacta (detalhes no título e escondidos em telas estreitas),
+  ocultar descartados, status de salvamento e **Tela cheia**.
+- O mapa ocupa a área inteira da página; o zoom foi para o canto inferior direito e o
+  "ajustar à tela" desconta a barra do topo e a do assistente.
+- **Tela cheia** cobre a janela (inclusive o menu do Operum) e pede tela cheia ao navegador
+  para a página inteira, para os menus em portal continuarem aparecendo; Esc sai.
+- O formulário de novo mapa ocupa a mesma área, com "Voltar ao mapa".
+
 ## 8. Testes
 
 - Adaptadores: leitura de SSE da Anthropic e do formato OpenAI com `fetch` simulado, erros
