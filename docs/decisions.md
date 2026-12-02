@@ -1489,3 +1489,14 @@ Ao substituir uma decisão, manter o texto histórico, alterar seu status e liga
 - **Referências:** `lib/mapaMental/arvore.ts`, `lib/mapaMental/eapPlano.ts`, `lib/mapaMental/exportar.ts`, `services/mapaEapService.ts`, `services/wbsService.ts` (`acrescentarNosNaEap`), `components/mapaMental/LevarParaEap.tsx`, `prisma/migrations/20261202090000_mapa_mental_arvore`.
 - **Revisar quando:** houver aprovação de versões do mapa (E6, decidir se só aprovado vai à EAP); a equipe pedir para o ramo virar item sem sprint; for preciso desfazer uma importação em lote.
 
+## ADR-120 — Histórico do mapa mental por cópias da árvore e estilo gravado na própria árvore
+
+- **Data:** 2026-12-02.
+- **Status:** implementada (1.66.0).
+- **Contexto:** o cliente pediu para guardar o mapa com as modificações, "como temos nos outros documentos", e o usuário pediu formatos e estilos como os do Mapify. O mapa é salvo sozinho a cada pausa na edição.
+- **Escolha:** tabela `MapaMentalVersao` com a árvore inteira por versão; versões automáticas (geração, edição agrupada por autor em 10 min, importação para a EAP, restauração) e versões com nome sujeitas à aprovação de documentos; limite de 100 por mapa, sem descartar as salvas com nome. Restaurar registra uma versão nova e mantém os vínculos com a EAP. O estilo é parte da árvore, então é versionado junto.
+- **Justificativa:** a cópia inteira é simples de restaurar e comparar, e a árvore é pequena. O agrupamento evita uma versão por pausa. Os vínculos refletem o que já existe na EAP, que restaurar o mapa não desfaz.
+- **Alternativas consideradas:** guardar só diferenças (rejeitada: restauração mais frágil); versionar apenas quando o usuário pedir (rejeitada: o pedido é não perder modificações); estilo em coluna separada (rejeitada: não acompanharia versões nem exportação).
+- **Consequências:** o banco cresce com mapas muito editados, dentro do limite. A aprovação de uma versão não bloqueia levar o mapa à EAP.
+- **Referências:** `services/mapaVersaoService.ts`, `lib/mapaMental/diferencas.ts`, `lib/mapaMental/estilo.ts`, `components/mapaMental/HistoricoVersoes.tsx`, `prisma/migrations/20261202110000_mapa_mental_versoes`.
+- **Revisar quando:** a equipe decidir que só versão aprovada pode ir à EAP; o volume de versões pesar no banco.

@@ -47,7 +47,7 @@ confirmação explícita do usuário.
 | E3 | Triagem com rastro (quem, quando, motivo) | Médio-alto | P | E0 | 1.67.0 |
 | E4 | Citações e fontes clicáveis | Médio-alto | M | E0 | 1.67.0 |
 | E5 | Mais fontes: PDFs, arquivos, links, texto colado | Médio | G | — | 1.68.0 |
-| E6 | Versões e aprovação do mapa | Médio | M | E0 | 1.68.0 |
+| E6 | Versões e aprovação do mapa | Médio | M | E0 | 1.66.0 (implementado) |
 | E7 | Notas, comentários e atribuição por tópico | Médio | M | E0 | 1.69.0 |
 | E8 | MCP do mapa mental (+ fila de pedidos, opcional) | Médio (uso sem chave de API) | M | E0 | 1.69.0 |
 | E9 | Chat com o mapa (fase 4 do SDD anterior) | Médio | G | E4 | 1.70.0 |
@@ -285,6 +285,8 @@ Hoje a triagem é só uma marca. Com E0:
   categoria nova.
 
 ## 10. E6 — Versões e aprovação do mapa
+
+> **Implementado na 1.66.0** (ADR-120): histórico com autor, origem e resumo das mudanças, versão com nome e aprovação, pré-visualização e restauração. Também na 1.66.0, fora deste SDD: formatos, paletas, cor e negrito por tópico.
 
 - Tabela `MapaMentalVersao` (mapaId, número, árvore/Markdown, autor, data, origem: `geracao`,
   `edicao`, `acao-ia`, `restauracao`, `mcp`). Snapshot **na geração**, em cada ação de IA aplicada,

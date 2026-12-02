@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
-import { ArrowUp, Ban, Bold, Network, CircleCheck, CornerDownRight, EyeOff, Languages, ListPlus, ListTree, MessageSquareText, Pencil, Plus, Redo2, RefreshCw, Shrink, Sparkles, Square, Trash2, Undo2 } from 'lucide-react'
+import { ArrowUp, Ban, Bold, History, Network, CircleCheck, CornerDownRight, EyeOff, Languages, ListPlus, ListTree, MessageSquareText, Pencil, Plus, Redo2, RefreshCw, Shrink, Sparkles, Square, Trash2, Undo2 } from 'lucide-react'
 import Select from '@/components/ui/Select'
 import { Input } from '@/components/ui/Field'
 import GlassButton from '@/components/ui/GlassButton'
@@ -9,6 +9,7 @@ import { useToast } from '@/components/ui/Toast'
 import MapaMentalCanvas from './MapaMentalCanvas'
 import MenuExportar from './MenuExportar'
 import LevarParaEap from './LevarParaEap'
+import HistoricoVersoes from './HistoricoVersoes'
 import PainelFormato, { CorDoTopico } from './PainelFormato'
 import { estiloDoMapa } from '@/lib/mapaMental/estilo'
 import { markdownParaArvore, type NoMapa, type SituacaoTopico } from '@/lib/mapaMental/markdown'
@@ -76,6 +77,8 @@ export default function MapaMentalEditor({ projetoId, mapaId, arvoreInicial, ver
   const [ia, setIa] = useState<{ noId: string; acao: AcaoRamo; destacados: Set<string>; mapaInteiro: boolean } | null>(null)
   const [pedidoMudanca, setPedidoMudanca] = useState('')
   const [levando, setLevando] = useState(false)
+  /** Versão do mapa quando o histórico foi aberto (restaurar não sobrescreve o que não foi visto). */
+  const [historico, setHistorico] = useState<string | null>(null)
   const [salvo, setSalvo] = useState(() => JSON.stringify(estado.arvore))
   const [enviando, setEnviando] = useState(false)
   const [falha, setFalha] = useState<'erro' | 'conflito' | null>(null)
@@ -354,9 +357,13 @@ export default function MapaMentalEditor({ projetoId, mapaId, arvoreInicial, ver
           </GlassButton>
         )}
         <PainelFormato estilo={estiloDoMapa(arvore)} onChange={parte => aplicar(a => definirVisual(a, parte))} />
+        <GlassButton variant="ghost" className="glass-button--small" disabled={!!ia || salvamento !== 'salvo'} title={salvamento !== 'salvo' ? 'Aguarde o salvamento do mapa' : 'Versões do mapa'} onClick={() => setHistorico(versao.current)}>
+          <History size={14} aria-hidden="true" /> Histórico
+        </GlassButton>
         <MenuExportar arvore={arvore} />
         {extras}
       </div>
+      {historico && <HistoricoVersoes projetoId={projetoId} mapaId={mapaId} versaoMapa={historico} onFechar={() => setHistorico(null)} onRestaurado={() => { setHistorico(null); onRecarregar?.() }} />}
       {levando && <LevarParaEap projetoId={projetoId} mapaId={mapaId} onFechar={() => setLevando(false)} onLevado={() => onRecarregar?.()} />}
       <MapaMentalCanvas
         raiz={visivel}

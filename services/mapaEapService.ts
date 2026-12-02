@@ -7,6 +7,7 @@ import { sincronizarEapSprintSePermitido } from '@/services/eapSprintSyncService
 import { MapaMentalError, obterMapa } from '@/services/mapaMentalService'
 import { montarPlanoEap, OPCOES_PADRAO, type ItemPlano, type NoEap, type OpcoesEap, type PlanoEap } from '@/lib/mapaMental/eapPlano'
 import { arvoreDoRegistro } from '@/lib/mapaMental/arvore'
+import { registrarVersao } from '@/services/mapaVersaoService'
 import { arvoreParaMarkdown } from '@/lib/mapaMental/edicao'
 import type { NoMapa } from '@/lib/mapaMental/markdown'
 import type { Permissao } from '@/lib/permissoes'
@@ -104,6 +105,7 @@ export async function levarParaEap(s: SessaoAuthz, projectId: string, mapaId: st
   if (atual) {
     const arvore = marcar(arvoreDoRegistro(atual.markdown, atual.arvore, atual.titulo), vinculos, new Date().toISOString())
     await prisma.mapaMental.update({ where: { id: mapaId }, data: { arvore: arvore as unknown as object, markdown: arvoreParaMarkdown(arvore) } })
+    await registrarVersao({ tenantId: s.tenantId, mapaId, arvore, autorId: s.userId, origem: 'eap' }).catch(e => console.error('[mapa-mental] falha ao registrar versão', e))
   }
 
   const { fases, cards, itens, criacoes } = feito.resumo

@@ -1128,6 +1128,7 @@ model MapaMental {
 
   project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
   criadoPor User?   @relation("MapaMentalCriadoPor", fields: [criadoPorId], references: [id], onDelete: SetNull)
+  versoes   MapaMentalVersao[]
 
   @@index([tenantId, projectId, deletedAt, createdAt])
   @@index([criadoPorId, situacao])
@@ -1156,4 +1157,29 @@ model IaConexao {
   updatedAt       DateTime  @updatedAt
 
   @@index([tenantId, ativo, ordem])
+}
+
+/// Histórico do mapa mental (SDD mapa-mental-eap, E6), no padrão dos documentos: versões das
+/// modificações, versões salvas com nome (com aprovação) e restaurações. Nada é apagado ao restaurar.
+model MapaMentalVersao {
+  id            String                 @id @default(cuid())
+  tenantId      String
+  mapaId        String
+  numero        Int
+  titulo        String                 @db.VarChar(200)
+  /// geracao | edicao | manual | eap | restauracao | original
+  origem        String                 @db.VarChar(20)
+  arvore        Json
+  autorId       String?
+  /// Só versões salvas com nome passam por aprovação.
+  status        DocumentVersionStatus?
+  aprovadoPorId String?
+  aprovadoEm    DateTime?
+  createdAt     DateTime               @default(now())
+  updatedAt     DateTime               @updatedAt
+
+  mapa MapaMental @relation(fields: [mapaId], references: [id], onDelete: Cascade)
+
+  @@unique([mapaId, numero])
+  @@index([tenantId, mapaId])
 }

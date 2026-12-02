@@ -1,0 +1,30 @@
+/* Histórico do mapa mental (gaveta clara). */
+.hv-form { flex: 1; min-height: 0; background: #f7f8fb; }
+.hv-corpo { display: grid; gap: 12px; padding: 16px 24px 24px; }
+.hv-intro { font-size: 13px; line-height: 1.5; color: #475569; }
+.hv-erro { padding: 10px 12px; border-radius: 12px; font-size: 13px; color: #991b1b; background: #fee2e2; }
+.hv-vazio { display: grid; justify-items: center; gap: 8px; padding: 28px; text-align: center; font-size: 13px; color: #64748b; }
+.hv-lista { display: grid; gap: 10px; list-style: none; margin: 0; padding: 0; }
+.hv-versao { padding: 12px; border-radius: 16px; background: #fff; border: 1px solid #e6e9f0; }
+.hv-versao[data-situacao='APPROVED'] { border-color: #bbf7d0; }
+.hv-versao[data-situacao='PENDING'] { border-color: #fde68a; }
+.hv-topo { display: flex; align-items: flex-start; gap: 10px; }
+.hv-numero { flex-shrink: 0; padding: 3px 8px; border-radius: 8px; font-family: var(--font-geist-mono, ui-monospace, monospace); font-size: 12px; font-weight: 700; color: #5b21b6; background: #ede9fe; }
+.hv-nome { flex: 1; min-width: 0; }
+.hv-nome p { font-size: 14px; font-weight: 650; color: #141726; overflow-wrap: anywhere; }
+.hv-nome span { display: block; margin-top: 1px; font-size: 12px; line-height: 1.4; color: #64748b; }
+.hv-selo { flex-shrink: 0; padding: 1px 8px; border-radius: 999px; font-size: 10.5px; font-weight: 600; color: #475569; background: #eef1f6; }
+.hv-selo--atual { color: #1d4ed8; background: #dbeafe; }
+.hv-selo[data-situacao='APPROVED'] { color: #166534; background: #dcfce7; }
+.hv-selo[data-situacao='PENDING'] { color: #92400e; background: #fef3c7; }
+.hv-selo[data-situacao='REJECTED'] { color: #991b1b; background: #fee2e2; }
+.hv-aprovacao { margin: 4px 0 0 50px; font-size: 11.5px; color: #15803d; }
+.hv-acoes { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; padding-left: 40px; }
+.hv-previa { display: grid; gap: 8px; margin-top: 8px; }
+.hv-canvas { height: 280px; min-height: 280px; border: 1px solid #e6e9f0; border-radius: 12px !important; }
+.hv-mudancas { display: grid; gap: 4px; margin: 0; font-size: 12px; }
+.hv-mudancas div { display: grid; grid-template-columns: 90px 1fr; gap: 8px; }
+.hv-mudancas dt { font-weight: 700; color: #475569; }
+.hv-mudancas dd { margin: 0; color: #334155; overflow-wrap: anywhere; }
+.hv-rodape { padding-inline: 24px; background: #fff; flex-wrap: nowrap; }
+.hv-campo { flex: 1; min-width: 0; }

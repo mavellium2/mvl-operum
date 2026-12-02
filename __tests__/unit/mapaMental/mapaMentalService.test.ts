@@ -9,6 +9,8 @@ const db = vi.hoisted(() => ({
 }))
 const authz = vi.hoisted(() => ({ exigirPermissao: vi.fn() }))
 vi.mock('server-only', () => ({}))
+const versoes = vi.hoisted(() => ({ registrarVersao: vi.fn(), garantirOriginal: vi.fn() }))
+vi.mock('@/services/mapaVersaoService', () => versoes)
 vi.mock('@/lib/prisma', () => ({ default: db }))
 vi.mock('@/services/authz', () => authz)
 import { arvoreNova } from '@/lib/mapaMental/arvore'
@@ -29,6 +31,7 @@ beforeEach(() => {
   db.ata.findMany.mockResolvedValue([{ id: 'a1', numero: 2, data: new Date('2026-11-10T12:00:00Z'), assuntosTratados: 'Kickoff', decisoesTomadas: null, observacoes: null, acoes: [{ acao: 'Comprar motor', responsavel: 'Ana', prazo: null }] }])
   db.mapaMental.findFirst.mockResolvedValue(null)
   db.mapaMental.create.mockResolvedValue({ id: 'm1' })
+  db.mapaMental.update.mockResolvedValue({ tenantId: 't', criadoPorId: 'u' })
 })
 
 describe('mapaMentalService', () => {
@@ -73,7 +76,8 @@ describe('mapaMentalService', () => {
 
   it('ao concluir, o título vem da raiz do mapa', async () => {
     await concluirGeracao('m1', { markdown: '# Robô de feira\n## Entregas', situacao: 'PRONTO' })
-    expect(db.mapaMental.update).toHaveBeenCalledWith({ where: { id: 'm1' }, data: { markdown: '# Robô de feira\n## Entregas', arvore: expect.objectContaining({ texto: 'Robô de feira' }), situacao: 'PRONTO', erro: null, titulo: 'Robô de feira' } })
+    expect(db.mapaMental.update).toHaveBeenCalledWith({ where: { id: 'm1' }, data: { markdown: '# Robô de feira\n## Entregas', arvore: expect.objectContaining({ texto: 'Robô de feira' }), situacao: 'PRONTO', erro: null, titulo: 'Robô de feira' }, select: { tenantId: true, criadoPorId: true } })
+    expect(versoes.registrarVersao).toHaveBeenCalledWith(expect.objectContaining({ mapaId: 'm1', origem: 'geracao', autorId: 'u' }))
   })
 })
 
@@ -86,6 +90,9 @@ describe('mapaMentalService — edição e ações no ramo', () => {
     expect(r).toEqual({ versao: '2026-12-01T12:05:00.000Z', titulo: 'Robô' })
     expect(db.mapaMental.updateMany).toHaveBeenCalledWith({ where: expect.objectContaining({ id: 'm1', updatedAt: new Date(versao), situacao: { not: 'GERANDO' } }), data: { markdown: '# Robô\n## A\n', arvore, titulo: 'Robô' } })
     expect(authz.exigirPermissao).toHaveBeenCalledWith(s, 'p', 'documentos:editar')
+    // Guarda o estado anterior de mapas sem histórico e registra a modificação.
+    expect(versoes.garantirOriginal).toHaveBeenCalledWith('t', 'p', 'm1')
+    expect(versoes.registrarVersao).toHaveBeenCalledWith(expect.objectContaining({ origem: 'edicao', autorId: 'u' }))
   })
 
   it('versão antiga dá conflito 409, sem sobrescrever; árvore inválida é recusada', async () => {

@@ -66,3 +66,28 @@ describe.skipIf(!testUrl)('levar o mapa mental para a EAP — PostgreSQL real', 
     expect(cards.map(c => c.titulo)).toEqual(['Backend', 'Cartazes', 'Entrevistas', 'Protótipo'])
   })
 })
+
+describe.skipIf(!testUrl)('histórico do mapa mental — PostgreSQL real', () => {
+  it('guarda original e modificações, salva versão aprovada e restaura', async () => {
+    const { listarVersoes, restaurarVersao, salvarVersaoNomeada } = await import('@/services/mapaVersaoService')
+    const { salvarMapa } = await import('@/services/mapaMentalService')
+    const key = randomUUID()
+    const tenantId = (await prisma.tenant.create({ data: { name: key, subdomain: `hist-${key}` } })).id
+    const projectId = (await prisma.project.create({ data: { tenantId, name: 'H', departamentos: [] } })).id
+    const userId = (await prisma.user.create({ data: { tenantId, name: 'Admin', email: `${key}@hist.test`, passwordHash: 'x', role: 'admin' } })).id
+    const s = { userId, tenantId, role: 'admin' }
+    const arvore = arvoreNova('# Plano\n## Antes\n')
+    const m = await prisma.mapaMental.create({ data: { tenantId, projectId, titulo: 'Plano', markdown: '', arvore: arvore as object, situacao: 'PRONTO', fontes: [], opcoes: {}, provedor: 'fake', modelo: '' } })
+    const mudada = { ...arvore, filhos: [{ ...arvore.filhos[0], texto: 'Depois' }] }
+    await salvarMapa(s, projectId, m.id, mudada, m.updatedAt.toISOString())
+    await salvarVersaoNomeada(s, projectId, m.id, 'Fechada')
+    let { versoes } = await listarVersoes(s, projectId, m.id)
+    expect(versoes.map(v => [v.numero, v.origem, v.status])).toEqual([[3, 'manual', 'APPROVED'], [2, 'edicao', null], [1, 'original', null]])
+    const atual = await prisma.mapaMental.findUniqueOrThrow({ where: { id: m.id } })
+    await restaurarVersao(s, projectId, m.id, versoes.at(-1)!.id, atual.updatedAt.toISOString())
+    expect((await prisma.mapaMental.findUniqueOrThrow({ where: { id: m.id } })).markdown).toContain('## Antes')
+    ;({ versoes } = await listarVersoes(s, projectId, m.id))
+    expect(versoes[0]).toMatchObject({ numero: 4, origem: 'restauracao' })
+    expect(versoes).toHaveLength(4)
+  })
+})

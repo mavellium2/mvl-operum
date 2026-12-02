@@ -7,6 +7,7 @@ import { montarPromptRamo, montarPromptSistema, montarPromptSistemaMapa, montarP
 import { markdownParaArvore, type NoMapa } from '@/lib/mapaMental/markdown'
 import { arvoreParaMarkdown, ramoParaLista } from '@/lib/mapaMental/edicao'
 import { arvoreDoRegistro, arvoreNova, validarArvore } from '@/lib/mapaMental/arvore'
+import { garantirOriginal, registrarVersao } from '@/services/mapaVersaoService'
 import type { ProvedorIa } from '@/lib/ia/tipos'
 
 /**
@@ -226,18 +227,26 @@ export async function iniciarGeracao(s: SessaoAuthz, projectId: string, pedido: 
 /** Grava o resultado (inclusive parcial) e a situação final. O título vem da raiz do mapa. */
 export async function concluirGeracao(mapaId: string, resultado: { markdown: string; situacao: 'PRONTO' | 'ERRO' | 'CANCELADO'; erro?: string; usado?: { provedor: string; modelo: string } }) {
   const raiz = markdownParaArvore(resultado.markdown, '')
-  await prisma.mapaMental.update({
+  const arvore = arvoreNova(resultado.markdown)
+  const gravado = await prisma.mapaMental.update({
     where: { id: mapaId },
     data: {
       markdown: resultado.markdown,
-      arvore: arvoreNova(resultado.markdown) as unknown as object,
+      arvore: arvore as unknown as object,
       situacao: resultado.situacao,
       erro: resultado.erro?.slice(0, 1000) ?? null,
       ...(raiz.texto ? { titulo: raiz.texto.slice(0, 300) } : {}),
       // Com reserva, quem respondeu pode não ser o primeiro da ordem.
       ...(resultado.usado ? { provedor: resultado.usado.provedor.slice(0, 60), modelo: resultado.usado.modelo.slice(0, 200) } : {}),
     },
+    select: { tenantId: true, criadoPorId: true },
   })
+  if (resultado.markdown.trim()) await comHistorico(() => registrarVersao({ tenantId: gravado.tenantId, mapaId, arvore, autorId: gravado.criadoPorId, origem: 'geracao' }))
+}
+
+/** O histórico é complemento: falhar nele não pode perder o salvamento do mapa. */
+async function comHistorico(acao: () => Promise<void>) {
+  try { await acao() } catch (e) { console.error('[mapa-mental] falha ao registrar versão', e) }
 }
 
 /** Limite do Markdown salvo (edição manual): cerca de 5 mil nós. */
@@ -258,6 +267,7 @@ export async function salvarMapa(s: SessaoAuthz, projectId: string, mapaId: stri
   const markdown = arvoreParaMarkdown(raiz)
   if (markdown.length > LIMITE_MARKDOWN) throw new MapaMentalError('O mapa ficou grande demais para salvar.')
   const titulo = raiz.texto.slice(0, 300)
+  await comHistorico(() => garantirOriginal(s.tenantId, projectId, mapaId))
   const { count } = await prisma.mapaMental.updateMany({
     where: { id: mapaId, projectId, tenantId: s.tenantId, deletedAt: null, updatedAt: lido, situacao: { not: 'GERANDO' } },
     data: { markdown, arvore: raiz as unknown as object, titulo },
@@ -268,6 +278,7 @@ export async function salvarMapa(s: SessaoAuthz, projectId: string, mapaId: stri
     if (atual.situacao === 'GERANDO') throw new MapaMentalError('O mapa ainda está sendo gerado.', 409)
     throw new MapaMentalError('Outra pessoa salvou este mapa depois que você o abriu. Recarregue para ver a versão atual.', 409)
   }
+  await comHistorico(() => registrarVersao({ tenantId: s.tenantId, mapaId, arvore: raiz, autorId: s.userId, origem: 'edicao' }))
   const salvo = await prisma.mapaMental.findUniqueOrThrow({ where: { id: mapaId }, select: { updatedAt: true } })
   return { versao: salvo.updatedAt.toISOString(), titulo }
 }
