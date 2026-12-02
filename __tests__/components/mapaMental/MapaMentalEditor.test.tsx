@@ -5,11 +5,15 @@ const toast = vi.hoisted(() => vi.fn())
 vi.mock('@/app/actions/mapaMental', () => acoes)
 vi.mock('@/components/ui/Toast', () => ({ useToast: () => ({ toast }) }))
 import MapaMentalEditor from '@/components/mapaMental/MapaMentalEditor'
+import { arvoreNova } from '@/lib/mapaMental/arvore'
+import { arvoreParaMarkdown } from '@/lib/mapaMental/edicao'
+import type { NoMapa } from '@/lib/mapaMental/markdown'
 
 const MD = '# Robô\n## Entregas\n- Motor\n## Riscos\n'
-const props = { projetoId: 'p', mapaId: 'm1', markdownInicial: MD, versaoInicial: '2026-12-01T12:00:00.000Z', titulosFontes: {}, provedor: 'Exemplo' }
+const props = { projetoId: 'p', mapaId: 'm1', arvoreInicial: arvoreNova(MD), versaoInicial: '2026-12-01T12:00:00.000Z', titulosFontes: {}, provedor: 'Exemplo' }
 const no = (texto: string) => screen.getByText(texto).closest<HTMLElement>('[data-no-id]')!
 const mapa = () => screen.getByRole('tree')
+const salvoComoTexto = () => arvoreParaMarkdown(acoes.salvarMapaMentalAction.mock.calls.at(-1)![2] as NoMapa)
 
 function ndjson(eventos: unknown[]) {
   const enc = new TextEncoder()
@@ -46,7 +50,8 @@ describe('MapaMentalEditor', () => {
       fireEvent.keyDown(mapa(), { key: 'Delete' })
       expect(screen.queryByText('Motor')).not.toBeInTheDocument()
       await act(async () => { await vi.advanceTimersByTimeAsync(1300) })
-      expect(acoes.salvarMapaMentalAction).toHaveBeenCalledWith('p', 'm1', '# Robô\n## Entregas\n## Riscos\n', '2026-12-01T12:00:00.000Z')
+      expect(acoes.salvarMapaMentalAction).toHaveBeenCalledWith('p', 'm1', expect.anything(), '2026-12-01T12:00:00.000Z')
+      expect(salvoComoTexto()).toBe('# Robô\n## Entregas\n## Riscos\n')
       expect(screen.getByText('Salvo')).toBeInTheDocument()
     } finally { vi.useRealTimers() }
   })
@@ -113,7 +118,7 @@ describe('MapaMentalEditor — triagem da equipe', () => {
       expect(no('Riscos')).toHaveAttribute('data-descartado', 'true')
       expect(screen.getByText('2 de 3')).toBeInTheDocument()
       await act(async () => { await vi.advanceTimersByTimeAsync(1300) })
-      expect(acoes.salvarMapaMentalAction).toHaveBeenCalledWith('p', 'm1', '# Robô\n## Entregas\n### [x] Motor\n## [-] Riscos\n', expect.any(String))
+      expect(salvoComoTexto()).toBe('# Robô\n## Entregas\n### [x] Motor\n## [-] Riscos\n')
       fireEvent.click(screen.getByRole('button', { name: /Ocultar descartados/ }))
       expect(screen.queryByText('Riscos')).not.toBeInTheDocument()
       fireEvent.click(screen.getByRole('button', { name: /Mostrar descartados/ }))

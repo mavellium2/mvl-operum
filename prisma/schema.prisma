@@ -1111,6 +1111,8 @@ model MapaMental {
   projectId   String
   titulo      String             @db.VarChar(300)
   markdown    String             @default("") @db.Text
+  /// Árvore canônica com ids estáveis (E0); o markdown é derivado dela. Nulo nos mapas antigos.
+  arvore      Json?
   situacao    MapaMentalSituacao @default(GERANDO)
   erro        String?            @db.VarChar(1000)
   /// [{ ref: "F1", id, tipo, titulo }]

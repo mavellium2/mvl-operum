@@ -26,9 +26,9 @@ export async function excluirMapaMentalAction(projetoId: string, mapaId: string)
   catch (e) { return erro(e, 'Erro ao excluir o mapa mental') }
 }
 
-export async function salvarMapaMentalAction(projetoId: string, mapaId: string, markdown: string, versao: string) {
+export async function salvarMapaMentalAction(projetoId: string, mapaId: string, arvore: unknown, versao: string) {
   try {
-    const r = await salvarMapa(await verifySession(), id.parse(projetoId), id.parse(mapaId), z.string().parse(markdown), z.string().max(40).parse(versao))
+    const r = await salvarMapa(await verifySession(), id.parse(projetoId), id.parse(mapaId), arvore, z.string().max(40).parse(versao))
     return { success: true as const, ...r }
   } catch (e) {
     const conflito = e instanceof Error && 'status' in e && e.status === 409

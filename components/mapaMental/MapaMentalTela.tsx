@@ -9,14 +9,14 @@ import { useToast } from '@/components/ui/Toast'
 import MapaMentalCanvas from './MapaMentalCanvas'
 import MapaMentalEditor from './MapaMentalEditor'
 import FormNovoMapa, { type PedidoNovoMapa } from './FormNovoMapa'
-import { markdownParaArvore } from '@/lib/mapaMental/markdown'
+import { markdownParaArvore, type NoMapa } from '@/lib/mapaMental/markdown'
 import { excluirMapaMentalAction, listarMapasMentaisAction, obterMapaMentalAction } from '@/app/actions/mapaMental'
 import type { FonteDisponivel, FonteUsada, MapaMentalResumo } from '@/services/mapaMentalService'
 import type { OpcaoModeloIa } from '@/services/iaConfigService'
 import type { EventoGeracao } from '@/app/api/projetos/[projetoId]/mapas-mentais/route'
 
 
-interface Aberto { id: string | null; markdown: string; fontes: FonteUsada[]; erro: string | null; situacao: MapaMentalResumo['situacao']; versao?: string }
+interface Aberto { id: string | null; markdown: string; fontes: FonteUsada[]; erro: string | null; situacao: MapaMentalResumo['situacao']; versao?: string; arvore?: NoMapa }
 
 export default function MapaMentalTela({ projetoId, fontes, mapasIniciais, podeGerar, provedor, modelos = [] }: {
   projetoId: string
@@ -50,7 +50,7 @@ export default function MapaMentalTela({ projetoId, fontes, mapasIniciais, podeG
     const r = await obterMapaMentalAction(projetoId, id)
     setCarregando(false)
     if ('error' in r) { toast(r.error ?? 'Erro ao abrir o mapa mental', 'error'); return }
-    setAberto({ id: r.mapa.id, markdown: r.mapa.markdown, fontes: r.mapa.fontes, erro: r.mapa.erro, situacao: r.mapa.situacao, versao: r.mapa.versao })
+    setAberto({ id: r.mapa.id, markdown: r.mapa.markdown, arvore: r.mapa.arvore, fontes: r.mapa.fontes, erro: r.mapa.erro, situacao: r.mapa.situacao, versao: r.mapa.versao })
   }, [gerando, projetoId, toast])
 
   // Abre o mapa mais recente ao entrar na tela.
@@ -116,7 +116,7 @@ export default function MapaMentalTela({ projetoId, fontes, mapasIniciais, podeG
       const mapaId = idGerado
       if (mapaId) {
         const r = await obterMapaMentalAction(projetoId, mapaId)
-        if ('mapa' in r) setAberto(a => a && a.id === mapaId ? { ...a, markdown: r.mapa.markdown, situacao: r.mapa.situacao, erro: r.mapa.erro, versao: r.mapa.versao } : a)
+        if ('mapa' in r) setAberto(a => a && a.id === mapaId ? { ...a, markdown: r.mapa.markdown, arvore: r.mapa.arvore, situacao: r.mapa.situacao, erro: r.mapa.erro, versao: r.mapa.versao } : a)
       }
     }
   }
@@ -218,12 +218,12 @@ export default function MapaMentalTela({ projetoId, fontes, mapasIniciais, podeG
           <div className="flex items-center gap-2 px-3 py-2">{seletor}<span className="flex-1" />{botaoFoco}</div>
           <p className="grid flex-1 place-items-center text-sm text-[var(--ap-muted,#64748b)]">{carregando ? 'Abrindo o mapa…' : 'Escolha um mapa.'}</p>
         </div>
-      ) : !gerando && podeGerar && aberto?.id && aberto.versao ? (
+      ) : !gerando && podeGerar && aberto?.id && aberto.versao && aberto.arvore ? (
         <MapaMentalEditor
           key={`${aberto.id}:${aberto.versao}`}
           projetoId={projetoId}
           mapaId={aberto.id}
-          markdownInicial={aberto.markdown}
+          arvoreInicial={aberto.arvore}
           versaoInicial={aberto.versao}
           titulosFontes={titulosFontes}
           provedor={provedor}

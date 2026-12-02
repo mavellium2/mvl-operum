@@ -14,6 +14,8 @@ export interface NoMapa {
   refs: string[]
   filhos: NoMapa[]
   situacao?: SituacaoTopico
+  /** Tópico já levado para a EAP: nó criado e quando. */
+  eap?: { noId: string; em: string }
 }
 
 /** Marca de triagem no início do texto: "[x]" entra no projeto, "[-]" descartado. */

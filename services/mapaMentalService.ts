@@ -5,7 +5,8 @@ import { exigirPermissao, type SessaoAuthz } from '@/services/authz'
 import { htmlParaTexto, jsonParaTexto, montarTextoDasFontes } from '@/lib/mapaMental/fontesTexto'
 import { montarPromptRamo, montarPromptSistema, montarPromptSistemaMapa, montarPromptSistemaRamo, montarPromptUsuario, type AcaoRamo, type Detalhe, type Estrutura, type Idioma } from '@/lib/mapaMental/prompt'
 import { markdownParaArvore, type NoMapa } from '@/lib/mapaMental/markdown'
-import { ramoParaLista } from '@/lib/mapaMental/edicao'
+import { arvoreParaMarkdown, ramoParaLista } from '@/lib/mapaMental/edicao'
+import { arvoreDoRegistro, arvoreNova, validarArvore } from '@/lib/mapaMental/arvore'
 import type { ProvedorIa } from '@/lib/ia/tipos'
 
 /**
@@ -141,6 +142,8 @@ export async function listarMapas(s: SessaoAuthz, projectId: string): Promise<Ma
 
 export interface MapaMentalCompleto extends MapaMentalResumo {
   markdown: string
+  /** Árvore com ids estáveis. */
+  arvore: NoMapa
   /** Versão para salvar sem sobrescrever a edição de outra pessoa (updatedAt). */
   versao: string
   erro: string | null
@@ -157,7 +160,7 @@ export async function obterMapa(s: SessaoAuthz, projectId: string, mapaId: strin
   if (!m) throw new MapaMentalError('Mapa mental não encontrado.', 404)
   return {
     id: m.id, titulo: m.titulo, situacao: m.situacao, criadoPor: m.criadoPor?.name ?? null, createdAt: m.createdAt.toISOString(),
-    provedor: m.provedor, modelo: m.modelo, markdown: m.markdown, versao: m.updatedAt.toISOString(), erro: m.erro,
+    provedor: m.provedor, modelo: m.modelo, markdown: m.markdown, arvore: arvoreDoRegistro(m.markdown, m.arvore, m.titulo), versao: m.updatedAt.toISOString(), erro: m.erro,
     fontes: m.fontes as unknown as FonteUsada[], opcoes: m.opcoes as unknown as MapaMentalCompleto['opcoes'],
   }
 }
@@ -227,6 +230,7 @@ export async function concluirGeracao(mapaId: string, resultado: { markdown: str
     where: { id: mapaId },
     data: {
       markdown: resultado.markdown,
+      arvore: arvoreNova(resultado.markdown) as unknown as object,
       situacao: resultado.situacao,
       erro: resultado.erro?.slice(0, 1000) ?? null,
       ...(raiz.texto ? { titulo: raiz.texto.slice(0, 300) } : {}),
@@ -243,17 +247,20 @@ export const LIMITE_MARKDOWN = 300_000
  * Grava a edição do mapa. `versao` é o updatedAt lido; se outra pessoa salvou depois,
  * responde 409 para o editor recarregar em vez de sobrescrever.
  */
-export async function salvarMapa(s: SessaoAuthz, projectId: string, mapaId: string, markdown: string, versao: string): Promise<{ versao: string; titulo: string }> {
+export async function salvarMapa(s: SessaoAuthz, projectId: string, mapaId: string, arvore: unknown, versao: string): Promise<{ versao: string; titulo: string }> {
   await exigirGeracao(s, projectId)
-  if (markdown.length > LIMITE_MARKDOWN) throw new MapaMentalError('O mapa ficou grande demais para salvar.')
   const lido = new Date(versao)
   if (Number.isNaN(lido.getTime())) throw new MapaMentalError('Versão do mapa inválida.')
-  const raiz = markdownParaArvore(markdown, '')
-  if (!raiz.texto) throw new MapaMentalError('O mapa precisa de um tema central.')
+  let raiz: NoMapa
+  try { raiz = validarArvore(arvore) } catch (e) {
+    throw new MapaMentalError(e instanceof Error && !('issues' in e) ? e.message : 'O conteúdo do mapa é inválido.')
+  }
+  const markdown = arvoreParaMarkdown(raiz)
+  if (markdown.length > LIMITE_MARKDOWN) throw new MapaMentalError('O mapa ficou grande demais para salvar.')
   const titulo = raiz.texto.slice(0, 300)
   const { count } = await prisma.mapaMental.updateMany({
     where: { id: mapaId, projectId, tenantId: s.tenantId, deletedAt: null, updatedAt: lido, situacao: { not: 'GERANDO' } },
-    data: { markdown, titulo },
+    data: { markdown, arvore: raiz as unknown as object, titulo },
   })
   if (!count) {
     const atual = await prisma.mapaMental.findFirst({ where: { id: mapaId, projectId, tenantId: s.tenantId, deletedAt: null }, select: { situacao: true } })

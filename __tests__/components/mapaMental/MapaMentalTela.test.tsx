@@ -6,6 +6,7 @@ const acoes = vi.hoisted(() => ({
 vi.mock('@/app/actions/mapaMental', () => acoes)
 vi.mock('@/components/ui/Toast', () => ({ useToast: () => ({ toast: vi.fn() }) }))
 import MapaMentalTela from '@/components/mapaMental/MapaMentalTela'
+import { arvoreNova } from '@/lib/mapaMental/arvore'
 
 const mapas = [
   { id: 'm1', titulo: 'Pizza de calabresa', situacao: 'PRONTO' as const, criadoPor: 'Ana', createdAt: '2026-12-01T12:00:00.000Z', provedor: 'fake', modelo: '' },
@@ -16,7 +17,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   acoes.obterMapaMentalAction.mockImplementation(async (_p: string, id: string) => ({
     success: true,
-    mapa: { ...mapas.find(m => m.id === id)!, markdown: `# ${mapas.find(m => m.id === id)!.titulo}\n## Massa\n`, versao: '2026-12-01T12:00:00.000Z', erro: null, fontes: [], opcoes: { detalhe: 'medio', estrutura: 'livre' } },
+    mapa: { ...mapas.find(m => m.id === id)!, markdown: `# ${mapas.find(m => m.id === id)!.titulo}\n## Massa\n`, arvore: arvoreNova(`# ${mapas.find(m => m.id === id)!.titulo}\n## Massa\n`), versao: '2026-12-01T12:00:00.000Z', erro: null, fontes: [], opcoes: { detalhe: 'medio', estrutura: 'livre' } },
   }))
 })
 

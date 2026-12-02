@@ -9,10 +9,11 @@ import { useToast } from '@/components/ui/Toast'
 import MapaMentalCanvas from './MapaMentalCanvas'
 import { markdownParaArvore, type NoMapa, type SituacaoTopico } from '@/lib/mapaMental/markdown'
 import {
-  adicionarFilho, adicionarIrmao, anexarFilhos, arvoreParaMarkdown, buscar, comIdsEstaveis, definirSituacao, editarTexto, idPosicional,
-  mover, moverEntreIrmaos, pai, remover, resumoTriagem, semDescartados, substituir,
+  adicionarFilho, adicionarIrmao, anexarFilhos, arvoreParaMarkdown, buscar, definirSituacao, editarTexto, idPosicional,
+  mover, moverEntreIrmaos, novoId, pai, remover, resumoTriagem, semDescartados, substituir,
 } from '@/lib/mapaMental/edicao'
 import { ACOES_RAMO, IDIOMAS, type AcaoRamo, type Idioma } from '@/lib/mapaMental/prompt'
+import { preservarIds } from '@/lib/mapaMental/arvore'
 import { salvarMapaMentalAction } from '@/app/actions/mapaMental'
 import type { NoPosicionado } from '@/lib/mapaMental/layout'
 import type { EventoRamo } from '@/app/api/projetos/[projetoId]/mapas-mentais/[mapaId]/ramo/route'
@@ -43,10 +44,11 @@ function ids(no: NoMapa, saida = new Set<string>()): Set<string> {
   return saida
 }
 
-export default function MapaMentalEditor({ projetoId, mapaId, markdownInicial, versaoInicial, titulosFontes, provedor, onTituloAlterado, onRecarregar, cabecalho, extras, aviso }: {
+export default function MapaMentalEditor({ projetoId, mapaId, arvoreInicial, versaoInicial, titulosFontes, provedor, onTituloAlterado, onRecarregar, cabecalho, extras, aviso }: {
   projetoId: string
   mapaId: string
-  markdownInicial: string
+  /** Árvore com ids estáveis, como veio do servidor. */
+  arvoreInicial: NoMapa
   versaoInicial: string
   titulosFontes: Record<string, string>
   /** Provedor configurado; null = ações de IA indisponíveis. */
@@ -61,23 +63,22 @@ export default function MapaMentalEditor({ projetoId, mapaId, markdownInicial, v
   aviso?: string
 }) {
   const { toast } = useToast()
-  const [estado, setEstado] = useState<{ arvore: NoMapa; passado: NoMapa[]; futuro: NoMapa[] }>(() => ({ arvore: comIdsEstaveis(markdownParaArvore(markdownInicial)), passado: [], futuro: [] }))
+  const [estado, setEstado] = useState<{ arvore: NoMapa; passado: NoMapa[]; futuro: NoMapa[] }>(() => ({ arvore: arvoreInicial, passado: [], futuro: [] }))
   const arvore = estado.arvore
   const [selecionado, setSelecionado] = useState<string | null>(null)
   const [editando, setEditando] = useState<string | null>(null)
   const [ia, setIa] = useState<{ noId: string; acao: AcaoRamo; destacados: Set<string>; mapaInteiro: boolean } | null>(null)
   const [pedidoMudanca, setPedidoMudanca] = useState('')
-  const [salvoMd, setSalvoMd] = useState(() => arvoreParaMarkdown(estado.arvore))
+  const [salvo, setSalvo] = useState(() => JSON.stringify(estado.arvore))
   const [enviando, setEnviando] = useState(false)
   const [falha, setFalha] = useState<'erro' | 'conflito' | null>(null)
   const versao = useRef(versaoInicial)
   const cancelarIa = useRef<AbortController | null>(null)
-  const seqIa = useRef(0)
   // Callback do pai em ref: não reinicia o salvamento automático a cada render da tela.
   const avisarTitulo = useRef(onTituloAlterado)
   useEffect(() => { avisarTitulo.current = onTituloAlterado }, [onTituloAlterado])
 
-  const markdown = useMemo(() => arvoreParaMarkdown(arvore), [arvore])
+  const serializada = useMemo(() => JSON.stringify(arvore), [arvore])
   const [ocultarDescartados, setOcultarDescartados] = useState(false)
   const triagem = useMemo(() => resumoTriagem(arvore), [arvore])
   const visivel = useMemo(() => (ocultarDescartados ? semDescartados(arvore) : arvore), [arvore, ocultarDescartados])
@@ -85,7 +86,7 @@ export default function MapaMentalEditor({ projetoId, mapaId, markdownInicial, v
   /** Mesma marca de novo limpa a decisão (volta a "a analisar"). */
   const triar = (id: string, situacao: SituacaoTopico) =>
     aplicar(a => definirSituacao(a, id, buscar(a, id)?.situacao === situacao ? undefined : situacao))
-  const pendente = markdown !== salvoMd
+  const pendente = serializada !== salvo
   const salvamento: Salvamento = enviando ? 'salvando' : falha ?? (pendente ? 'pendente' : 'salvo')
 
   /** Aplica uma alteração sobre a árvore atual, com desfazer. */
@@ -109,7 +110,7 @@ export default function MapaMentalEditor({ projetoId, mapaId, markdownInicial, v
   // Salvamento automático depois de uma pausa; edições feitas durante o envio ficam para o próximo.
   const salvar = useCallback(async (conteudo: string) => {
     setEnviando(true)
-    const r = await salvarMapaMentalAction(projetoId, mapaId, conteudo, versao.current)
+    const r = await salvarMapaMentalAction(projetoId, mapaId, JSON.parse(conteudo), versao.current)
     setEnviando(false)
     if ('error' in r) {
       setFalha(r.conflito ? 'conflito' : 'erro')
@@ -118,15 +119,15 @@ export default function MapaMentalEditor({ projetoId, mapaId, markdownInicial, v
     }
     versao.current = r.versao
     setFalha(null)
-    setSalvoMd(conteudo)
+    setSalvo(conteudo)
     avisarTitulo.current?.(r.titulo)
   }, [mapaId, projetoId, toast])
 
   useEffect(() => {
     if (ia || !pendente || enviando || falha) return
-    const t = setTimeout(() => void salvar(markdown), ESPERA_SALVAR_MS)
+    const t = setTimeout(() => void salvar(serializada), ESPERA_SALVAR_MS)
     return () => clearTimeout(t)
-  }, [enviando, falha, ia, markdown, pendente, salvar])
+  }, [enviando, falha, ia, serializada, pendente, salvar])
 
   useEffect(() => {
     if (!pendente) return
@@ -160,7 +161,8 @@ export default function MapaMentalEditor({ projetoId, mapaId, markdownInicial, v
     if (!alvo || !original) return
     // Na raiz, as ações (menos expandir) refazem o mapa inteiro, como a barra do Mapify.
     const mapaInteiro = noId === base.id && acao !== 'expandir'
-    const prefixo = `ia${++seqIa.current}-`
+    // Prefixo único para sempre (os ids são gravados): uma sessão nova não pode repetir os da anterior.
+    const prefixo = `${novoId('ia')}-`
     const controle = new AbortController()
     cancelarIa.current = controle
     setEditando(null)
@@ -170,7 +172,9 @@ export default function MapaMentalEditor({ projetoId, mapaId, markdownInicial, v
       if (mapaInteiro) {
         const novo = markdownParaArvore(texto, '')
         if (!novo.filhos.length) return base
-        return { ...prefixar(novo, prefixo), id: base.id, texto: novo.texto || base.texto }
+        const reescrito = { ...prefixar(novo, prefixo), texto: novo.texto || base.texto }
+        // No fim, os tópicos que continuaram recuperam o id (e o vínculo com a EAP).
+        return final ? preservarIds(base, reescrito) : { ...reescrito, id: base.id }
       }
       const lista = markdownParaArvore(texto, '')
       if (acao === 'expandir') {
@@ -182,7 +186,8 @@ export default function MapaMentalEditor({ projetoId, mapaId, markdownInicial, v
       // O ramo mantém o id (seleção e recolhidos continuam valendo); extras viram filhos.
       const extras = lista.filhos.slice(1).map(f => prefixar(f, prefixo))
       const novo = prefixar(primeiro, prefixo)
-      return substituir(base, noId, { ...novo, id: noId, texto: novo.texto || original.texto, filhos: final ? [...novo.filhos, ...extras] : novo.filhos })
+      const ramo = { ...novo, id: noId, texto: novo.texto || original.texto, filhos: final ? [...novo.filhos, ...extras] : novo.filhos }
+      return substituir(base, noId, final ? preservarIds(original, ramo) : ramo)
     }
     try {
       const res = await fetch(`/api/projetos/${projetoId}/mapas-mentais/${mapaId}/ramo`, {
@@ -332,7 +337,7 @@ export default function MapaMentalEditor({ projetoId, mapaId, markdownInicial, v
           {TEXTO_SALVAMENTO[salvamento]}
         </span>
         {salvamento === 'conflito' && onRecarregar && <GlassButton variant="ghost" className="glass-button--small" onClick={onRecarregar}>Recarregar</GlassButton>}
-        {salvamento === 'erro' && <GlassButton variant="ghost" className="glass-button--small" onClick={() => { setFalha(null); void salvar(markdown) }}>Tentar de novo</GlassButton>}
+        {salvamento === 'erro' && <GlassButton variant="ghost" className="glass-button--small" onClick={() => { setFalha(null); void salvar(serializada) }}>Tentar de novo</GlassButton>}
         {extras}
       </div>
       <MapaMentalCanvas
