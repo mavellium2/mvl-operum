@@ -1,5 +1,6 @@
 import type { NoMapa, SituacaoTopico } from './markdown'
 import { estiloDoMapa, type EstiloMapa, type Tamanho } from './estilo'
+import { LIMITE_MOTIVO } from './decisoes'
 
 /**
  * Edição do mapa mental (SDD mapa-mental-ia, fase 3). Funções puras e imutáveis sobre a
@@ -125,12 +126,13 @@ const MARCA: Record<SituacaoTopico, string> = { aceito: '[x] ', descartado: '[-]
 const linha = (no: NoMapa) => `${no.situacao ? MARCA[no.situacao] : ''}${no.texto}${no.refs.length ? ` [${no.refs.join(', ')}]` : ''}`
 
 /** Triagem: marca o tópico (ou limpa, com `undefined`). A raiz não é triada. */
-export function definirSituacao(raiz: NoMapa, id: string, situacao: SituacaoTopico | undefined): NoMapa {
+export function definirSituacao(raiz: NoMapa, id: string, situacao: SituacaoTopico | undefined, motivo?: string): NoMapa {
   if (id === raiz.id) return raiz
   return mapear(raiz, id, n => {
-    if (n.situacao === situacao) return n
-    const { situacao: _anterior, ...resto } = n
-    return situacao ? { ...resto, situacao } : resto
+    const texto = motivo?.trim().slice(0, LIMITE_MOTIVO) || undefined
+    if (n.situacao === situacao && (texto === undefined || texto === n.motivo)) return n
+    const { situacao: _situacao, motivo: _motivo, decisao: _decisao, ...resto } = n
+    return situacao ? { ...resto, situacao, ...(texto ? { motivo: texto } : {}) } : resto
   })
 }
 

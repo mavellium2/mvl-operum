@@ -1,4 +1,4 @@
-import type { NoMapa, SituacaoTopico } from './markdown'
+import type { Decisao, NoMapa, SituacaoTopico } from './markdown'
 import { aparenciaDoNivel, ESCALAS, estiloDoMapa, FORMATOS, naBase, PALETAS, type Aparencia, type EstiloMapa, type Formato, type Traco } from './estilo'
 import { semNumeracao } from './numeracao'
 
@@ -37,6 +37,8 @@ export interface NoPosicionado {
   /** Multiplicador do tamanho do texto. */
   escala: number
   situacao?: SituacaoTopico
+  motivo?: string
+  decisao?: Decisao
   /** Já foi levado para a EAP. */
   naEap?: boolean
   /** Algum ramo acima foi descartado. */
@@ -200,7 +202,7 @@ export function calcularLayout(raiz: NoMapa, opcoes: { medir?: MedirTexto; recol
       id: n.id, texto: n.texto, exibido: caixa.numero ? semNumeracao(n.texto) : n.texto, numero: caixa.numero, refs: n.refs,
       nivel: caixa.nivel, lado, aparencia: aparenciaDoNivel(formato, caixa.nivel), cor, x, y, w: caixa.medida.w, h: caixa.medida.h,
       temFilhos: n.filhos.length > 0, recolhido: caixa.recolhido, negrito: n.negrito, italico: n.italico, sublinhado: n.sublinhado,
-      riscado: n.riscado, maiusculas: n.maiusculas, escala: n.tamanho ? ESCALAS[n.tamanho] : 1, situacao: pai ? n.situacao : undefined,
+      riscado: n.riscado, maiusculas: n.maiusculas, escala: n.tamanho ? ESCALAS[n.tamanho] : 1, situacao: pai ? n.situacao : undefined, motivo: n.motivo, decisao: n.decisao,
       descartadoAcima: !!pai && (pai.descartadoAcima || pai.situacao === 'descartado'), naEap: !!pai && !!n.eap,
     }
     nos.push(no)

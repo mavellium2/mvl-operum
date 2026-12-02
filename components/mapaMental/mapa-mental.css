@@ -286,3 +286,16 @@ body[data-operum-period='night'] .mm-historico { background: #141520; }
 .mm-topo .mm-principal { color: #fff; border-color: transparent; background: linear-gradient(135deg, #7d5ce8, #5634cf); box-shadow: 0 8px 18px -12px #5634cf; }
 .mm-topo .mm-principal:hover:not(:disabled) { filter: brightness(1.08); }
 .mm-topo .mm-principal:disabled { opacity: .55; }
+
+/* Busca no mapa (canto superior esquerdo). */
+.mm-busca { position: absolute; left: 12px; top: 12px; z-index: 3; display: flex; align-items: center; gap: 4px; padding: 3px; border-radius: 12px;
+  background: color-mix(in srgb, var(--ap-surface, #fff) 94%, transparent); border: 1px solid var(--ap-border, #e2e8f0); cursor: default; }
+.mm-busca--aberta { padding: 4px 6px 4px 10px; max-width: calc(100% - 24px); box-shadow: 0 14px 30px -20px #25395480; }
+.mm-busca .mm-busca__campo { width: 220px; min-width: 80px; height: 30px; min-height: 30px; font-size: 13.5px; }
+.mm-busca__contagem { min-width: 52px; text-align: center; white-space: nowrap; font-size: 12px; color: var(--ap-muted, #64748b); font-variant-numeric: tabular-nums; }
+.mm-no[data-achado='true'] { outline: 2px solid #f59e0b; outline-offset: 2px; }
+.mm-no[data-achado-atual='true'] { outline-width: 3.5px; box-shadow: 0 0 0 8px #f59e0b33; z-index: 1; }
+@media (prefers-reduced-motion: no-preference) { .mm-busca--aberta { animation: mm-surgir-acoes 160ms ease both; } .mm-no[data-achado] { transition: box-shadow 180ms ease; } }
+/* Toque: botões da barra do tópico com área de 40 px. */
+@media (pointer: coarse) { .mm-barra { flex-wrap: wrap; justify-content: center; max-width: calc(100vw - 24px); width: max-content; white-space: normal; } .mm-barra .glass-button--icon { width: 40px; height: 40px; } }
+

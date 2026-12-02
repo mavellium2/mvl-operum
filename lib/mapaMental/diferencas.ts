@@ -31,7 +31,7 @@ export function compararArvores(antes: NoMapa, depois: NoMapa): Diferencas {
     const anterior = a.get(id)
     if (!anterior) { r.adicionados.push(no.texto); continue }
     if (anterior.no.texto !== no.texto) r.renomeados.push({ de: anterior.no.texto, para: no.texto })
-    if (anterior.no.situacao !== no.situacao) r.triagem.push(`${no.texto}: ${no.situacao === 'aceito' ? 'entra no projeto' : no.situacao === 'descartado' ? 'descartado' : 'a analisar'}`)
+    if (anterior.no.situacao !== no.situacao || anterior.no.motivo !== no.motivo) r.triagem.push(`${no.texto}: ${no.situacao === 'aceito' ? 'entra no projeto' : no.situacao === 'descartado' ? 'descartado' : 'a analisar'}${no.motivo ? ` (${no.motivo})` : ''}`)
     if (anterior.pai !== pai) r.movidos.push(no.texto)
     if (JSON.stringify(formatacaoDoTopico(anterior.no)) !== JSON.stringify(formatacaoDoTopico(no))) r.estilo = true
   }

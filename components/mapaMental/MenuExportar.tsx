@@ -22,7 +22,7 @@ const FORMATOS: { id: Formato; rotulo: string; dica: string; Icone: typeof Downl
   { id: 'xmind', rotulo: 'Xmind', dica: 'Para abrir e continuar no Xmind', Icone: Network },
 ]
 
-function baixar(nome: string, conteudo: BlobPart, tipo: string) {
+export function baixar(nome: string, conteudo: BlobPart, tipo: string) {
   const url = URL.createObjectURL(new Blob([conteudo], { type: tipo }))
   const a = document.createElement('a')
   a.href = url

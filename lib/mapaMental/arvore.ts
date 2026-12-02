@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { markdownParaArvore, type NoMapa } from './markdown'
 import { comIdsEstaveis, formatacaoDoTopico } from './edicao'
+import { LIMITE_MOTIVO } from './decisoes'
 import { ESTRUTURAS, FONTES, FORMATOS, FUNDOS, PALETAS } from './estilo'
 
 /**
@@ -19,6 +20,8 @@ const noSchema: z.ZodType<NoMapa> = z.lazy(() => z.object({
   refs: z.array(z.string().max(10)).max(50),
   filhos: z.array(noSchema).max(LIMITE_NOS),
   situacao: z.enum(['aceito', 'descartado']).optional(),
+  motivo: z.string().max(LIMITE_MOTIVO).optional(),
+  decisao: z.object({ porId: z.string().max(64), por: z.string().max(200), em: z.string().max(40) }).optional(),
   eap: z.object({ noId: z.string().max(64), em: z.string().max(40) }).optional(),
   cor: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
   negrito: z.boolean().optional(),
@@ -104,6 +107,8 @@ export function preservarIds(antiga: NoMapa, nova: NoMapa): NoMapa {
     id: antiga.id,
     filhos,
     ...(situacao ? { situacao } : {}),
+    // Motivo e autoria valem enquanto a decisão for a mesma.
+    ...(situacao && situacao === antiga.situacao ? { ...(antiga.motivo ? { motivo: antiga.motivo } : {}), ...(antiga.decisao ? { decisao: antiga.decisao } : {}) } : {}),
     ...(antiga.eap ? { eap: antiga.eap } : {}),
     // A IA só devolve texto: o estilo escolhido pela equipe continua.
     ...formatacaoDoTopico(antiga),

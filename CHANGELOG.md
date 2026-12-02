@@ -7,6 +7,13 @@ As versões até 1.6.0 foram reconstruídas retroativamente a partir do históri
 1.0.0 marca a entrada em produção na arquitetura de microsserviços, e cada marco de
 funcionalidade depois disso é uma versão MINOR.
 
+## [1.67.0] — 2026-12-02
+
+- **Mapa mental, busca:** lupa no canto do mapa (ou **Ctrl+F**) procura nos tópicos sem diferenciar acento e maiúsculas, destaca os resultados, leva ao tópico e abre o ramo recolhido. Enter e Shift+Enter andam entre eles.
+- **Mapa mental, triagem com rastro:** descartar um tópico agora pede o **motivo**. O Operum registra quem decidiu e quando (carimbo do servidor), mostra na dica do tópico e reúne tudo em **Resumo e motivos** (no selo da análise), por ramo, com **Baixar resumo** em Markdown para a reunião da equipe.
+- **Mapa mental, quem só visualiza:** passa a ver o mapa com o estilo e a triagem salvos e ganha busca, resumo da análise e o histórico de versões (sem restaurar nem salvar).
+- **Mapa mental, celular e tablet:** zoom com pinça (dois dedos) e botões maiores na barra do tópico em telas de toque.
+
 ## [1.66.0] — 2026-12-02
 
 - **Mapa mental, tela mais limpa:** o topo virou uma faixa fina acima do mapa, com o salvamento num ícone, a análise da equipe num selo (o detalhe e "Ocultar descartados" abrem ao clicar) e histórico, exportar e tela cheia no menu **⋯**. Desfazer e refazer ficam no canto inferior esquerdo, o zoom virou um controle compacto no canto superior direito, o assistente ocupa uma linha (as ações no mapa inteiro aparecem ao usar o campo ou no ✨) e as bolinhas de recolher só aparecem no tópico sob o mouse, selecionado ou focado, ou em ramo recolhido.

@@ -7,6 +7,8 @@ import { montarPromptRamo, montarPromptSistema, montarPromptSistemaMapa, montarP
 import { markdownParaArvore, type NoMapa } from '@/lib/mapaMental/markdown'
 import { arvoreParaMarkdown, ramoParaLista } from '@/lib/mapaMental/edicao'
 import { arvoreDoRegistro, arvoreNova, validarArvore } from '@/lib/mapaMental/arvore'
+import { carimbarDecisoes, temTriagem } from '@/lib/mapaMental/decisoes'
+import type { Decisao } from '@/lib/mapaMental/markdown'
 import { garantirOriginal, registrarVersao } from '@/services/mapaVersaoService'
 import type { ProvedorIa } from '@/lib/ia/tipos'
 
@@ -256,7 +258,7 @@ export const LIMITE_MARKDOWN = 300_000
  * Grava a edição do mapa. `versao` é o updatedAt lido; se outra pessoa salvou depois,
  * responde 409 para o editor recarregar em vez de sobrescrever.
  */
-export async function salvarMapa(s: SessaoAuthz, projectId: string, mapaId: string, arvore: unknown, versao: string): Promise<{ versao: string; titulo: string }> {
+export async function salvarMapa(s: SessaoAuthz, projectId: string, mapaId: string, arvore: unknown, versao: string): Promise<{ versao: string; titulo: string; decisoes: Record<string, Decisao> }> {
   await exigirGeracao(s, projectId)
   const lido = new Date(versao)
   if (Number.isNaN(lido.getTime())) throw new MapaMentalError('Versão do mapa inválida.')
@@ -264,6 +266,17 @@ export async function salvarMapa(s: SessaoAuthz, projectId: string, mapaId: stri
   try { raiz = validarArvore(arvore) } catch (e) {
     throw new MapaMentalError(e instanceof Error && !('issues' in e) ? e.message : 'O conteúdo do mapa é inválido.')
   }
+  // Triagem com rastro: quem decidiu é quem está salvando, comparado com o que já estava gravado.
+  let decisoes: Record<string, Decisao> = {}
+  if (temTriagem(raiz)) {
+    const [gravado, autor] = await Promise.all([
+      prisma.mapaMental.findFirst({ where: { id: mapaId, projectId, tenantId: s.tenantId, deletedAt: null }, select: { arvore: true, markdown: true, titulo: true } }),
+      prisma.user.findFirst({ where: { id: s.userId, tenantId: s.tenantId }, select: { name: true } }),
+    ])
+    const carimbo = carimbarDecisoes(gravado ? arvoreDoRegistro(gravado.markdown, gravado.arvore, gravado.titulo) : null, raiz, { porId: s.userId, por: autor?.name ?? 'Usuário', em: new Date().toISOString() })
+    raiz = carimbo.arvore
+    decisoes = carimbo.novas
+  } else raiz = carimbarDecisoes(null, raiz, { porId: s.userId, por: '', em: '' }).arvore
   const markdown = arvoreParaMarkdown(raiz)
   if (markdown.length > LIMITE_MARKDOWN) throw new MapaMentalError('O mapa ficou grande demais para salvar.')
   const titulo = raiz.texto.slice(0, 300)
@@ -280,7 +293,7 @@ export async function salvarMapa(s: SessaoAuthz, projectId: string, mapaId: stri
   }
   await comHistorico(() => registrarVersao({ tenantId: s.tenantId, mapaId, arvore: raiz, autorId: s.userId, origem: 'edicao' }))
   const salvo = await prisma.mapaMental.findUniqueOrThrow({ where: { id: mapaId }, select: { updatedAt: true } })
-  return { versao: salvo.updatedAt.toISOString(), titulo }
+  return { versao: salvo.updatedAt.toISOString(), titulo, decisoes }
 }
 
 function noPorPosicao(raiz: NoMapa, alvo: string): NoMapa[] {
