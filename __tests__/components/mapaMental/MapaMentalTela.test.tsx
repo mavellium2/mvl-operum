@@ -49,9 +49,10 @@ describe('MapaMentalTela', () => {
   it('Novo mapa abre o formulário com "Voltar ao mapa"; tela cheia cobre a janela', async () => {
     const { container } = render(<MapaMentalTela projetoId="p" fontes={[]} mapasIniciais={mapas} podeGerar provedor="Exemplo" />)
     await waitFor(() => expect(screen.getByText('Massa')).toBeInTheDocument())
-    fireEvent.click(screen.getByRole('button', { name: 'Tela cheia' }))
+    const menu = (item: string) => { fireEvent.click(screen.getByRole('button', { name: 'Mais opções do mapa' })); fireEvent.click(screen.getByRole('button', { name: item })) }
+    menu('Tela cheia')
     expect(container.querySelector('.mm-tela')).toHaveClass('mm-tela--foco')
-    fireEvent.click(screen.getByRole('button', { name: 'Sair da tela cheia' }))
+    menu('Sair da tela cheia')
     expect(container.querySelector('.mm-tela')).not.toHaveClass('mm-tela--foco')
     fireEvent.click(screen.getAllByRole('button', { name: /Novo mapa/ })[0])
     expect(screen.getByLabelText('O que você quer mapear?')).toBeInTheDocument()

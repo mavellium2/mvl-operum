@@ -32,8 +32,15 @@ body[data-operum-period='night'] .mm-no--2[data-aparencia='linha'] { color: colo
 .mm-no:is([data-aparencia='escura'], [data-aparencia='escura-pilula'], [data-aparencia='solido'], [data-aparencia='pilula']) .mm-ref { color: #fff; background: #ffffff2e; }
 
 
-.mm-controles { position: absolute; right: 14px; bottom: 16px; display: flex; gap: 6px; z-index: 2; padding: 3px; border-radius: 12px; background: color-mix(in srgb, var(--ap-surface, #fff) 85%, transparent); border: 1px solid var(--ap-border, #e2e8f0); }
-.mm-zoom { min-width: 48px; text-align: center; font-size: 12px; color: var(--ap-muted, #64748b); align-self: center; }
+.mm-controles { position: absolute; right: 12px; top: 12px; display: flex; align-items: center; gap: 2px; z-index: 2; padding: 3px; border-radius: 12px; background: color-mix(in srgb, var(--ap-surface, #fff) 92%, transparent); border: 1px solid var(--ap-border, #e2e8f0); }
+.mm-zoom { min-width: 68px; justify-content: center; font-variant-numeric: tabular-nums; }
+.mm-desfazer { position: absolute; left: 12px; bottom: 16px; z-index: 2; display: flex; gap: 2px; padding: 3px; border-radius: 12px; background: color-mix(in srgb, var(--ap-surface, #fff) 92%, transparent); border: 1px solid var(--ap-border, #e2e8f0); }
+.mm-menu__item { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 10px; border-radius: 10px; text-align: left; font-size: 13.5px; font-weight: 500; color: #1f2433; cursor: pointer; background: transparent; }
+.mm-menu__item:hover:not(:disabled) { background: #f5f3ff; }
+.mm-menu__item:focus-visible { outline: 2px solid #7c5cc4; outline-offset: -2px; }
+.mm-menu__item:disabled { opacity: .5; cursor: not-allowed; }
+.mm-menu__item svg { color: #6d4ee0; flex-shrink: 0; }
+@media (prefers-reduced-motion: no-preference) { .mm-menu__item { transition: background-color 150ms ease; } }
 
 @media (prefers-reduced-motion: no-preference) {
   /* Só roda na montagem: nós que chegam no streaming ou reaparecem ao expandir um ramo. */
@@ -82,13 +89,15 @@ body[data-operum-period='night'] .mm-no__aceito { color: #4ade80; }
 body[data-operum-period='night'] .mm-triar--aceito[aria-pressed='true'] { color: #4ade80; }
 body[data-operum-period='night'] .mm-triar--descartado[aria-pressed='true'] { color: #fbbf24; }
 
-/* Assistente embaixo do mapa (como a barra do Mapify): ações no mapa inteiro e pedido livre. */
-.mm-assistente { position: absolute; left: 50%; bottom: 16px; z-index: 3; width: min(600px, calc(100% - 32px)); transform: translateX(-50%);
-  display: flex; flex-direction: column; gap: 8px; padding: 8px; border-radius: 16px;
+/* Assistente embaixo do mapa (como a barra do Mapify): uma linha; as ações aparecem ao usar. */
+.mm-assistente { position: absolute; left: 50%; bottom: 14px; z-index: 3; width: min(540px, calc(100% - 200px)); min-width: min(320px, calc(100% - 24px)); transform: translateX(-50%);
+  display: flex; flex-direction: column; gap: 8px; padding: 6px; border-radius: 16px;
   background: color-mix(in srgb, var(--ap-surface, #fff) 94%, transparent); border: 1px solid var(--ap-border, #e2e8f0);
-  box-shadow: 0 18px 40px -22px #25395480; -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); }
-.mm-assistente__acoes { display: flex; flex-wrap: wrap; gap: 6px; }
+  box-shadow: 0 14px 32px -22px #25395480; -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); }
+.mm-assistente__acoes { display: flex; flex-wrap: wrap; gap: 6px; padding: 2px; }
 .mm-assistente__pedido { display: flex; align-items: center; gap: 6px; }
+@media (prefers-reduced-motion: no-preference) { .mm-assistente__acoes { animation: mm-surgir-acoes 160ms ease both; } }
+@keyframes mm-surgir-acoes { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-transparency: reduce) { .mm-assistente { -webkit-backdrop-filter: none; backdrop-filter: none; background: var(--ap-surface, #fff); } }
 
 /* Tela do mapa: ocupa a área inteira da página; sem painel lateral. */
@@ -98,15 +107,19 @@ body[data-operum-period='night'] .mm-triar--descartado[aria-pressed='true'] { co
 .mm-tela--foco { position: fixed; inset: 0; z-index: 60; padding: 0; min-height: 0; background: var(--ap-bg, #f4f5f8); }
 .mm-tela--foco .mm-viewport { border-radius: 0; }
 
-/* Barra fina sobre o mapa: seletor, desfazer, análise da equipe, salvamento, tela cheia. */
-.mm-topo { position: absolute; top: 12px; left: 12px; right: 12px; z-index: 3; display: flex; align-items: center; gap: 4px; min-width: 0;
-  padding: 4px 6px; border-radius: 14px; background: color-mix(in srgb, var(--ap-surface, #fff) 90%, transparent);
-  border: 1px solid var(--ap-border, #e2e8f0); box-shadow: 0 10px 28px -20px #25395466; -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }
+/* Faixa fina acima do mapa (não o cobre): título, salvamento, análise, formato, menu e EAP. */
+.mm-editor { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+.mm-area { position: relative; flex: 1; min-height: 0; }
+.mm-area .mm-viewport { height: 100%; min-height: 0; }
+.mm-topo { position: relative; z-index: 3; display: flex; flex-shrink: 0; align-items: center; gap: 6px; min-width: 0; padding: 7px 10px;
+  background: var(--ap-surface, #fff); border-bottom: 1px solid var(--ap-border, #e2e8f0); }
+.mm-salvo { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; font-size: 12px; color: var(--ap-muted, #64748b); }
+.mm-salvo[data-estado='salvo'] svg { color: #16a34a; }
+.mm-salvo[data-estado='erro'], .mm-salvo[data-estado='conflito'] { color: #dc2626; }
+.mm-selo__numero { display: grid; gap: 2px; font-variant-numeric: tabular-nums; line-height: 1.1; }
+.mm-selo__numero .mm-triagem { display: flex; height: 3px; }
 .mm-topo__divisor { width: 1px; height: 20px; margin: 0 4px; background: var(--ap-border, #e2e8f0); flex-shrink: 0; }
 .mm-topo__aviso { display: flex; align-items: center; min-width: 0; font-size: 12.5px; color: var(--ap-text, #1f2937); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.mm-topo__triagem { display: flex; flex-direction: column; gap: 3px; width: 230px; min-width: 120px; padding: 0 4px; }
-@media (max-width: 1100px) { .mm-topo__detalhe { display: none; } .mm-topo__triagem { width: 140px; } }
-@media (prefers-reduced-transparency: reduce) { .mm-topo { -webkit-backdrop-filter: none; backdrop-filter: none; background: var(--ap-surface, #fff); } }
 
 /* Novo mapa no padrão das telas iniciais do ChatGPT, Claude e Gemini: pergunta no centro,
    sugestões em cartões e a caixa de chat (principal) embaixo, com Gerar na mesma linha. */
@@ -219,7 +232,12 @@ body[data-operum-period='night'] .mm-historico { background: #141520; }
 .mm-alternar:focus-visible { outline: 2px solid #ad91d3; outline-offset: 2px; }
 .mm-no--2 .mm-alternar { --mm-bola: 16px; font-size: 10px; border-width: 1px; }
 .mm-no:is([data-aparencia='linha'], [data-aparencia='sublinhado']) .mm-alternar { top: 100%; }
-@media (prefers-reduced-motion: no-preference) { .mm-alternar { transition: transform 180ms ease, background-color 180ms ease; } }
+@media (prefers-reduced-motion: no-preference) { .mm-alternar { transition: transform 180ms ease, background-color 180ms ease, opacity 140ms ease; } }
+/* Sem poluir o mapa: a bolinha aparece no tópico sob o mouse, no selecionado ou com foco; ramo
+   recolhido mostra sempre quantos tópicos esconde. Sem mouse e sem seleção (só leitura), fica. */
+.mm-alternar[aria-expanded='true'] { opacity: 0; pointer-events: none; }
+.mm-no:hover > .mm-alternar, .mm-no[data-selecionado='true'] > .mm-alternar, .mm-alternar:focus-visible { opacity: 1; pointer-events: auto; }
+@media (hover: none) { .mm-viewport[role='region'] .mm-alternar { opacity: 1; pointer-events: auto; } }
 .mm-pilula-select--modelo { width: 210px; }
 
 .mm-no[data-negrito='true'] { font-weight: 800 !important; }
@@ -227,7 +245,7 @@ body[data-operum-period='night'] .mm-historico { background: #141520; }
 .mm-no[data-maiusculas='true'] .mm-no__texto { text-transform: uppercase; }
 
 /* Painel Formato (lateral, como o do Mapify) e popovers do tópico. */
-.mm-painel { position: absolute; top: 66px; right: 12px; bottom: 12px; z-index: 4; display: flex; flex-direction: column; width: 300px; max-width: calc(100% - 24px); overflow: hidden;
+.mm-painel { position: absolute; top: 12px; right: 12px; bottom: 12px; z-index: 4; display: flex; flex-direction: column; width: 300px; max-width: calc(100% - 24px); overflow: hidden;
   border-radius: 16px; background: color-mix(in srgb, var(--ap-surface, #fff) 96%, transparent); border: 1px solid var(--ap-border, #e2e8f0); box-shadow: 0 24px 48px -26px #25395488;
   -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); }
 .mm-painel__topo { display: flex; align-items: center; justify-content: space-between; padding: 10px 10px 8px 16px; border-bottom: 1px solid var(--ap-border, #e2e8f0); }

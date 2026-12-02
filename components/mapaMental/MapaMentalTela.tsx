@@ -230,15 +230,14 @@ export default function MapaMentalTela({ projetoId, fontes, mapasIniciais, podeG
           titulosFontes={titulosFontes}
           provedor={provedor}
           cabecalho={seletor}
-          extras={botaoFoco}
+          telaCheia={{ ativa: foco, alternar: alternarFoco }}
           podeLevarEap={podeLevarEap}
           aviso={aviso_ || undefined}
           onTituloAlterado={titulo => setMapas(ms => ms.map(m => (m.id === aberto.id ? { ...m, titulo } : m)))}
           onRecarregar={() => void abrir(aberto.id!)}
         />
       ) : (
-        <div className="relative h-full">
-          <MapaMentalCanvas key={aberto?.id ?? 'gerando'} raiz={raiz} titulosFontes={titulosFontes} gerando={gerando} className="h-full" />
+        <div className="mm-editor">
           <div className="mm-topo">
             {seletor}
             {aviso_ && <span role="status" className="mm-topo__aviso">{aviso_}</span>}
@@ -250,6 +249,9 @@ export default function MapaMentalTela({ projetoId, fontes, mapasIniciais, podeG
             <span className="flex-1" />
             {!gerando && <MenuExportar arvore={raiz} />}
             {botaoFoco}
+          </div>
+          <div className="mm-area">
+            <MapaMentalCanvas key={aberto?.id ?? 'gerando'} raiz={raiz} titulosFontes={titulosFontes} gerando={gerando} className="h-full" />
           </div>
         </div>
       )}

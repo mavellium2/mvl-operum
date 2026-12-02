@@ -65,13 +65,12 @@ function imprimir(svg: string, largura: number, altura: number) {
   setTimeout(() => quadro.remove(), 60_000)
 }
 
-export default function MenuExportar({ arvore }: { arvore: NoMapa }) {
+/** Opções de exportação: formatos e o que incluir. */
+export function OpcoesExportar({ arvore, onPronto }: { arvore: NoMapa; onPronto: () => void }) {
   const { toast } = useToast()
-  const [aberto, setAberto] = useState(false)
   const [descartados, setDescartados] = useState(false)
   const [citacoes, setCitacoes] = useState(false)
   const [gerando, setGerando] = useState(false)
-  const gatilho = useRef<HTMLButtonElement>(null)
 
   const exportar = async (formato: Formato) => {
     if (gerando) return
@@ -88,7 +87,7 @@ export default function MenuExportar({ arvore }: { arvore: NoMapa }) {
         else if (formato === 'png') baixar(nomeDoArquivo(raiz.texto, 'png'), await svgParaPng(svg, largura, altura), 'image/png')
         else imprimir(svg, largura, altura)
       }
-      setAberto(false)
+      onPronto()
     } catch (e) {
       toast(e instanceof Error ? e.message : 'Não foi possível exportar o mapa.', 'error')
     } finally {
@@ -97,27 +96,35 @@ export default function MenuExportar({ arvore }: { arvore: NoMapa }) {
   }
 
   return (
+    <div className="grid gap-3">
+      <p className="text-sm font-semibold text-slate-800">Exportar o mapa</p>
+      <div className="grid gap-1">
+        {FORMATOS.map(f => (
+          <GlassButton key={f.id} variant="custom" disabled={gerando} onClick={() => void exportar(f.id)}
+            className="flex items-center gap-3 rounded-lg px-2 py-2 text-left transition-colors hover:bg-violet-50">
+            <f.Icone size={17} aria-hidden="true" className="shrink-0 text-violet-600" />
+            <span><span className="block text-sm font-medium text-slate-800">{f.rotulo}</span><span className="block text-xs text-slate-500">{f.dica}</span></span>
+          </GlassButton>
+        ))}
+      </div>
+      <div className="grid gap-2 border-t border-slate-200 pt-3">
+        <Switch label="Incluir tópicos descartados" checked={descartados} onCheckedChange={setDescartados} />
+        <Switch label="Incluir as citações das fontes" checked={citacoes} onCheckedChange={setCitacoes} />
+      </div>
+    </div>
+  )
+}
+
+export default function MenuExportar({ arvore }: { arvore: NoMapa }) {
+  const [aberto, setAberto] = useState(false)
+  const gatilho = useRef<HTMLButtonElement>(null)
+  return (
     <>
       <GlassButton ref={gatilho} variant="ghost" className="glass-button--small" aria-haspopup="dialog" aria-expanded={aberto} onClick={() => setAberto(v => !v)} title="Exportar o mapa">
         <Download size={14} aria-hidden="true" /> Exportar
       </GlassButton>
       <GlassPopover open={aberto} onClose={() => setAberto(false)} anchor={gatilho} label="Exportar o mapa">
-        <div className="grid gap-3">
-          <p className="text-sm font-semibold text-slate-800">Exportar o mapa</p>
-          <div className="grid gap-1">
-            {FORMATOS.map(f => (
-              <GlassButton key={f.id} variant="custom" disabled={gerando} onClick={() => void exportar(f.id)}
-                className="flex items-center gap-3 rounded-lg px-2 py-2 text-left transition-colors hover:bg-violet-50">
-                <f.Icone size={17} aria-hidden="true" className="shrink-0 text-violet-600" />
-                <span><span className="block text-sm font-medium text-slate-800">{f.rotulo}</span><span className="block text-xs text-slate-500">{f.dica}</span></span>
-              </GlassButton>
-            ))}
-          </div>
-          <div className="grid gap-2 border-t border-slate-200 pt-3">
-            <Switch label="Incluir tópicos descartados" checked={descartados} onCheckedChange={setDescartados} />
-            <Switch label="Incluir as citações das fontes" checked={citacoes} onCheckedChange={setCitacoes} />
-          </div>
-        </div>
+        <OpcoesExportar arvore={arvore} onPronto={() => setAberto(false)} />
       </GlassPopover>
     </>
   )

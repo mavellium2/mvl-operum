@@ -2,7 +2,8 @@
 
 import './mapa-mental.css'
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
-import { Check, Maximize, Minus, ZoomIn, ZoomOut } from 'lucide-react'
+import { Check, Minus } from 'lucide-react'
+import ControleZoom from './ControleZoom'
 import GlassButton from '@/components/ui/GlassButton'
 import { Input } from '@/components/ui/Field'
 import { buscar, caminho } from '@/lib/mapaMental/edicao'
@@ -38,8 +39,8 @@ const MOVER_MIN = 6
 
 interface Margens { topo: number; base: number; direita?: number }
 
-/** Área coberta pelas barras sobre o mapa (topo e assistente), descontada ao ajustar à tela. */
-const MARGENS_PADRAO: Margens = { topo: 64, base: 24 }
+/** Área coberta pelo que fica sobre o mapa (assistente, painel), descontada ao ajustar à tela. */
+const MARGENS_PADRAO: Margens = { topo: 24, base: 24 }
 
 export default function MapaMentalCanvas({ raiz, titulosFontes = {}, gerando = false, className = '', edicao, margens = MARGENS_PADRAO }: {
   raiz: NoMapa
@@ -370,12 +371,7 @@ export default function MapaMentalCanvas({ raiz, titulosFontes = {}, gerando = f
           {porId.get(fantasma.noId)?.texto}
         </div>
       )}
-      <div className="mm-controles">
-        <GlassButton variant="icon" aria-label="Diminuir zoom" onClick={() => zoomEm(1 / 1.2)}><ZoomOut size={16} aria-hidden="true" /></GlassButton>
-        <span className="mm-zoom" aria-live="polite">{Math.round(vista.z * 100)}%</span>
-        <GlassButton variant="icon" aria-label="Aumentar zoom" onClick={() => zoomEm(1.2)}><ZoomIn size={16} aria-hidden="true" /></GlassButton>
-        <GlassButton variant="icon" aria-label="Ajustar à tela" onClick={() => { mexeu.current = false; ajustar() }}><Maximize size={16} aria-hidden="true" /></GlassButton>
-      </div>
+      <ControleZoom zoom={vista.z} direita={margens.direita} onFator={zoomEm} onZoom={z => zoomEm(z / vista.z)} onAjustar={() => { mexeu.current = false; ajustar() }} />
     </div>
   )
 }
