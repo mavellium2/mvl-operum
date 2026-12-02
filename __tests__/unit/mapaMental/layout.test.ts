@@ -11,6 +11,8 @@ describe('layout do mapa mental', () => {
     expect(dividirLados([1, 10])).toEqual(['direita', 'esquerda'])
     expect(dividirLados([3, 3, 3, 3])).toEqual(['direita', 'direita', 'esquerda', 'esquerda'])
     expect(dividirLados([5])).toEqual(['direita'])
+    // O quarto ramo passaria da metade: vai para a esquerda, e o mapa fica mais baixo.
+    expect(dividirLados([100, 170, 190, 155, 180, 50, 50, 50])).toEqual(['direita', 'direita', 'direita', 'esquerda', 'esquerda', 'esquerda', 'esquerda', 'esquerda'])
   })
 
   it('raiz no centro, ramos à direita e à esquerda, sem nós sobrepostos', () => {

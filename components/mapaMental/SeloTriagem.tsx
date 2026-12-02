@@ -1,7 +1,6 @@
 'use client'
 
 import { useRef, useState } from 'react'
-import { ListChecks } from 'lucide-react'
 import GlassButton from '@/components/ui/GlassButton'
 import GlassPopover from '@/components/ui/GlassPopover'
 import Switch from '@/components/ui/Switch'
@@ -23,8 +22,12 @@ export default function SeloTriagem({ triagem, ocultar, onOcultar }: { triagem: 
     <>
       <GlassButton ref={gatilho} variant="ghost" className="glass-button--small mm-selo" aria-haspopup="dialog" aria-expanded={aberto}
         aria-label={`Análise da equipe: ${analisados} de ${triagem.total} tópicos`} title="Análise da equipe" onClick={() => setAberto(v => !v)}>
-        <ListChecks size={14} aria-hidden="true" />
-        <span className="mm-selo__numero">{analisados}/{triagem.total}{barra}</span>
+        <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
+          <circle cx="9" cy="9" r="7" fill="none" stroke="currentColor" strokeOpacity=".18" strokeWidth="3" />
+          <circle cx="9" cy="9" r="7" fill="none" stroke="#94a3b8" strokeWidth="3" pathLength="100" strokeDasharray={`${parte(analisados)} 100`} />
+          <circle cx="9" cy="9" r="7" fill="none" stroke="#16a34a" strokeWidth="3" pathLength="100" strokeDasharray={`${parte(triagem.aceitos)} 100`} />
+        </svg>
+        {analisados}/{triagem.total}
       </GlassButton>
       <GlassPopover open={aberto} onClose={() => setAberto(false)} anchor={gatilho} label="Análise da equipe">
         <div className="grid gap-3">

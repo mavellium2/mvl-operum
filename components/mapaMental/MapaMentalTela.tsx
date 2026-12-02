@@ -6,6 +6,7 @@ import GlassButton from '@/components/ui/GlassButton'
 import EmptyState from '@/components/ui/EmptyState'
 import HistoricoMapas, { useHistoricoAberto } from './HistoricoMapas'
 import { useToast } from '@/components/ui/Toast'
+import { useMenuRecolhidoNaTela } from '@/hooks/useSidebarMode'
 import MapaMentalCanvas from './MapaMentalCanvas'
 import MapaMentalEditor from './MapaMentalEditor'
 import MenuExportar from './MenuExportar'
@@ -152,6 +153,9 @@ export default function MapaMentalTela({ projetoId, fontes, mapasIniciais, podeG
     else { setFoco(true); void document.documentElement.requestFullscreen?.().catch(() => {}) }
   }
 
+  // O mapa precisa de largura: o menu do Operum fica recolhido enquanto esta tela está aberta.
+  useMenuRecolhidoNaTela()
+
   const tituloAtual = modo === 'novo' ? 'Novo mapa' : mapas.find(m => m.id === aberto?.id)?.titulo ?? (gerando ? 'Gerando…' : 'Mapa mental')
   // Histórico lateral (como o do ChatGPT e do Gemini), que se recolhe como o menu do Operum.
   const [historicoAberto, setHistoricoAberto] = useHistoricoAberto()
@@ -251,7 +255,7 @@ export default function MapaMentalTela({ projetoId, fontes, mapasIniciais, podeG
             {botaoFoco}
           </div>
           <div className="mm-area">
-            <MapaMentalCanvas key={aberto?.id ?? 'gerando'} raiz={raiz} titulosFontes={titulosFontes} gerando={gerando} className="h-full" />
+            <MapaMentalCanvas key={aberto?.id ?? 'gerando'} recolherGrandes raiz={raiz} titulosFontes={titulosFontes} gerando={gerando} className="h-full" />
           </div>
         </div>
       )}

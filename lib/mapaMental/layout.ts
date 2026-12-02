@@ -130,16 +130,19 @@ function montarCaixas(raiz: NoMapa, estilo: EstiloMapa, medir: MedirTexto, recol
   return arvore
 }
 
-/** Divide os ramos de 1º nível: direita recebe os primeiros até metade do peso. */
+/**
+ * Divide os ramos de 1º nível mantendo a ordem: os primeiros à direita, no corte em que o lado
+ * mais alto fica o menor possível (mapa mais baixo abre com mais zoom).
+ */
 export function dividirLados(alturas: number[]): ('direita' | 'esquerda')[] {
   const total = alturas.reduce((s, a) => s + a, 0)
-  let acumulado = 0
-  const lados = alturas.map(a => {
-    if (acumulado < total / 2) { acumulado += a; return 'direita' as const }
-    return 'esquerda' as const
-  })
-  if (lados.length >= 2 && !lados.includes('esquerda')) lados[lados.length - 1] = 'esquerda'
-  return lados
+  let corte = alturas.length, melhor = Infinity, acumulado = 0
+  for (let k = 1; k < alturas.length; k++) {
+    acumulado += alturas[k - 1]
+    const maior = Math.max(acumulado, total - acumulado)
+    if (maior <= melhor) { melhor = maior; corte = k }
+  }
+  return alturas.map((_, i) => (i < corte ? 'direita' : 'esquerda'))
 }
 
 /** Curva suave. */
@@ -243,7 +246,7 @@ export function calcularLayout(raiz: NoMapa, opcoes: { medir?: MedirTexto; recol
 
   const ramos = arvore.filhos
   if (estrutura === 'mapa' || estrutura === 'logico') {
-    const lados = estrutura === 'logico' ? ramos.map(() => estilo.direcao) : dividirLados(ramos.map(f => f.altura))
+    const lados = estrutura === 'logico' ? ramos.map(() => estilo.direcao) : dividirLados(ramos.map(f => f.altura + gapY(1)))
     for (const lado of ['direita', 'esquerda'] as const) {
       const doLado = ramos.map((f, i) => ({ f, i })).filter(({ i }) => lados[i] === lado)
       const g = gapY(1)

@@ -175,3 +175,39 @@ describe('MapaMentalEditor — topo enxuto', () => {
     expect(alternar).toHaveBeenCalled()
   })
 })
+
+describe('MapaMentalEditor — mapa grande', () => {
+  const grande = arvoreNova(`# Grande\n${Array.from({ length: 6 }, (_, i) => `## Ramo ${i}\n### Grupo ${i}\n${Array.from({ length: 12 }, (_, j) => `#### Folha ${i}.${j}`).join('\n')}`).join('\n')}\n`)
+
+  it('abre com o 3º nível recolhido quando não daria para ler; seta abre o ramo; "Expandir tudo" abre o resto', () => {
+    const largura = vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(1200)
+    const altura = vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(700)
+    try {
+      render(<MapaMentalEditor {...props} arvoreInicial={grande} />)
+      expect(screen.getByText('Grupo 0')).toBeInTheDocument()
+      expect(screen.queryByText('Folha 0.0')).not.toBeInTheDocument()
+      fireEvent.pointerDown(no('Grupo 0'), { button: 0, pointerId: 1 })
+      fireEvent.keyDown(mapa(), { key: 'ArrowRight' })
+      expect(screen.getByText('Folha 0.0')).toBeInTheDocument()
+      expect(screen.queryByText('Folha 1.0')).not.toBeInTheDocument()
+      fireEvent.click(screen.getByRole('button', { name: 'Expandir tudo' }))
+      expect(screen.getByText('Folha 1.0')).toBeInTheDocument()
+    } finally { largura.mockRestore(); altura.mockRestore() }
+  })
+
+  it('criar subtópico num ramo recolhido o abre; mapa pequeno abre inteiro', () => {
+    const largura = vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(1200)
+    const altura = vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(700)
+    try {
+      const { unmount } = render(<MapaMentalEditor {...props} arvoreInicial={grande} />)
+      fireEvent.pointerDown(no('Grupo 2'), { button: 0, pointerId: 1 })
+      fireEvent.keyDown(mapa(), { key: 'Tab' })
+      expect(screen.getByRole('textbox', { name: 'Texto do tópico' })).toBeInTheDocument()
+      expect(screen.getByText('Folha 2.0')).toBeInTheDocument()
+      unmount()
+      render(<MapaMentalEditor {...props} />)
+      expect(screen.getByText('Motor')).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Expandir tudo' })).not.toBeInTheDocument()
+    } finally { largura.mockRestore(); altura.mockRestore() }
+  })
+})

@@ -344,7 +344,7 @@ export default function MapaMentalEditor({ projetoId, mapaId, arvoreInicial, ver
         <MenuMapa arvore={arvore} telaCheia={telaCheia} onHistorico={() => setHistorico(versao.current)}
           historicoIndisponivel={ia || salvamento !== 'salvo' ? 'Aguarde o salvamento do mapa' : undefined} />
         {podeLevarEap && (
-          <GlassButton variant="primary" className="glass-button--small" disabled={!!ia || salvamento !== 'salvo' || !arvore.filhos.length}
+          <GlassButton variant="primary" className="glass-button--small mm-principal" disabled={!!ia || salvamento !== 'salvo' || !arvore.filhos.length}
             title={salvamento !== 'salvo' ? 'Aguarde o salvamento do mapa' : 'Criar na EAP o que a equipe aprovou (com prévia)'} onClick={() => setLevando(true)}>
             <Network size={14} aria-hidden="true" /> Levar para a EAP
           </GlassButton>
@@ -356,6 +356,7 @@ export default function MapaMentalEditor({ projetoId, mapaId, arvoreInicial, ver
       {levando && <LevarParaEap projetoId={projetoId} mapaId={mapaId} onFechar={() => setLevando(false)} onLevado={() => onRecarregar?.()} />}
       <MapaMentalCanvas
         raiz={visivel}
+        recolherGrandes
         titulosFontes={titulosFontes}
         className="h-full"
         margens={formato ? MARGENS_COM_PAINEL : MARGENS_EDITOR}

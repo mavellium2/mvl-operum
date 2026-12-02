@@ -7,7 +7,7 @@ body[data-operum-period='night'] .mm-viewport { background: #14151f; }
 .mm-viewport:focus-visible { outline: 2px solid #ad91d3; outline-offset: 2px; }
 .mm-plano { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
 .mm-ligacoes { position: absolute; overflow: visible; pointer-events: none; }
-.mm-ligacao { fill: none; stroke-linecap: round; stroke-linejoin: round; opacity: .9; }
+.mm-ligacao { fill: none; stroke-linecap: round; stroke-linejoin: round; }
 
 /* Tópicos no estilo do Mapify: tema escuro, ramos em pílula sólida, tópicos pequenos com fundo da cor do ramo. */
 .mm-no { position: absolute; box-sizing: border-box; display: flex; align-items: center; gap: 4px; overflow-wrap: anywhere; line-height: var(--mm-linha); font-size: var(--mm-fonte); color: var(--ap-text, #1f2937); cursor: default; }
@@ -17,13 +17,13 @@ body[data-operum-period='night'] .mm-viewport { background: #14151f; }
 .mm-no[data-aparencia='texto'] { justify-content: center; text-align: center; padding: 8px 10px; font-weight: 700; }
 .mm-no[data-aparencia='solido'], .mm-no[data-aparencia='pilula'] { justify-content: center; text-align: center; padding: 7px 13px; border-radius: 8px; font-weight: 600; color: #fff; background: var(--mm-cor); box-shadow: 0 6px 16px -10px var(--mm-cor); }
 .mm-no[data-aparencia='pilula'] { padding: 7px 18px; border-radius: 999px; }
-.mm-no[data-aparencia='suave'] { padding: 3px 7px; border-radius: 4px; font-weight: 500; color: #1f2433; background: color-mix(in srgb, var(--mm-cor) 13%, #fff); }
+.mm-no[data-aparencia='suave'] { padding: 3px 7px; border-radius: 4px; font-weight: 500; color: color-mix(in srgb, var(--mm-cor) 45%, #000); background: color-mix(in srgb, var(--mm-cor) 23%, #fff); }
 /* Sem caixa: texto apoiado na linha do ramo, que passa por baixo. */
 .mm-no[data-aparencia='linha'], .mm-no[data-aparencia='sublinhado'] { align-items: flex-end; justify-content: flex-start; text-align: left; padding: 0 6px 3px; font-weight: 500; color: color-mix(in srgb, var(--mm-cor) 55%, #000); border-bottom: var(--mm-base) solid var(--mm-cor); }
 .mm-no--1[data-aparencia='linha'], .mm-no--1[data-aparencia='sublinhado'] { font-weight: 700; color: var(--ap-text, #141726); }
 .mm-no[data-aparencia='linha'][data-lado='esquerda'], .mm-no[data-aparencia='sublinhado'][data-lado='esquerda'] { justify-content: flex-end; text-align: right; }
 body[data-operum-period='night'] .mm-no[data-aparencia='escura'], body[data-operum-period='night'] .mm-no[data-aparencia='escura-pilula'] { background: #5b4887; box-shadow: 0 0 0 1px #ffffff1f, 0 12px 28px -16px #000; }
-body[data-operum-period='night'] .mm-no[data-aparencia='suave'] { color: #e8e6f3; background: color-mix(in srgb, var(--mm-cor) 26%, #1b1d2b); }
+body[data-operum-period='night'] .mm-no[data-aparencia='suave'] { color: #f0eefa; background: color-mix(in srgb, var(--mm-cor) 36%, #1b1d2b); }
 body[data-operum-period='night'] .mm-no--2[data-aparencia='linha'] { color: color-mix(in srgb, var(--mm-cor) 45%, #fff); }
 .mm-numero { margin-right: 2px; opacity: .75; font-variant-numeric: tabular-nums; }
 .mm-moldura { fill-opacity: .06; stroke-opacity: .3; }
@@ -32,9 +32,10 @@ body[data-operum-period='night'] .mm-no--2[data-aparencia='linha'] { color: colo
 .mm-no:is([data-aparencia='escura'], [data-aparencia='escura-pilula'], [data-aparencia='solido'], [data-aparencia='pilula']) .mm-ref { color: #fff; background: #ffffff2e; }
 
 
-.mm-controles { position: absolute; right: 12px; top: 12px; display: flex; align-items: center; gap: 2px; z-index: 2; padding: 3px; border-radius: 12px; background: color-mix(in srgb, var(--ap-surface, #fff) 92%, transparent); border: 1px solid var(--ap-border, #e2e8f0); }
-.mm-zoom { min-width: 68px; justify-content: center; font-variant-numeric: tabular-nums; }
-.mm-desfazer { position: absolute; left: 12px; bottom: 16px; z-index: 2; display: flex; gap: 2px; padding: 3px; border-radius: 12px; background: color-mix(in srgb, var(--ap-surface, #fff) 92%, transparent); border: 1px solid var(--ap-border, #e2e8f0); }
+.mm-controles { position: absolute; right: 12px; top: 12px; display: flex; align-items: center; gap: 2px; z-index: 2; padding: 2px; border-radius: 12px; background: color-mix(in srgb, var(--ap-surface, #fff) 92%, transparent); border: 1px solid var(--ap-border, #e2e8f0); }
+.mm-controles .mm-zoom { min-width: 62px; min-height: 30px; padding: 0 8px; justify-content: center; font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.mm-controles .mm-expandir { min-height: 30px; padding: 0 10px; font-size: 12.5px; }
+.mm-desfazer { position: absolute; left: 12px; bottom: 18px; z-index: 2; display: flex; gap: 2px; padding: 3px; border-radius: 12px; background: color-mix(in srgb, var(--ap-surface, #fff) 92%, transparent); border: 1px solid var(--ap-border, #e2e8f0); }
 .mm-menu__item { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 10px; border-radius: 10px; text-align: left; font-size: 13.5px; font-weight: 500; color: #1f2433; cursor: pointer; background: transparent; }
 .mm-menu__item:hover:not(:disabled) { background: #f5f3ff; }
 .mm-menu__item:focus-visible { outline: 2px solid #7c5cc4; outline-offset: -2px; }
@@ -48,7 +49,7 @@ body[data-operum-period='night'] .mm-no--2[data-aparencia='linha'] { color: colo
   .mm-ligacao { animation: mm-surgir 320ms ease both; }
 }
 @keyframes mm-entrar { from { opacity: 0; transform: translateY(4px) scale(.96); } to { opacity: 1; transform: none; } }
-@keyframes mm-surgir { from { opacity: 0; } to { opacity: .85; } }
+@keyframes mm-surgir { from { opacity: 0; } to { opacity: 1; } }
 
 /* Edição (fase 3) */
 .mm-no[role='treeitem'] { cursor: pointer; }
@@ -90,22 +91,25 @@ body[data-operum-period='night'] .mm-triar--aceito[aria-pressed='true'] { color:
 body[data-operum-period='night'] .mm-triar--descartado[aria-pressed='true'] { color: #fbbf24; }
 
 /* Assistente embaixo do mapa (como a barra do Mapify): uma linha; as ações aparecem ao usar. */
-.mm-assistente { position: absolute; left: 50%; bottom: 14px; z-index: 3; width: min(540px, calc(100% - 200px)); min-width: min(320px, calc(100% - 24px)); transform: translateX(-50%);
+.mm-assistente { position: absolute; left: 50%; bottom: 14px; z-index: 3; width: min(500px, calc(100% - 200px)); min-width: min(320px, calc(100% - 24px)); transform: translateX(-50%);
   display: flex; flex-direction: column; gap: 8px; padding: 6px; border-radius: 16px;
   background: color-mix(in srgb, var(--ap-surface, #fff) 94%, transparent); border: 1px solid var(--ap-border, #e2e8f0);
   box-shadow: 0 14px 32px -22px #25395480; -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); }
 .mm-assistente__acoes { display: flex; flex-wrap: wrap; gap: 6px; padding: 2px; }
-.mm-assistente__pedido { display: flex; align-items: center; gap: 6px; }
+.mm-assistente__pedido { display: flex; align-items: center; gap: 4px; }
+.mm-assistente .mm-assistente__pedido input { height: 34px; min-height: 34px; font-size: 13.5px; }
 @media (prefers-reduced-motion: no-preference) { .mm-assistente__acoes { animation: mm-surgir-acoes 160ms ease both; } }
 @keyframes mm-surgir-acoes { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-transparency: reduce) { .mm-assistente { -webkit-backdrop-filter: none; backdrop-filter: none; background: var(--ap-surface, #fff); } }
 
 /* Tela do mapa: ocupa a área inteira da página; sem painel lateral. */
-.mm-tela { height: 100dvh; min-height: 520px; padding: 12px; box-sizing: border-box; }
+.mm-tela { height: 100dvh; min-height: 520px; box-sizing: border-box; }
+/* No celular há a barra do menu em cima; com o menu oculto, sobra o lugar do botão de abri-lo. */
+@media (max-width: 767px) { .mm-tela { height: calc(100dvh - 3.5rem); } }
+@media (min-width: 768px) { body:has([data-operum-sidebar][data-mode='hidden']) .mm-tela:not(.mm-tela--foco) { padding-left: 60px; } }
 .mm-tela .mm-viewport { height: 100%; }
 /* Tela cheia: cobre a janela (inclusive o menu do Operum). */
-.mm-tela--foco { position: fixed; inset: 0; z-index: 60; padding: 0; min-height: 0; background: var(--ap-bg, #f4f5f8); }
-.mm-tela--foco .mm-viewport { border-radius: 0; }
+.mm-tela--foco { position: fixed; inset: 0; z-index: 60; height: auto; min-height: 0; background: var(--ap-bg, #f4f5f8); }
 
 /* Faixa fina acima do mapa (não o cobre): título, salvamento, análise, formato, menu e EAP. */
 .mm-editor { display: flex; flex-direction: column; height: 100%; min-height: 0; }
@@ -116,8 +120,8 @@ body[data-operum-period='night'] .mm-triar--descartado[aria-pressed='true'] { co
 .mm-salvo { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; font-size: 12px; color: var(--ap-muted, #64748b); }
 .mm-salvo[data-estado='salvo'] svg { color: #16a34a; }
 .mm-salvo[data-estado='erro'], .mm-salvo[data-estado='conflito'] { color: #dc2626; }
-.mm-selo__numero { display: grid; gap: 2px; font-variant-numeric: tabular-nums; line-height: 1.1; }
-.mm-selo__numero .mm-triagem { display: flex; height: 3px; }
+.mm-selo { display: inline-flex; align-items: center; gap: 7px; font-variant-numeric: tabular-nums; }
+.mm-selo svg { flex-shrink: 0; transform: rotate(-90deg); }
 .mm-topo__divisor { width: 1px; height: 20px; margin: 0 4px; background: var(--ap-border, #e2e8f0); flex-shrink: 0; }
 .mm-topo__aviso { display: flex; align-items: center; min-width: 0; font-size: 12.5px; color: var(--ap-text, #1f2937); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
@@ -174,9 +178,7 @@ body[data-operum-period='night'] .mm-tela-novo { background: radial-gradient(ell
 @media (max-width: 640px) { .mm-pilula-select { width: 140px; } }
 
 /* Histórico lateral de mapas (como o do ChatGPT e do Gemini), recolhível. */
-.mm-tela__card { position: relative; display: flex; height: 100%; overflow: hidden; border-radius: 22px;
-  border: 1px solid var(--ap-border, #e2e8f0); background: var(--ap-surface, #fff); box-shadow: 0 18px 40px -32px #1d244066; }
-.mm-tela--foco .mm-tela__card { border-radius: 0; border: 0; box-shadow: none; }
+.mm-tela__card { position: relative; display: flex; height: 100%; overflow: hidden; background: var(--ap-surface, #fff); }
 /* Dentro do card, histórico e mapa não têm moldura própria. */
 .mm-tela__card .mm-viewport, .mm-tela__card .mm-tela-novo { border-radius: 0; border: 0; }
 .mm-tela__principal { position: relative; flex: 1; min-width: 0; height: 100%; }
@@ -276,3 +278,8 @@ body[data-operum-period='night'] .mm-historico { background: #141520; }
 }
 @keyframes mm-painel { from { opacity: 0; transform: translateX(10px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-transparency: reduce) { .mm-painel { -webkit-backdrop-filter: none; backdrop-filter: none; background: var(--ap-surface, #fff); } }
+
+/* Ação principal do topo, em cor cheia. */
+.mm-topo .mm-principal { color: #fff; border-color: transparent; background: linear-gradient(135deg, #7d5ce8, #5634cf); box-shadow: 0 8px 18px -12px #5634cf; }
+.mm-topo .mm-principal:hover:not(:disabled) { filter: brightness(1.08); }
+.mm-topo .mm-principal:disabled { opacity: .55; }

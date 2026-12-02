@@ -63,9 +63,9 @@ function noSvg(n: NoPosicionado, linhas: string[], ox: number, oy: number, forma
   const x = n.x + ox
   const altura = Math.max(n.h, linhas.length * linha + e.padY)
   const y = n.y + oy - (altura - n.h) / 2
-  const fundo = a === 'escura' || a === 'escura-pilula' ? '#161827' : a === 'solido' || a === 'pilula' ? n.cor : a === 'suave' ? misturar(n.cor, 0.87) : a === 'contorno' ? '#ffffff' : null
+  const fundo = a === 'escura' || a === 'escura-pilula' ? '#161827' : a === 'solido' || a === 'pilula' ? n.cor : a === 'suave' ? misturar(n.cor, 0.78) : a === 'contorno' ? '#ffffff' : null
   const tinta = a === 'escura' || a === 'escura-pilula' || a === 'solido' || a === 'pilula' ? '#ffffff'
-    : a === 'suave' ? '#1f2433' : n.nivel <= 1 ? '#141726' : escurecer(n.cor)
+    : a === 'suave' ? escurecer(n.cor, 0.55) : n.nivel <= 1 ? '#141726' : escurecer(n.cor)
   const raio = a === 'pilula' || a === 'escura-pilula' ? altura / 2 : a === 'suave' ? 4 : a === 'solido' ? 8 : 10
   const alinhamento = !base ? (n.nivel <= 1 ? 'middle' : 'start') : n.lado === 'esquerda' ? 'end' : 'start'
   const tx = alinhamento === 'middle' ? x + n.w / 2 : alinhamento === 'end' ? x + n.w - 6 : x + (base ? 6 : e.padX / 2)
