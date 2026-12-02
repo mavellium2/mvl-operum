@@ -2,7 +2,7 @@
 
 import './mapa-mental.css'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
-import { Check, Minus } from 'lucide-react'
+import { Check, FileText, Minus } from 'lucide-react'
 import ControleZoom from './ControleZoom'
 import BuscaMapa from './BuscaMapa'
 import { buscarTexto } from '@/lib/mapaMental/busca'
@@ -54,7 +54,17 @@ function dicaDaTriagem(n: NoPosicionado): string | undefined {
   return [base, n.motivo && `Motivo: ${n.motivo}`, n.decisao && `${n.decisao.por} em ${quandoDecidiu(n.decisao)}`].filter(Boolean).join('\n')
 }
 
-export default function MapaMentalCanvas({ raiz, titulosFontes = {}, gerando = false, className = '', edicao, margens = MARGENS_PADRAO, recolherGrandes = false, buscavel = false }: {
+/** Citação das fontes: um ícone discreto; o nome aparece ao passar o mouse e o clique abre as fontes. */
+function Citacao({ refs, titulos, onVer }: { refs: string[]; titulos: Record<string, string>; onVer?: (refs: string[]) => void }) {
+  const nomes = refs.map(r => titulos[r] ?? r).join(', ')
+  const rotulo = `${refs.length > 1 ? 'Fontes' : 'Fonte'}: ${nomes}`
+  const conteudo = <><FileText size={10} aria-hidden="true" />{refs.length > 1 && refs.length}</>
+  return onVer
+    ? <GlassButton variant="custom" className="mm-ref mm-ref--fonte" aria-label={rotulo} title={rotulo} onClick={() => onVer(refs)}>{conteudo}</GlassButton>
+    : <span className="mm-ref mm-ref--fonte" role="img" aria-label={rotulo} title={rotulo}>{conteudo}</span>
+}
+
+export default function MapaMentalCanvas({ raiz, titulosFontes = {}, gerando = false, className = '', edicao, margens = MARGENS_PADRAO, recolherGrandes = false, buscavel = false, onVerFontes }: {
   raiz: NoMapa
   /** "F1" → título da fonte, para a etiqueta de citação. */
   titulosFontes?: Record<string, string>
@@ -67,6 +77,8 @@ export default function MapaMentalCanvas({ raiz, titulosFontes = {}, gerando = f
   recolherGrandes?: boolean
   /** Mostra a busca dentro do mapa (Ctrl+F). */
   buscavel?: boolean
+  /** Clique no ícone de fontes de um tópico; sem isto, o ícone só informa. */
+  onVerFontes?: (refs: string[]) => void
 }) {
   const [recolhidos, setRecolhidos] = useState<Set<string>>(() => new Set())
   const { formato, fonte, estrutura, fundo } = estiloDoMapa(raiz)
@@ -474,7 +486,7 @@ export default function MapaMentalCanvas({ raiz, titulosFontes = {}, gerando = f
                   {n.situacao === 'descartado' && <span className="sr-only">Descartado: </span>}
                   {n.numero && <span className="mm-numero">{n.numero} </span>}
                   {n.exibido}
-                  {n.refs.map(r => <span key={r} className="mm-ref" title={titulosFontes[r] ? `Fonte: ${titulosFontes[r]}` : undefined}>{r}</span>)}
+                  {n.refs.length > 0 && <Citacao refs={n.refs} titulos={titulosFontes} onVer={onVerFontes} />}
                   {n.naEap && <span className="mm-ref" title="Já está na EAP">EAP</span>}
                 </span>
               )}

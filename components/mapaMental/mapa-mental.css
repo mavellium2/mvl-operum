@@ -298,4 +298,8 @@ body[data-operum-period='night'] .mm-historico { background: #141520; }
 @media (prefers-reduced-motion: no-preference) { .mm-busca--aberta { animation: mm-surgir-acoes 160ms ease both; } .mm-no[data-achado] { transition: box-shadow 180ms ease; } }
 /* Toque: botões da barra do tópico com área de 40 px. */
 @media (pointer: coarse) { .mm-barra { flex-wrap: wrap; justify-content: center; max-width: calc(100vw - 24px); width: max-content; white-space: normal; } .mm-barra .glass-button--icon { width: 40px; height: 40px; } }
+.mm-ref--fonte { display: inline-flex; align-items: center; gap: 2px; border: 0; opacity: .75; }
+button.mm-ref--fonte { cursor: pointer; }
+button.mm-ref--fonte:hover, button.mm-ref--fonte:focus-visible { opacity: 1; }
+button.mm-ref--fonte:focus-visible { outline: 2px solid #ad91d3; outline-offset: 1px; }
 

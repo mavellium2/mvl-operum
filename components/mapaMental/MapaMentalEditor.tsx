@@ -18,6 +18,7 @@ import { LIMITE_MOTIVO } from '@/lib/mapaMental/decisoes'
 import ConfirmDialog from '@/components/ui/ConfirmDialog'
 import { Textarea } from '@/components/ui/Field'
 import ResumoTriagemPainel from './ResumoTriagemPainel'
+import FontesDoMapa from './FontesDoMapa'
 import {
   adicionarFilho, adicionarIrmao, anexarFilhos, arvoreParaMarkdown, buscar, definirDestaque, definirSituacao, definirVisual, editarTexto, idPosicional,
   mover, moverEntreIrmaos, novoId, pai, remover, resumoTriagem, semDescartados, substituir,
@@ -119,6 +120,8 @@ export default function MapaMentalEditor({ projetoId, mapaId, arvoreInicial, ver
   const [descartando, setDescartando] = useState<string | null>(null)
   const [motivo, setMotivo] = useState('')
   const [resumoAberto, setResumoAberto] = useState(false)
+  /** Painel de fontes aberto, com as do tópico clicado em destaque. */
+  const [fontesAbertas, setFontesAbertas] = useState<string[] | null>(null)
   /** Carimbos devolvidos pelo servidor desde que o mapa foi aberto (a árvore local não os tem). */
   const [carimbos, setCarimbos] = useState<Record<string, Decisao>>({})
   const comCarimbos = useMemo(() => carimbar(visivel, carimbos), [visivel, carimbos])
@@ -381,7 +384,7 @@ export default function MapaMentalEditor({ projetoId, mapaId, arvoreInicial, ver
         <GlassButton ref={botaoFormato} variant="ghost" className="glass-button--small" aria-expanded={formato} onClick={() => setFormato(v => !v)} title="Estrutura, estilo, cores e fonte do mapa">
           <Palette size={14} aria-hidden="true" /> Formato
         </GlassButton>
-        <MenuMapa arvore={arvore} telaCheia={telaCheia} onHistorico={() => setHistorico(versao.current)}
+        <MenuMapa arvore={arvore} telaCheia={telaCheia} onFontes={Object.keys(titulosFontes).length ? () => setFontesAbertas([]) : undefined} onHistorico={() => setHistorico(versao.current)}
           historicoIndisponivel={ia || salvamento !== 'salvo' ? 'Aguarde o salvamento do mapa' : undefined} />
         {podeLevarEap && (
           <GlassButton variant="primary" className="glass-button--small mm-principal" disabled={!!ia || salvamento !== 'salvo' || !arvore.filhos.length}
@@ -397,6 +400,7 @@ export default function MapaMentalEditor({ projetoId, mapaId, arvoreInicial, ver
         <Textarea autoFocus aria-label="Motivo do descarte" placeholder="Por que não entra no projeto?" maxLength={LIMITE_MOTIVO} rows={3} value={motivo} onChange={e => setMotivo(e.target.value)}
           onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && motivo.trim()) { e.preventDefault(); confirmarDescarte() } }} />
       </ConfirmDialog>
+      {fontesAbertas && <FontesDoMapa projetoId={projetoId} mapaId={mapaId} arvore={arvore} destaque={fontesAbertas} onFechar={() => setFontesAbertas(null)} />}
       {historico && <HistoricoVersoes projetoId={projetoId} mapaId={mapaId} versaoMapa={historico} onFechar={() => setHistorico(null)} onRestaurado={() => { setHistorico(null); onRecarregar?.() }} />}
       {formato && <PainelFormato estilo={estiloDoMapa(arvore)} desabilitado={!!ia} onChange={parte => aplicar(a => definirVisual(a, parte))} onFechar={() => { setFormato(false); botaoFormato.current?.focus() }} />}
       {levando && <LevarParaEap projetoId={projetoId} mapaId={mapaId} onFechar={() => setLevando(false)} onLevado={() => onRecarregar?.()} />}
@@ -404,6 +408,7 @@ export default function MapaMentalEditor({ projetoId, mapaId, arvoreInicial, ver
         raiz={comCarimbos}
         recolherGrandes
         buscavel
+        onVerFontes={setFontesAbertas}
         titulosFontes={titulosFontes}
         className="h-full"
         margens={formato ? MARGENS_COM_PAINEL : MARGENS_EDITOR}

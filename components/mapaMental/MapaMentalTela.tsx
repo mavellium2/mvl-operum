@@ -12,6 +12,7 @@ import SeloTriagem from './SeloTriagem'
 import MenuMapa from './MenuMapa'
 import HistoricoVersoes from './HistoricoVersoes'
 import ResumoTriagemPainel from './ResumoTriagemPainel'
+import FontesDoMapa from './FontesDoMapa'
 import { resumoTriagem, semDescartados } from '@/lib/mapaMental/edicao'
 import MapaMentalCanvas from './MapaMentalCanvas'
 import MapaMentalEditor from './MapaMentalEditor'
@@ -139,7 +140,8 @@ export default function MapaMentalTela({ projetoId, fontes, mapasIniciais, podeG
   // Durante a geração, o mapa vem do texto que chega; depois, da árvore gravada (com estilo e triagem).
   const raiz = useMemo(() => aberto ? (!gerando && aberto.arvore) || markdownParaArvore(aberto.markdown, gerando ? 'Lendo as fontes…' : 'Mapa mental') : null, [aberto, gerando])
   const [ocultarDescartados, setOcultarDescartados] = useState(false)
-  const [painelLeitura, setPainelLeitura] = useState<'historico' | 'resumo' | null>(null)
+  const [painelLeitura, setPainelLeitura] = useState<'historico' | 'resumo' | 'fontes' | null>(null)
+  const [fontesDestaque, setFontesDestaque] = useState<string[]>([])
   const titulosFontes = useMemo(() => Object.fromEntries((aberto?.fontes ?? []).map(f => [f.ref, f.titulo])), [aberto?.fontes])
 
   // Tela cheia: o mapa cobre a janela (esconde o menu do Operum) e o navegador entra em tela
@@ -262,14 +264,15 @@ export default function MapaMentalTela({ projetoId, fontes, mapasIniciais, podeG
             {gerando || !aberto?.id ? botaoFoco : (
               <>
                 <SeloTriagem triagem={resumoTriagem(raiz)} ocultar={ocultarDescartados} onOcultar={setOcultarDescartados} onResumo={() => setPainelLeitura('resumo')} />
-                <MenuMapa arvore={raiz} telaCheia={{ ativa: foco, alternar: alternarFoco }} onHistorico={() => setPainelLeitura('historico')} />
+                <MenuMapa arvore={raiz} telaCheia={{ ativa: foco, alternar: alternarFoco }} onHistorico={() => setPainelLeitura('historico')} onFontes={aberto.fontes.length ? () => { setFontesDestaque([]); setPainelLeitura('fontes') } : undefined} />
               </>
             )}
           </div>
+          {painelLeitura === 'fontes' && aberto?.id && <FontesDoMapa projetoId={projetoId} mapaId={aberto.id} arvore={raiz} destaque={fontesDestaque} onFechar={() => setPainelLeitura(null)} />}
           {painelLeitura === 'resumo' && <ResumoTriagemPainel arvore={raiz} onFechar={() => setPainelLeitura(null)} />}
           {painelLeitura === 'historico' && aberto?.id && <HistoricoVersoes projetoId={projetoId} mapaId={aberto.id} versaoMapa={aberto.versao ?? ''} onFechar={() => setPainelLeitura(null)} onRestaurado={() => { setPainelLeitura(null); void abrir(aberto.id!) }} />}
           <div className="mm-area">
-            <MapaMentalCanvas key={aberto?.id ?? 'gerando'} recolherGrandes buscavel={!gerando} raiz={ocultarDescartados ? semDescartados(raiz) : raiz} titulosFontes={titulosFontes} gerando={gerando} className="h-full" />
+            <MapaMentalCanvas key={aberto?.id ?? 'gerando'} recolherGrandes buscavel={!gerando} onVerFontes={!gerando && aberto?.id ? refs => { setFontesDestaque(refs); setPainelLeitura('fontes') } : undefined} raiz={ocultarDescartados ? semDescartados(raiz) : raiz} titulosFontes={titulosFontes} gerando={gerando} className="h-full" />
           </div>
         </div>
       )}

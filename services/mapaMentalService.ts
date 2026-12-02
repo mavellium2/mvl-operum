@@ -1,4 +1,6 @@
 import 'server-only'
+import { createHash } from 'node:crypto'
+import type { SituacaoFonte } from '@/lib/mapaMental/fontes'
 import prisma from '@/lib/prisma'
 import { Prisma } from '@/lib/generated/prisma'
 import { exigirPermissao, type SessaoAuthz } from '@/services/authz'
@@ -30,7 +32,17 @@ export interface FonteDisponivel {
   padrao: boolean
 }
 
-export interface FonteUsada { ref: string; id: string; tipo: TipoFonte; titulo: string }
+export interface FonteUsada {
+  ref: string
+  id: string
+  tipo: TipoFonte
+  titulo: string
+  /** Resumo do texto enviado à IA, para saber se a fonte mudou depois (mapas a partir da 1.67.0). */
+  hash?: string
+}
+export type FonteDoMapa = FonteUsada & { situacao: SituacaoFonte }
+
+const resumoDoTexto = (texto: string) => createHash('sha256').update(texto).digest('hex').slice(0, 16)
 
 const DOCUMENTOS: { tipo: Exclude<TipoFonte, 'PROJETO' | 'ATA' | 'RISCOS'>; titulo: string }[] = [
   { tipo: 'CHARTER', titulo: 'Termo de Abertura' },
@@ -168,6 +180,21 @@ export async function obterMapa(s: SessaoAuthz, projectId: string, mapaId: strin
   }
 }
 
+/** As fontes do mapa, comparadas com o que existe hoje no projeto. */
+export async function fontesDoMapa(s: SessaoAuthz, projectId: string, mapaId: string): Promise<FonteDoMapa[]> {
+  await exigirLeitura(s, projectId)
+  const m = await prisma.mapaMental.findFirst({ where: { id: mapaId, projectId, tenantId: s.tenantId, deletedAt: null }, select: { fontes: true } })
+  if (!m) throw new MapaMentalError('Mapa mental não encontrado.', 404)
+  const usadas = (m.fontes ?? []) as unknown as FonteUsada[]
+  const atuais = usadas.length ? await carregarFontes(s, projectId) : []
+  return usadas.map(u => {
+    const f = atuais.find(x => x.id === u.id)
+    // Sem o resumo (mapas antigos), só o título denuncia uma versão nova do documento.
+    const situacao: SituacaoFonte = !f ? 'removida' : u.hash ? (resumoDoTexto(f.texto) === u.hash ? 'igual' : 'alterada') : f.titulo === u.titulo ? 'desconhecida' : 'alterada'
+    return { ...u, situacao }
+  })
+}
+
 export async function excluirMapa(s: SessaoAuthz, projectId: string, mapaId: string) {
   await exigirGeracao(s, projectId)
   const { count } = await prisma.mapaMental.updateMany({ where: { id: mapaId, projectId, tenantId: s.tenantId, deletedAt: null }, data: { deletedAt: new Date() } })
@@ -202,7 +229,7 @@ export async function iniciarGeracao(s: SessaoAuthz, projectId: string, pedido: 
   const escolhidas = pedido.fontes.map(id => todas.find(f => f.id === id)).filter((f): f is NonNullable<typeof f> => !!f)
   // Como no Mapify, o pedido escrito basta; as fontes do projeto são contexto opcional.
   if (!escolhidas.length && !pedido.instrucoes?.trim()) throw new MapaMentalError('Escreva o que você quer mapear ou escolha ao menos uma fonte do projeto.')
-  const usadas: FonteUsada[] = escolhidas.map((f, i) => ({ ref: `F${i + 1}`, id: f.id, tipo: f.tipo, titulo: f.titulo }))
+  const usadas: FonteUsada[] = escolhidas.map((f, i) => ({ ref: `F${i + 1}`, id: f.id, tipo: f.tipo, titulo: f.titulo, hash: resumoDoTexto(f.texto) }))
   const { texto, truncado } = montarTextoDasFontes(escolhidas.map((f, i) => ({ ref: usadas[i].ref, titulo: f.titulo, texto: f.texto })))
 
   const projeto = await prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { name: true } })

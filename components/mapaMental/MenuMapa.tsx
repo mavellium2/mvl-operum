@@ -1,7 +1,7 @@
 'use client'
 
 import { useRef, useState, type ReactNode } from 'react'
-import { ArrowLeft, Download, History, Maximize2, Minimize2, MoreHorizontal } from 'lucide-react'
+import { ArrowLeft, Download, Files, History, Maximize2, Minimize2, MoreHorizontal } from 'lucide-react'
 import GlassButton from '@/components/ui/GlassButton'
 import GlassPopover from '@/components/ui/GlassPopover'
 import { OpcoesExportar } from './MenuExportar'
@@ -14,11 +14,13 @@ function Item({ icone, children, ...props }: { icone: ReactNode; children: React
 }
 
 /** "⋯" do topo do mapa: o que não precisa ficar sempre à vista. */
-export default function MenuMapa({ arvore, onHistorico, historicoIndisponivel, telaCheia }: {
+export default function MenuMapa({ arvore, onHistorico, historicoIndisponivel, onFontes, telaCheia }: {
   arvore: NoMapa
   onHistorico: () => void
   /** Motivo para o histórico estar indisponível agora. */
   historicoIndisponivel?: string
+  /** Há fontes do projeto neste mapa. */
+  onFontes?: () => void
   telaCheia?: TelaCheia
 }) {
   const [aberto, setAberto] = useState(false)
@@ -40,6 +42,7 @@ export default function MenuMapa({ arvore, onHistorico, historicoIndisponivel, t
         ) : (
           <div className="grid gap-1">
             <Item icone={<History size={16} aria-hidden="true" />} disabled={!!historicoIndisponivel} title={historicoIndisponivel} onClick={() => { fechar(); onHistorico() }}>Histórico de versões</Item>
+            {onFontes && <Item icone={<Files size={16} aria-hidden="true" />} onClick={() => { fechar(); onFontes() }}>Fontes do mapa</Item>}
             <Item icone={<Download size={16} aria-hidden="true" />} onClick={() => setExportando(true)}>Exportar</Item>
             {telaCheia && (
               <Item icone={telaCheia.ativa ? <Minimize2 size={16} aria-hidden="true" /> : <Maximize2 size={16} aria-hidden="true" />} onClick={() => { fechar(); telaCheia.alternar() }}>

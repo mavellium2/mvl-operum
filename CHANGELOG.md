@@ -9,6 +9,7 @@ funcionalidade depois disso é uma versão MINOR.
 
 ## [1.67.0] — 2026-12-02
 
+- **Mapa mental, fontes clicáveis:** as etiquetas "F1" viraram um ícone discreto no tópico, com o nome do documento ao passar o mouse. O clique (ou **Fontes do mapa**, no menu **⋯**) abre a lista das fontes, com quantos tópicos citam cada uma, o link para abrir no Operum e o aviso quando um documento **mudou ou saiu** desde a geração. Mapas gerados antes desta versão só detectam documento removido ou com versão nova no nome.
 - **Mapa mental, busca:** lupa no canto do mapa (ou **Ctrl+F**) procura nos tópicos sem diferenciar acento e maiúsculas, destaca os resultados, leva ao tópico e abre o ramo recolhido. Enter e Shift+Enter andam entre eles.
 - **Mapa mental, triagem com rastro:** descartar um tópico agora pede o **motivo**. O Operum registra quem decidiu e quando (carimbo do servidor), mostra na dica do tópico e reúne tudo em **Resumo e motivos** (no selo da análise), por ramo, com **Baixar resumo** em Markdown para a reunião da equipe.
 - **Mapa mental, quem só visualiza:** passa a ver o mapa com o estilo e a triagem salvos e ganha busca, resumo da análise e o histórico de versões (sem restaurar nem salvar).

@@ -15,7 +15,7 @@ vi.mock('@/services/mapaVersaoService', () => versoes)
 vi.mock('@/lib/prisma', () => ({ default: db }))
 vi.mock('@/services/authz', () => authz)
 import { arvoreNova } from '@/lib/mapaMental/arvore'
-import { concluirGeracao, iniciarGeracao, listarFontes, prepararAcaoRamo, salvarMapa } from '@/services/mapaMentalService'
+import { concluirGeracao, fontesDoMapa, iniciarGeracao, listarFontes, prepararAcaoRamo, salvarMapa } from '@/services/mapaMentalService'
 
 const s = { userId: 'u', tenantId: 't', role: 'MEMBER' }
 const provedor = { id: 'anthropic', modelo: 'claude', async *gerarTexto() { yield '' } }
@@ -53,8 +53,8 @@ describe('mapaMentalService', () => {
     const r = await iniciarGeracao(s, 'p', { fontes: ['doc:CHARTER', 'ata:a1', 'inexistente'], detalhe: 'medio', estrutura: 'eap' }, provedor)
     expect(authz.exigirPermissao).toHaveBeenCalledWith(s, 'p', 'documentos:editar')
     expect(r.fontes).toEqual([
-      { ref: 'F1', id: 'doc:CHARTER', tipo: 'CHARTER', titulo: 'Termo de Abertura (v1.0)' },
-      { ref: 'F2', id: 'ata:a1', tipo: 'ATA', titulo: 'Ata 2 – 10/11/2026' },
+      { ref: 'F1', id: 'doc:CHARTER', tipo: 'CHARTER', titulo: 'Termo de Abertura (v1.0)', hash: expect.any(String) },
+      { ref: 'F2', id: 'ata:a1', tipo: 'ATA', titulo: 'Ata 2 – 10/11/2026', hash: expect.any(String) },
     ])
     const prompt = r.pedidoIa.mensagens[0].content
     expect(prompt).toContain('<fonte ref="F1" titulo="Termo de Abertura (v1.0)">\nObjetivos: Construir o robô')
@@ -110,6 +110,13 @@ describe('mapaMentalService — edição e ações no ramo', () => {
     expect(salvos[0].decisao).toEqual(antigo)
     expect(salvos[1]).toMatchObject({ motivo: 'Sem verba', decisao: { porId: 'u', por: 'Ana' } })
     expect(Object.keys(r.decisoes)).toEqual([base.filhos[1].id])
+  })
+
+  it('fontes do mapa: iguais, alteradas ou removidas desde a geração', async () => {
+    const r = await iniciarGeracao(s, 'p', { fontes: ['doc:CHARTER', 'ata:a1'], detalhe: 'medio', estrutura: 'eap' }, provedor)
+    db.mapaMental.findFirst.mockResolvedValueOnce({ fontes: [...r.fontes, { ref: 'F3', id: 'ata:sumiu', tipo: 'ATA', titulo: 'Ata 9', hash: 'x' }, { ref: 'F4', id: 'doc:CHARTER', tipo: 'CHARTER', titulo: 'Termo de Abertura (v0.9)' }] })
+    db.ata.findMany.mockResolvedValueOnce([{ id: 'a1', numero: 2, data: new Date('2026-11-10T12:00:00Z'), assuntosTratados: 'Mudou tudo', decisoesTomadas: null, observacoes: null, acoes: [] }])
+    expect((await fontesDoMapa(s, 'p', 'm1')).map(f => f.situacao)).toEqual(['igual', 'alterada', 'removida', 'alterada'])
   })
 
   it('versão antiga dá conflito 409, sem sobrescrever; árvore inválida é recusada', async () => {

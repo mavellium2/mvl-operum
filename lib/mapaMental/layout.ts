@@ -75,12 +75,14 @@ export function estiloDoNivel(nivel: number, formato: Formato = 'blocos') {
 }
 
 /**
- * O que ocupa a linha do tópico: a numeração, o texto, a marca ✓ e as etiquetas de fonte ("F1").
+ * O que ocupa a linha do tópico: a numeração, o texto, a marca ✓, o ícone de fontes e a etiqueta EAP.
  * Sem as etiquetas na conta, o tópico crescia no navegador e a ligação e a bolinha desencontravam.
  */
 export function textoParaMedir(no: Pick<NoMapa, 'texto' | 'refs' | 'situacao' | 'eap' | 'negrito' | 'maiusculas'>, numero?: string): string {
   const marca = `${no.situacao === 'aceito' ? '✓✓ ' : ''}${no.negrito ? ' ' : ''}`
-  const etiquetas = [...no.refs, ...(no.eap ? ['EAP'] : [])].map(r => ` ${r}  `).join('')
+  // As citações são um ícone só (com o número, quando há mais de uma).
+  const citacao = no.refs.length ? [no.refs.length > 1 ? String(no.refs.length) : ''] : []
+  const etiquetas = [...citacao, ...(no.eap ? ['EAP'] : [])].map(r => ` ${r}  `).join('')
   const texto = numero ? `${numero} ${semNumeracao(no.texto)}` : no.texto
   return `${marca}${no.maiusculas ? texto.toUpperCase() : texto}${etiquetas}`
 }
