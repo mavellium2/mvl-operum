@@ -428,6 +428,7 @@ model User {
   atasAcoesResponsaveis AtaAcao[]     @relation("AtaAcaoResponsavel")
   atasElaboradas        Ata[]         @relation("AtaElaboradoPor")
   mapasMentaisCriados   MapaMental[]  @relation("MapaMentalCriadoPor")
+  comentariosDeMapa     MapaMentalComentario[] @relation("MapaMentalComentarioAutor")
   arquivosEnviados      ArquivoProjeto[] @relation("ArquivoProjetoEnviadoPor")
   arquivosFavoritos     ArquivoProjetoFavorito[]
   atasAprovadas         Ata[]         @relation("AtaAprovadoPor")
@@ -1129,6 +1130,7 @@ model MapaMental {
   project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
   criadoPor User?   @relation("MapaMentalCriadoPor", fields: [criadoPorId], references: [id], onDelete: SetNull)
   versoes   MapaMentalVersao[]
+  comentarios MapaMentalComentario[]
 
   @@index([tenantId, projectId, deletedAt, createdAt])
   @@index([criadoPorId, situacao])
@@ -1182,4 +1184,23 @@ model MapaMentalVersao {
 
   @@unique([mapaId, numero])
   @@index([tenantId, mapaId])
+}
+
+/// Comentários por tópico do mapa mental (SDD mapa-mental-eap, E7). Ficam fora da árvore para
+/// não sumirem ao desfazer ou restaurar versões; `topicoId` é o id estável do tópico.
+model MapaMentalComentario {
+  id        String    @id @default(cuid())
+  tenantId  String
+  mapaId    String
+  topicoId  String    @db.VarChar(200)
+  autorId   String?
+  texto     String    @db.VarChar(2000)
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  mapa  MapaMental @relation(fields: [mapaId], references: [id], onDelete: Cascade)
+  autor User?      @relation("MapaMentalComentarioAutor", fields: [autorId], references: [id], onDelete: SetNull)
+
+  @@index([tenantId, mapaId, deletedAt])
 }

@@ -48,7 +48,7 @@ confirmação explícita do usuário.
 | E4 | Citações e fontes clicáveis | Médio-alto | M | E0 | 1.67.0 (implementado) |
 | E5 | Mais fontes: PDFs, arquivos, links, texto colado | Médio | G | — | 1.69.0 (implementado, sem links) |
 | E6 | Versões e aprovação do mapa | Médio | M | E0 | 1.66.0 (implementado) |
-| E7 | Notas, comentários e atribuição por tópico | Médio | M | E0 | 1.69.0 |
+| E7 | Notas, comentários e atribuição por tópico | Médio | M | E0 | 1.70.0 (implementado) |
 | E8 | MCP do mapa mental (+ fila de pedidos, opcional) | Médio (uso sem chave de API) | M | E0 | 1.69.0 |
 | E9 | Chat com o mapa (fase 4 do SDD anterior) | Médio | G | E4 | 1.70.0 |
 | E10 | Qualidade e operação (E2E, desempenho, toque, custo, retentativa) | Alto (contínuo) | M | — | em paralelo |
@@ -311,6 +311,8 @@ Hoje a triagem é só uma marca. Com E0:
   quem fez cada mudança.
 
 ## 11. E7 — Notas, comentários e atribuição por tópico
+
+> **Implementado na 1.70.0** (ADR-123): comentários em tabela própria.
 
 - **Nota** curta por tópico (aparece como um ícone no tópico; edição no painel de ações).
 - **Comentários** por tópico, com menção de membros do projeto, reaproveitando o padrão do

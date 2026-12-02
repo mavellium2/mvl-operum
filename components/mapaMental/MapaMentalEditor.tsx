@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
-import { Ban, Bold, Check, CloudUpload, Network, CircleCheck, CornerDownRight, Languages, ListPlus, ListTree, MessageSquarePlus, MessageSquareText, Pencil, Plus, Redo2, RefreshCw, Shrink, Sparkles, Square, Trash2, TriangleAlert, Undo2, Palette } from 'lucide-react'
+import { Ban, Bold, Check, CloudUpload, Network, CircleCheck, CornerDownRight, Languages, ListPlus, ListTree, StickyNote, UserRound, MessageSquarePlus, MessageSquareText, Pencil, Plus, Redo2, RefreshCw, Shrink, Sparkles, Square, Trash2, TriangleAlert, Undo2, Palette } from 'lucide-react'
 import GlassButton from '@/components/ui/GlassButton'
 import { useToast } from '@/components/ui/Toast'
 import { semQueda } from './semQueda'
@@ -20,8 +20,11 @@ import { Textarea } from '@/components/ui/Field'
 import ResumoTriagemPainel from './ResumoTriagemPainel'
 import { filtrarTriagem, type FiltroTriagem } from '@/lib/mapaMental/filtros'
 import FontesDoMapa from './FontesDoMapa'
+import PainelTopico from './PainelTopico'
+import { useColaboracao } from './useColaboracao'
+import { filtrarMeus, temResponsavel } from '@/lib/mapaMental/colaboracao'
 import {
-  adicionarFilho, adicionarIrmao, anexarFilhos, arvoreParaMarkdown, buscar, definirDestaque, definirSituacao, definirVisual, editarTexto, idPosicional,
+  adicionarFilho, adicionarIrmao, anexarFilhos, arvoreParaMarkdown, buscar, definirDestaque, definirNota, definirResponsavel, definirSituacao, definirVisual, editarTexto, idPosicional,
   mover, moverEntreIrmaos, novoId, pai, remover, resumoTriagem, semDescartados, substituir,
 } from '@/lib/mapaMental/edicao'
 import { ACOES_RAMO, type AcaoRamo, type Idioma } from '@/lib/mapaMental/prompt'
@@ -71,7 +74,7 @@ function carimbar(no: NoMapa, carimbos: Record<string, Decisao>): NoMapa {
   return { ...no, filhos, ...(decisao ? { decisao } : {}) }
 }
 
-export default function MapaMentalEditor({ projetoId, mapaId, arvoreInicial, versaoInicial, titulosFontes, provedor, onTituloAlterado, onRecarregar, cabecalho, telaCheia, aviso, onDuplicar, podeLevarEap = false }: {
+export default function MapaMentalEditor({ projetoId, mapaId, arvoreInicial, versaoInicial, titulosFontes, provedor, onTituloAlterado, onRecarregar, cabecalho, telaCheia, aviso, onDuplicar, podeLevarEap = false, topicoInicial }: {
   projetoId: string
   mapaId: string
   /** Árvore com ids estáveis, como veio do servidor. */
@@ -92,11 +95,18 @@ export default function MapaMentalEditor({ projetoId, mapaId, arvoreInicial, ver
   aviso?: string
   /** Pode editar a EAP: mostra "Levar para a EAP". */
   podeLevarEap?: boolean
+  /** Tópico a abrir junto com o mapa (link de uma notificação). */
+  topicoInicial?: string | null
 }) {
   const { toast } = useToast()
   const [estado, setEstado] = useState<{ arvore: NoMapa; passado: NoMapa[]; futuro: NoMapa[] }>(() => ({ arvore: arvoreInicial, passado: [], futuro: [] }))
   const arvore = estado.arvore
-  const [selecionado, setSelecionado] = useState<string | null>(null)
+  const [selecionado, setSelecionado] = useState<string | null>(() => (topicoInicial && buscar(arvoreInicial, topicoInicial) ? topicoInicial : null))
+  /** Tópico com o painel de nota, responsável e comentários aberto. */
+  const [topico, setTopico] = useState<string | null>(selecionado)
+  const colab = useColaboracao(projetoId, mapaId)
+  const [soMeus, setSoMeus] = useState(false)
+  const usuarioId = colab.dados?.usuarioId
   const [editando, setEditando] = useState<string | null>(null)
   const [ia, setIa] = useState<{ noId: string; acao: AcaoRamo; destacados: Set<string>; mapaInteiro: boolean } | null>(null)
   const [pedidoMudanca, setPedidoMudanca] = useState('')
@@ -118,7 +128,12 @@ export default function MapaMentalEditor({ projetoId, mapaId, arvoreInicial, ver
   const [ocultarDescartados, setOcultarDescartados] = useState(false)
   const triagem = useMemo(() => resumoTriagem(arvore), [arvore])
   const [filtro, setFiltro] = useState<FiltroTriagem>('tudo')
-  const visivel = useMemo(() => filtrarTriagem(ocultarDescartados ? semDescartados(arvore) : arvore, filtro), [arvore, ocultarDescartados, filtro])
+  const visivel = useMemo(() => {
+    const triada = filtrarTriagem(ocultarDescartados ? semDescartados(arvore) : arvore, filtro)
+    return soMeus && usuarioId ? filtrarMeus(triada, usuarioId) : triada
+  }, [arvore, ocultarDescartados, filtro, soMeus, usuarioId])
+  const temMeus = useMemo(() => !!usuarioId && temResponsavel(arvore, usuarioId), [arvore, usuarioId])
+  const idsSalvos = useMemo(() => ids(JSON.parse(salvo) as NoMapa), [salvo])
 
   /** Tópico esperando o motivo do descarte. */
   const [descartando, setDescartando] = useState<string | null>(null)
@@ -157,21 +172,27 @@ export default function MapaMentalEditor({ projetoId, mapaId, arvoreInicial, ver
   const pendente = serializada !== salvo
   const salvamento: Salvamento = enviando ? 'salvando' : falha ?? (pendente ? 'pendente' : 'salvo')
 
+  const ultimoGrupo = useRef<string | null>(null)
   /** Aplica uma alteração sobre a árvore atual, com desfazer. */
-  const aplicar = useCallback((transformar: (atual: NoMapa) => NoMapa) => {
+  const aplicar = useCallback((transformar: (atual: NoMapa) => NoMapa, grupo?: string) => {
+    // Alterações seguidas do mesmo grupo (digitar uma nota) desfazem de uma vez.
+    const continua = !!grupo && grupo === ultimoGrupo.current
+    ultimoGrupo.current = grupo ?? null
     setEstado(e => {
       const nova = transformar(e.arvore)
-      return nova === e.arvore ? e : { arvore: nova, passado: [...e.passado, e.arvore].slice(-LIMITE_HISTORICO), futuro: [] }
+      return nova === e.arvore ? e : { arvore: nova, passado: continua ? e.passado : [...e.passado, e.arvore].slice(-LIMITE_HISTORICO), futuro: [] }
     })
   }, [])
 
   const desfazer = useCallback(() => {
     if (ia) return
+    ultimoGrupo.current = null
     setEstado(e => e.passado.length ? { arvore: e.passado[e.passado.length - 1], passado: e.passado.slice(0, -1), futuro: [e.arvore, ...e.futuro] } : e)
   }, [ia])
 
   const refazer = useCallback(() => {
     if (ia) return
+    ultimoGrupo.current = null
     setEstado(e => e.futuro.length ? { arvore: e.futuro[0], passado: [...e.passado, e.arvore].slice(-LIMITE_HISTORICO), futuro: e.futuro.slice(1) } : e)
   }, [ia])
 
@@ -184,6 +205,7 @@ export default function MapaMentalEditor({ projetoId, mapaId, arvoreInicial, ver
       setFalha(r.conflito ? 'conflito' : 'erro')
       if (r.conflito) toast(r.error ?? 'O mapa foi alterado por outra pessoa.', 'warning')
       else if ('semResposta' in r) toast(`Suas mudanças ainda não foram salvas. ${r.error}`, 'error')
+      else if (r.error) toast(r.error, 'error')
       return
     }
     versao.current = r.versao
@@ -207,6 +229,19 @@ export default function MapaMentalEditor({ projetoId, mapaId, arvoreInicial, ver
   }, [pendente])
 
   useEffect(() => () => cancelarIa.current?.abort(), [])
+
+  const abrirTopico = (id: string) => {
+    ultimoGrupo.current = null
+    setSelecionado(id)
+    setTopico(id)
+    setFormato(false)
+    void colab.recarregar()
+  }
+  /** Com o painel aberto, ele acompanha o tópico escolhido. */
+  const selecionar = (id: string | null) => {
+    setSelecionado(id)
+    if (id && topico && id !== topico) { ultimoGrupo.current = null; setTopico(id) }
+  }
 
   const criar = (tipo: 'filho' | 'irmao', id: string) => {
     const r = tipo === 'filho' ? adicionarFilho(arvore, id) : adicionarIrmao(arvore, id)
@@ -324,6 +359,7 @@ export default function MapaMentalEditor({ projetoId, mapaId, arvoreInicial, ver
     if (e.key === 'Tab') { criar('filho', no.id); return true }
     if (e.key === 'Enter') { criar(no.nivel === 0 ? 'filho' : 'irmao', no.id); return true }
     if (e.key === 'F2' || e.key === ' ') { setEditando(no.id); return true }
+    if (!mod && !e.altKey && e.key.toLowerCase() === 'n') { abrirTopico(no.id); return true }
     if ((e.key === 'Delete' || e.key === 'Backspace') && no.nivel > 0) { excluir(no.id); return true }
     if (e.key === 'Escape') { setSelecionado(null); return true }
     if (!mod && !e.altKey && no.nivel > 0 && e.key.toLowerCase() === 'm') { triar(no.id, 'aceito'); return true }
@@ -355,6 +391,7 @@ export default function MapaMentalEditor({ projetoId, mapaId, arvoreInicial, ver
     return (
       <>
         {botao('Editar texto (F2)', Pencil, () => setEditando(no.id))}
+        {botao('Nota, comentários e responsável (N)', StickyNote, () => abrirTopico(no.id))}
         <GlassButton variant="icon" className="h-8 w-8" aria-label="Negrito" title="Negrito" aria-pressed={!!no.negrito} disabled={bloqueado} onClick={() => aplicar(a => definirDestaque(a, no.id, { negrito: !buscar(a, no.id)?.negrito }))}><Bold size={15} aria-hidden="true" /></GlassButton>
         <TextoDoTopico no={buscar(arvore, no.id)} desabilitado={bloqueado} onChange={parte => aplicar(a => definirDestaque(a, no.id, parte))} />
         <CorDoTopico cor={buscar(arvore, no.id)?.cor} desabilitado={bloqueado} onChange={cor => aplicar(a => definirDestaque(a, no.id, { cor }))} />
@@ -395,8 +432,13 @@ export default function MapaMentalEditor({ projetoId, mapaId, arvoreInicial, ver
           </span>
         ) : aviso ? <span role="status" className="mm-topo__aviso">{aviso}</span> : null}
         <span className="flex-1" />
+        {(temMeus || soMeus) && (
+          <GlassButton variant="ghost" className="glass-button--small" aria-pressed={soMeus} title="Mostrar só os tópicos sob minha responsabilidade" onClick={() => setSoMeus(v => !v)}>
+            <UserRound size={14} aria-hidden="true" /> Meus tópicos
+          </GlassButton>
+        )}
         <SeloTriagem triagem={triagem} ocultar={ocultarDescartados} onOcultar={setOcultarDescartados} filtro={filtro} onFiltro={setFiltro} onResumo={() => setResumoAberto(true)} />
-        <GlassButton ref={botaoFormato} variant="ghost" className="glass-button--small" aria-expanded={formato} onClick={() => setFormato(v => !v)} title="Estrutura, estilo, cores e fonte do mapa">
+        <GlassButton ref={botaoFormato} variant="ghost" className="glass-button--small" aria-expanded={formato} onClick={() => { setTopico(null); setFormato(v => !v) }} title="Estrutura, estilo, cores e fonte do mapa">
           <Palette size={14} aria-hidden="true" /> Formato
         </GlassButton>
         <MenuMapa arvore={arvore} telaCheia={telaCheia} onDuplicar={onDuplicar} onIr={setSelecionado} onFontes={Object.keys(titulosFontes).length ? () => setFontesAbertas([]) : undefined} onHistorico={() => setHistorico(versao.current)}
@@ -424,16 +466,28 @@ export default function MapaMentalEditor({ projetoId, mapaId, arvoreInicial, ver
       {historico && <HistoricoVersoes projetoId={projetoId} mapaId={mapaId} versaoMapa={historico} onFechar={() => setHistorico(null)} onRestaurado={() => { setHistorico(null); onRecarregar?.() }} />}
       {formato && <PainelFormato estilo={estiloDoMapa(arvore)} desabilitado={!!ia} onChange={parte => aplicar(a => definirVisual(a, parte))} onFechar={() => { setFormato(false); botaoFormato.current?.focus() }} />}
       {levando && <LevarParaEap projetoId={projetoId} mapaId={mapaId} onFechar={() => setLevando(false)} onLevado={() => onRecarregar?.()} />}
+      {topico && buscar(arvore, topico) && (
+        <PainelTopico no={buscar(arvore, topico)!} colaboracao={colab.dados} podeComentar={idsSalvos.has(topico)}
+          edicao={{
+            desabilitado: !!ia,
+            onNota: nota => aplicar(a => definirNota(a, topico, nota), `nota:${topico}`),
+            onResponsavel: r => aplicar(a => definirResponsavel(a, topico, r)),
+          }}
+          onComentar={(texto, mencionados) => colab.comentar(topico, texto, mencionados)} onExcluirComentario={colab.excluir} onFechar={() => setTopico(null)} />
+      )}
       <MapaMentalCanvas
         raiz={comCarimbos}
+        comentarios={colab.contagem}
+        onAbrirTopico={abrirTopico}
+        topicoAberto={topicoInicial}
         recolherGrandes
         buscavel
         onVerFontes={setFontesAbertas}
         titulosFontes={titulosFontes}
         className="h-full"
-        margens={formato ? MARGENS_COM_PAINEL : MARGENS_EDITOR}
+        margens={formato || topico ? MARGENS_COM_PAINEL : MARGENS_EDITOR}
         edicao={{
-          selecionado, onSelecionar: setSelecionado,
+          selecionado, onSelecionar: selecionar,
           editando, onEditar: setEditando,
           onConfirmarTexto: (id, texto) => aplicar(a => editarTexto(a, id, texto)),
           onSoltar: (id, destino) => aplicar(a => mover(a, id, destino)),

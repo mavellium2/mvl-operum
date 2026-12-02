@@ -1,4 +1,5 @@
-import type { NoMapa, SituacaoTopico } from './markdown'
+import type { NoMapa, Responsavel, SituacaoTopico } from './markdown'
+import { LIMITE_NOTA } from './colaboracao'
 import { estiloDoMapa, type EstiloMapa, type Tamanho } from './estilo'
 import { LIMITE_MOTIVO } from './decisoes'
 
@@ -174,6 +175,24 @@ export function definirDestaque(raiz: NoMapa, id: string, parte: Destaque): NoMa
       else Object.assign(proximo, { [k]: parte[k] })
     }
     return JSON.stringify(formatacaoDoTopico(proximo)) === JSON.stringify(formatacaoDoTopico(n)) ? n : proximo
+  })
+}
+
+/** Nota do tópico; texto vazio apaga. O texto fica como foi digitado. */
+export function definirNota(raiz: NoMapa, id: string, nota: string): NoMapa {
+  const proxima = nota.trim() ? nota.slice(0, LIMITE_NOTA) : undefined
+  return mapear(raiz, id, n => {
+    if (n.nota === proxima) return n
+    const { nota: _fora, ...resto } = n
+    return proxima ? { ...resto, nota: proxima } : resto
+  })
+}
+
+export function definirResponsavel(raiz: NoMapa, id: string, responsavel: Responsavel | undefined): NoMapa {
+  return mapear(raiz, id, n => {
+    if (n.responsavel?.id === responsavel?.id) return n
+    const { responsavel: _fora, ...resto } = n
+    return responsavel ? { ...resto, responsavel } : resto
   })
 }
 

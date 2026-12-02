@@ -10,8 +10,15 @@ import MapaMentalTela from '@/components/mapaMental/MapaMentalTela'
 export const dynamic = 'force-dynamic'
 export const metadata: Metadata = { title: 'Mapa mental' }
 
-export default async function MapaMentalPage({ params }: { params: Promise<{ projetoId: string }> }) {
+export default async function MapaMentalPage({ params, searchParams }: {
+  params: Promise<{ projetoId: string }>
+  searchParams: Promise<{ mapa?: string | string[]; topico?: string | string[] }>
+}) {
   const { projetoId } = await params
+  const busca = await searchParams
+  const texto = (v?: string | string[]) => (typeof v === 'string' && v.length <= 200 ? v : undefined)
+  const mapaInicial = texto(busca.mapa)
+  const topicoInicial = texto(busca.topico)
   const sessao = await verifySession()
   const projeto = await findById(projetoId)
   if (!projeto) notFound()
@@ -29,6 +36,10 @@ export default async function MapaMentalPage({ params }: { params: Promise<{ pro
 
   return (
     <MapaMentalTela
+      // Outro link de notificação na mesma tela reabre no mapa e tópico pedidos.
+      key={`${mapaInicial ?? ''}:${topicoInicial ?? ''}`}
+      mapaInicial={mapaInicial}
+      topicoInicial={topicoInicial}
       projetoId={projetoId}
       fontes={fontes}
       mapasIniciais={mapas}

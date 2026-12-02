@@ -1526,6 +1526,18 @@ Ao substituir uma decisão, manter o texto histórico, alterar seu status e liga
 - **Referências:** `services/textoArquivoService.ts`, `lib/pdf/extrairTexto.ts`, `services/mapaMentalService.ts`.
 - **Revisar quando:** houver fila de jobs para extração, pedido de OCR ou de outros formatos (DOCX).
 
+## ADR-123 — Nota e responsável na árvore do mapa; comentários em tabela própria
+
+- **Data:** 2026-12-02.
+- **Status:** implementada (1.70.0), épico E7 do SDD `docs/specs/mapa-mental-eap-e-proximos-passos.md`.
+- **Contexto:** a equipe precisa anotar, distribuir e discutir tópicos do mapa.
+- **Escolha:** nota e responsável como campos do nó na árvore canônica; comentários em `MapaMentalComentario`, ligados ao id estável do tópico. Comentar exige só ler o mapa; atribuir exige editá-lo, e o servidor confere o membro. O campo de menção dos cards virou componente compartilhado.
+- **Justificativa:** nota e responsável são conteúdo do mapa e herdam salvamento, versões e conflito de edição sem código novo. Comentário é conversa: não deve sumir ao desfazer ou restaurar, e quem não edita o mapa precisa participar. O `Comment` dos cards exige um card e pertence ao serviço de sprints.
+- **Alternativas consideradas:** generalizar `Comment` (rejeitada: tornaria `cardId` opcional num modelo de outro serviço); comentários dentro da árvore (rejeitada: exigiria permissão de edição e geraria conflitos de versão); tabela própria para nota e responsável (rejeitada: duplicaria o histórico).
+- **Consequências:** exige migration. Um tópico excluído, ou reescrito pela IA com outro texto, deixa seus comentários sem lugar na tela (continuam no banco). Comentários não são atualizados em tempo real: recarregam ao abrir o mapa, o painel e depois de comentar.
+- **Referências:** `lib/mapaMental/colaboracao.ts`, `services/mapaColaboracaoService.ts`, `components/mapaMental/PainelTopico.tsx`, `components/ui/Mencoes.tsx`.
+- **Revisar quando:** houver pedido de resposta em sequência, edição de comentário, atualização em tempo real ou comentários no MCP (E8).
+
 ## ADR-124 — Imagens finais dos serviços sem o pnpm do corepack
 
 - **Data:** 2026-12-03.

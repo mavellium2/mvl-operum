@@ -77,6 +77,8 @@ do token, com as mesmas permissões. Um token sem o escopo `write` só lê.
 | Levar o mapa mental para a EAP (1.66.0) | `projeto:editar`, `planilha:orcado`, `planilha:realizado-todos`, `quadro:cards` e `documentos:editar` | Sim | Sim | Não | Não | Não |
 | Salvar versão do mapa mental com nome e restaurar (1.66.0) | `documentos:editar` (a versão nasce pendente sem `documentos:aprovar`) | Sim | Sim | Conforme `documentos:editar` | Não | Não |
 | Aprovar ou rejeitar versão do mapa mental (1.66.0) | `documentos:aprovar` | Sim | Conforme `documentos:aprovar` | Não | Não | Não |
+| Ler e comentar tópicos do mapa mental; excluir o próprio comentário (1.70.0) | `projeto:ver` e `documentos:ver` | Sim | Conforme `documentos:ver` | Conforme `documentos:ver` | Conforme `documentos:ver` | Não |
+| Nota e responsável no tópico; excluir comentário de outra pessoa (1.70.0) | `documentos:editar` | Sim | Sim | Conforme `documentos:editar` | Não | Não |
 | Importar Markdown, duplicar mapa e enviar PDF como fonte (1.68.0 e 1.69.0) | `documentos:editar` | Sim | Sim | Conforme `documentos:editar` | Não | Não |
 
 Notas:

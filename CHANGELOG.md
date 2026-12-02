@@ -7,6 +7,13 @@ As versões até 1.6.0 foram reconstruídas retroativamente a partir do históri
 1.0.0 marca a entrada em produção na arquitetura de microsserviços, e cada marco de
 funcionalidade depois disso é uma versão MINOR.
 
+## [1.70.0] — 2026-12-02
+
+- **Mapa mental, nota por tópico:** na barra do tópico (ou tecla **N**) abre um painel com uma nota curta, salva sozinha. A nota aparece como ícone no tópico, entra na busca e no histórico, e vai para a descrição do item criado ao levar para a EAP.
+- **Mapa mental, comentários:** cada tópico tem comentários, com **@menção** de membros do projeto. Quem é mencionado recebe notificação, e o responsável pelo tópico é avisado de comentários novos; o link leva direto ao tópico. Quem só pode ver o mapa também comenta. O autor, ou quem edita o mapa, pode excluir.
+- **Mapa mental, responsável:** dá para atribuir um membro do projeto à análise de um tópico (com notificação) e filtrar **Meus tópicos**.
+- **Atualização do banco:** aplicar a migration `20261202130000_mapa_mental_comentarios`.
+
 ## [1.69.0] — 2026-12-02
 
 - **Mapa mental, PDFs como fonte:** os PDFs de **Pesquisas** aparecem em **Documentos** (nunca marcados por padrão), e **Enviar PDF** ali mesmo guarda o arquivo em Pesquisas e já o marca. O texto é lido no servidor, uma vez por arquivo. Limite de 20 MB e 200 páginas; PDF digitalizado (só imagem) ou com senha é recusado com aviso.

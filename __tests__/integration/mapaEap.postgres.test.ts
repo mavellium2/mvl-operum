@@ -91,3 +91,29 @@ describe.skipIf(!testUrl)('histórico do mapa mental — PostgreSQL real', () =>
     expect(versoes).toHaveLength(4)
   })
 })
+
+describe.skipIf(!testUrl)('notas, responsáveis e comentários — PostgreSQL real', () => {
+  it('atribui, notifica, comenta e exclui', async () => {
+    const { colaboracaoDoMapa, comentarTopico, excluirComentarioDoMapa } = await import('@/services/mapaColaboracaoService')
+    const { salvarMapa } = await import('@/services/mapaMentalService')
+    const key = randomUUID()
+    const tenantId = (await prisma.tenant.create({ data: { name: key, subdomain: `colab-${key}` } })).id
+    const projectId = (await prisma.project.create({ data: { tenantId, name: 'C', departamentos: [] } })).id
+    const pessoa = async (name: string) => (await prisma.user.create({ data: { tenantId, name, email: `${name}-${key}@colab.test`, passwordHash: 'x', role: 'admin' } })).id
+    const eu = await pessoa('Eu'), ana = await pessoa('Ana')
+    await prisma.userProject.create({ data: { userId: ana, projectId } })
+    const s = { userId: eu, tenantId, role: 'admin' }
+    const arvore = arvoreNova('# Plano\n## Entregas\n')
+    const m = await prisma.mapaMental.create({ data: { tenantId, projectId, titulo: 'Plano', markdown: '', arvore: arvore as object, situacao: 'PRONTO', fontes: [], opcoes: {}, provedor: 'fake', modelo: '' } })
+    const topico = arvore.filhos[0].id
+    await salvarMapa(s, projectId, m.id, { ...arvore, filhos: [{ ...arvore.filhos[0], nota: 'Contexto', responsavel: { id: ana, nome: 'falso' } }] }, m.updatedAt.toISOString())
+    expect((await obterMapa(s, projectId, m.id)).arvore.filhos[0]).toMatchObject({ nota: 'Contexto', responsavel: { id: ana, nome: 'Ana' } })
+    await comentarTopico(s, projectId, m.id, topico, 'Pode ver, @Ana?', [ana])
+    const colab = await colaboracaoDoMapa(s, projectId, m.id)
+    expect(colab.pessoas).toEqual([{ id: ana, nome: 'Ana' }])
+    expect(colab.comentarios).toMatchObject([{ topicoId: topico, autor: 'Eu', texto: 'Pode ver, @Ana?', podeExcluir: true }])
+    expect((await prisma.notification.findMany({ where: { userId: ana }, orderBy: { createdAt: 'asc' } })).map(n => n.type)).toEqual(['ASSIGNMENT', 'MENTIONED'])
+    await excluirComentarioDoMapa(s, projectId, m.id, colab.comentarios[0].id)
+    expect((await colaboracaoDoMapa(s, projectId, m.id)).comentarios).toEqual([])
+  })
+})

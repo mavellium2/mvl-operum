@@ -14,6 +14,9 @@ import { carimbarDecisoes, temTriagem } from '@/lib/mapaMental/decisoes'
 import type { Decisao } from '@/lib/mapaMental/markdown'
 import { garantirOriginal, registrarVersao } from '@/services/mapaVersaoService'
 import type { ProvedorIa } from '@/lib/ia/tipos'
+import { MapaMentalError } from '@/services/mapaMentalErro'
+import { semResponsaveis, temResponsavel } from '@/lib/mapaMental/colaboracao'
+import { avisarResponsaveis, conferirResponsaveis } from '@/services/mapaColaboracaoService'
 
 /**
  * Mapa mental com IA (SDD docs/specs/mapa-mental-ia.md).
@@ -63,12 +66,7 @@ const DOCUMENTOS: { tipo: Exclude<TipoFonte, 'PROJETO' | 'ATA' | 'RISCOS'>; titu
   { tipo: 'LICOES', titulo: 'Lições aprendidas' },
 ]
 
-export class MapaMentalError extends Error {
-  constructor(message: string, readonly status = 400) {
-    super(message)
-    this.name = 'MapaMentalError'
-  }
-}
+export { MapaMentalError }
 
 async function exigirLeitura(s: SessaoAuthz, projectId: string) {
   await exigirPermissao(s, projectId, 'projeto:ver')
@@ -287,14 +285,14 @@ export async function importarMapa(s: SessaoAuthz, projectId: string, markdown: 
   return criarPronto(s, projectId, arvore, { provedor: 'importado', modelo: '', fontes: [], opcoes: { detalhe: 'medio', estrutura: 'livre' } })
 }
 
-/** Cópia de um mapa: mantém estilo e triagem; não mantém o vínculo com a EAP. */
+/** Cópia de um mapa: mantém estilo, triagem e notas; não mantém o vínculo com a EAP, os responsáveis nem os comentários. */
 export async function duplicarMapa(s: SessaoAuthz, projectId: string, mapaId: string) {
   await exigirGeracao(s, projectId)
   const m = await prisma.mapaMental.findFirst({ where: { id: mapaId, projectId, tenantId: s.tenantId, deletedAt: null } })
   if (!m) throw new MapaMentalError('Mapa mental não encontrado.', 404)
   const semEap = (n: NoMapa): NoMapa => { const { eap: _eap, ...resto } = n; return { ...resto, filhos: n.filhos.map(semEap) } }
   const original = arvoreDoRegistro(m.markdown, m.arvore, m.titulo)
-  const copia = { ...semEap(original), texto: `${original.texto.slice(0, 280)} (cópia)` }
+  const copia = { ...semResponsaveis(semEap(original)), texto: `${original.texto.slice(0, 280)} (cópia)` }
   return criarPronto(s, projectId, copia, { provedor: m.provedor, modelo: m.modelo, fontes: m.fontes as unknown as FonteUsada[], opcoes: m.opcoes as object })
 }
 
@@ -400,14 +398,18 @@ export async function salvarMapa(s: SessaoAuthz, projectId: string, mapaId: stri
   try { raiz = validarArvore(arvore) } catch (e) {
     throw new MapaMentalError(e instanceof Error && !('issues' in e) ? e.message : 'O conteúdo do mapa é inválido.')
   }
-  // Triagem com rastro: quem decidiu é quem está salvando, comparado com o que já estava gravado.
+  // O que já está gravado diz o que mudou: decisões de triagem e responsáveis.
+  const gravado = temTriagem(raiz) || temResponsavel(raiz)
+    ? await prisma.mapaMental.findFirst({ where: { id: mapaId, projectId, tenantId: s.tenantId, deletedAt: null }, select: { arvore: true, markdown: true, titulo: true } })
+    : null
+  const anterior = gravado ? arvoreDoRegistro(gravado.markdown, gravado.arvore, gravado.titulo) : null
+  let avisar: Parameters<typeof avisarResponsaveis>[3] = []
+  if (temResponsavel(raiz)) ({ arvore: raiz, avisar } = await conferirResponsaveis(s, projectId, anterior, raiz))
+  // Triagem com rastro: quem decidiu é quem está salvando.
   let decisoes: Record<string, Decisao> = {}
   if (temTriagem(raiz)) {
-    const [gravado, autor] = await Promise.all([
-      prisma.mapaMental.findFirst({ where: { id: mapaId, projectId, tenantId: s.tenantId, deletedAt: null }, select: { arvore: true, markdown: true, titulo: true } }),
-      prisma.user.findFirst({ where: { id: s.userId, tenantId: s.tenantId }, select: { name: true } }),
-    ])
-    const carimbo = carimbarDecisoes(gravado ? arvoreDoRegistro(gravado.markdown, gravado.arvore, gravado.titulo) : null, raiz, { porId: s.userId, por: autor?.name ?? 'Usuário', em: new Date().toISOString() })
+    const autor = await prisma.user.findFirst({ where: { id: s.userId, tenantId: s.tenantId }, select: { name: true } })
+    const carimbo = carimbarDecisoes(anterior, raiz, { porId: s.userId, por: autor?.name ?? 'Usuário', em: new Date().toISOString() })
     raiz = carimbo.arvore
     decisoes = carimbo.novas
   } else raiz = carimbarDecisoes(null, raiz, { porId: s.userId, por: '', em: '' }).arvore
@@ -426,6 +428,7 @@ export async function salvarMapa(s: SessaoAuthz, projectId: string, mapaId: stri
     throw new MapaMentalError('Outra pessoa salvou este mapa depois que você o abriu. Recarregue para ver a versão atual.', 409)
   }
   await comHistorico(() => registrarVersao({ tenantId: s.tenantId, mapaId, arvore: raiz, autorId: s.userId, origem: 'edicao' }))
+  try { await avisarResponsaveis(s, projectId, mapaId, avisar) } catch (e) { console.error('[mapa-mental] falha ao notificar responsáveis', e) }
   const salvo = await prisma.mapaMental.findUniqueOrThrow({ where: { id: mapaId }, select: { updatedAt: true } })
   return { versao: salvo.updatedAt.toISOString(), titulo, decisoes }
 }

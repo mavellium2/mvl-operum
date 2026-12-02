@@ -12,6 +12,8 @@ export type SituacaoTopico = 'aceito' | 'descartado'
 /** Quem decidiu a triagem e quando (carimbado pelo servidor). */
 export interface Decisao { porId: string; por: string; em: string }
 
+export interface Responsavel { id: string; nome: string }
+
 export interface NoMapa {
   id: string
   texto: string
@@ -22,6 +24,10 @@ export interface NoMapa {
   /** Por que entra ou não (obrigatório na tela ao descartar). */
   motivo?: string
   decisao?: Decisao
+  /** Anotação curta da equipe sobre o tópico. */
+  nota?: string
+  /** Pessoa do projeto encarregada de analisar o tópico. */
+  responsavel?: Responsavel
   /** Tópico já levado para a EAP: nó criado e quando. */
   eap?: { noId: string; em: string }
   /** Cor do tópico (e do que está abaixo), no lugar da cor da paleta. */
