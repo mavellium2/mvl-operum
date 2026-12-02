@@ -17,6 +17,13 @@ const noSchema: z.ZodType<NoMapa> = z.lazy(() => z.object({
   filhos: z.array(noSchema).max(LIMITE_NOS),
   situacao: z.enum(['aceito', 'descartado']).optional(),
   eap: z.object({ noId: z.string().max(64), em: z.string().max(40) }).optional(),
+  cor: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
+  negrito: z.boolean().optional(),
+  visual: z.object({
+    formato: z.enum(['blocos', 'linhas']),
+    direcao: z.enum(['dois-lados', 'direita']),
+    paleta: z.enum(['vivo', 'mapify', 'oceano', 'terra', 'grafite']),
+  }).optional(),
 }))
 
 /** Valida uma árvore recebida de fora (tamanho, profundidade, ids únicos, tema central). */
@@ -85,5 +92,9 @@ export function preservarIds(antiga: NoMapa, nova: NoMapa): NoMapa {
     filhos,
     ...(situacao ? { situacao } : {}),
     ...(antiga.eap ? { eap: antiga.eap } : {}),
+    // A IA só devolve texto: o estilo escolhido pela equipe continua.
+    ...(antiga.cor ? { cor: antiga.cor } : {}),
+    ...(antiga.negrito ? { negrito: true } : {}),
+    ...(antiga.visual ? { visual: antiga.visual } : {}),
   }
 }

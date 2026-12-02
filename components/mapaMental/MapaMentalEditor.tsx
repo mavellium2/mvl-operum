@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
-import { ArrowUp, Ban, Network, CircleCheck, CornerDownRight, EyeOff, Languages, ListPlus, ListTree, MessageSquareText, Pencil, Plus, Redo2, RefreshCw, Shrink, Sparkles, Square, Trash2, Undo2 } from 'lucide-react'
+import { ArrowUp, Ban, Bold, Network, CircleCheck, CornerDownRight, EyeOff, Languages, ListPlus, ListTree, MessageSquareText, Pencil, Plus, Redo2, RefreshCw, Shrink, Sparkles, Square, Trash2, Undo2 } from 'lucide-react'
 import Select from '@/components/ui/Select'
 import { Input } from '@/components/ui/Field'
 import GlassButton from '@/components/ui/GlassButton'
@@ -9,9 +9,11 @@ import { useToast } from '@/components/ui/Toast'
 import MapaMentalCanvas from './MapaMentalCanvas'
 import MenuExportar from './MenuExportar'
 import LevarParaEap from './LevarParaEap'
+import PainelFormato, { CorDoTopico } from './PainelFormato'
+import { estiloDoMapa } from '@/lib/mapaMental/estilo'
 import { markdownParaArvore, type NoMapa, type SituacaoTopico } from '@/lib/mapaMental/markdown'
 import {
-  adicionarFilho, adicionarIrmao, anexarFilhos, arvoreParaMarkdown, buscar, definirSituacao, editarTexto, idPosicional,
+  adicionarFilho, adicionarIrmao, anexarFilhos, arvoreParaMarkdown, buscar, definirDestaque, definirSituacao, definirVisual, editarTexto, idPosicional,
   mover, moverEntreIrmaos, novoId, pai, remover, resumoTriagem, semDescartados, substituir,
 } from '@/lib/mapaMental/edicao'
 import { ACOES_RAMO, IDIOMAS, type AcaoRamo, type Idioma } from '@/lib/mapaMental/prompt'
@@ -288,6 +290,8 @@ export default function MapaMentalEditor({ projetoId, mapaId, arvoreInicial, ver
     return (
       <>
         {botao('Editar texto (F2)', Pencil, () => setEditando(no.id))}
+        <GlassButton variant="icon" className="h-8 w-8" aria-label="Negrito" title="Negrito" aria-pressed={!!no.negrito} disabled={bloqueado} onClick={() => aplicar(a => definirDestaque(a, no.id, { negrito: !buscar(a, no.id)?.negrito }))}><Bold size={15} aria-hidden="true" /></GlassButton>
+        <CorDoTopico cor={buscar(arvore, no.id)?.cor} desabilitado={bloqueado} onChange={cor => aplicar(a => definirDestaque(a, no.id, { cor }))} />
         {botao('Adicionar subtópico (Tab)', CornerDownRight, () => criar('filho', no.id))}
         {!raiz && botao('Adicionar tópico ao lado (Enter)', ListPlus, () => criar('irmao', no.id))}
         {provedor && <span className="mm-barra__divisor" aria-hidden="true" />}
@@ -349,6 +353,7 @@ export default function MapaMentalEditor({ projetoId, mapaId, arvoreInicial, ver
             <Network size={14} aria-hidden="true" /> Levar para a EAP
           </GlassButton>
         )}
+        <PainelFormato estilo={estiloDoMapa(arvore)} onChange={parte => aplicar(a => definirVisual(a, parte))} />
         <MenuExportar arvore={arvore} />
         {extras}
       </div>

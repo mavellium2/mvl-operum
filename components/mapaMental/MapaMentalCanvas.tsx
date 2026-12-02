@@ -6,8 +6,9 @@ import { Check, Maximize, Minus, ZoomIn, ZoomOut } from 'lucide-react'
 import GlassButton from '@/components/ui/GlassButton'
 import { Input } from '@/components/ui/Field'
 import { buscar, caminho } from '@/lib/mapaMental/edicao'
+import { estiloDoMapa } from '@/lib/mapaMental/estilo'
 import { criarMedidor } from './medidor'
-import { calcularLayout, estiloDoNivel, type MedirTexto, type NoPosicionado } from '@/lib/mapaMental/layout'
+import { calcularLayout, estiloDoNivel, type NoPosicionado } from '@/lib/mapaMental/layout'
 import type { NoMapa } from '@/lib/mapaMental/markdown'
 
 const PAD = 80
@@ -49,7 +50,8 @@ export default function MapaMentalCanvas({ raiz, titulosFontes = {}, gerando = f
   margens?: { topo: number; base: number }
 }) {
   const [recolhidos, setRecolhidos] = useState<Set<string>>(() => new Set())
-  const [medir] = useState<MedirTexto>(() => criarMedidor())
+  const { formato } = estiloDoMapa(raiz)
+  const medir = useMemo(() => criarMedidor(formato), [formato])
   const layout = useMemo(() => calcularLayout(raiz, { medir, recolhidos }), [raiz, medir, recolhidos])
   const viewport = useRef<HTMLDivElement>(null)
   const [vista, setVista] = useState({ x: 0, y: 0, z: 1 })
@@ -179,6 +181,7 @@ export default function MapaMentalCanvas({ raiz, titulosFontes = {}, gerando = f
       ref={viewport}
       className={`mm-viewport ${className}`}
       data-arrastando={arrastando || undefined}
+      data-formato={formato}
       tabIndex={0}
       role={edicao ? 'tree' : 'region'}
       aria-label={edicao
@@ -186,6 +189,9 @@ export default function MapaMentalCanvas({ raiz, titulosFontes = {}, gerando = f
         : `Mapa mental: ${raiz.texto}. Use as setas para mover, + e − para zoom e 0 para ajustar à tela.`}
       aria-activedescendant={selecionado ? domId(selecionado.id) : undefined}
       onKeyDown={e => {
+        // Teclas em painéis abertos sobre o mapa ou em botões da barra não são atalhos do mapa.
+        if (!e.currentTarget.contains(e.target as Node)) return
+        if (e.target !== e.currentTarget && (e.target as HTMLElement).closest('button') && (e.key === 'Enter' || e.key === ' ' || e.key === 'Tab')) return
         if (edicao && (e.target as HTMLElement).tagName === 'INPUT') return
         if (edicao && edicao.onTecla(e, selecionado)) { e.preventDefault(); return }
         if (edicao && selecionado && e.key.startsWith('Arrow') && !e.altKey) {
@@ -208,6 +214,7 @@ export default function MapaMentalCanvas({ raiz, titulosFontes = {}, gerando = f
       }}
       onPointerDown={e => {
         const alvo = e.target as HTMLElement
+        if (!e.currentTarget.contains(alvo)) return
         if (e.button !== 0 || alvo.closest('button, input, .mm-barra')) return
         const noEl = edicao ? alvo.closest<HTMLElement>('[data-no-id]') : null
         if (noEl && edicao) {
@@ -259,13 +266,13 @@ export default function MapaMentalCanvas({ raiz, titulosFontes = {}, gerando = f
           <g transform={`translate(${ox} ${oy})`}>
             {layout.ligacoes.map(l => {
               const alvo = porId.get(l.para)
-              return <path key={l.id} className="mm-ligacao" d={l.d} stroke={l.cor} strokeWidth={l.nivel === 1 ? 2.5 : 1.4}
+              return <path key={l.id} className="mm-ligacao" d={l.d} stroke={l.cor} strokeWidth={formato === 'linhas' ? 1.6 : l.nivel === 1 ? 2.5 : 1.4}
                 data-descartado={alvo && (alvo.situacao === 'descartado' || alvo.descartadoAcima) || undefined} />
             })}
           </g>
         </svg>
         {layout.nos.map(n => {
-          const e = estiloDoNivel(n.nivel)
+          const e = estiloDoNivel(n.nivel, formato)
           const estilo = { left: n.x + ox, top: n.y + oy, width: n.w, height: n.h, '--mm-cor': n.cor, '--mm-fonte': `${e.fonte}px`, '--mm-linha': `${e.linha}px` } as CSSProperties
           const ocultos = n.recolhido ? contarDescendentes(n.id) : 0
           return (
@@ -277,6 +284,8 @@ export default function MapaMentalCanvas({ raiz, titulosFontes = {}, gerando = f
               data-arrastado={fantasma?.noId === n.id || undefined}
               data-ia={edicao?.destacados?.has(n.id) || undefined}
               data-situacao={n.situacao}
+              data-negrito={n.negrito || undefined}
+              data-lado={n.lado}
               data-descartado={n.situacao === 'descartado' || n.descartadoAcima || undefined}
               title={n.situacao === 'descartado' ? 'Descartado: não será implementado' : n.descartadoAcima ? 'Fora do projeto: um ramo acima foi descartado' : n.situacao === 'aceito' ? 'Entra no projeto' : undefined}>
               {edicao?.editando === n.id ? (

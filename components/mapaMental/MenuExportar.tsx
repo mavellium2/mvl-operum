@@ -9,6 +9,7 @@ import { useToast } from '@/components/ui/Toast'
 import { nomeDoArquivo, paraMarkdown, paraSvg, paraXmind, prepararArvore } from '@/lib/mapaMental/exportar'
 import type { NoMapa } from '@/lib/mapaMental/markdown'
 import { criarMedidor } from './medidor'
+import { estiloDoMapa } from '@/lib/mapaMental/estilo'
 
 type Formato = 'md' | 'png' | 'svg' | 'pdf' | 'xmind'
 
@@ -79,7 +80,7 @@ export default function MenuExportar({ arvore }: { arvore: NoMapa }) {
       if (formato === 'md') baixar(nomeDoArquivo(raiz.texto, 'md'), paraMarkdown(raiz), 'text/markdown;charset=utf-8')
       else if (formato === 'xmind') baixar(nomeDoArquivo(raiz.texto, 'xmind'), new Uint8Array(paraXmind(raiz)), 'application/vnd.xmind.workbook')
       else {
-        const { svg, largura, altura } = paraSvg(raiz, criarMedidor())
+        const { svg, largura, altura } = paraSvg(raiz, criarMedidor(estiloDoMapa(raiz).formato))
         if (formato === 'svg') baixar(nomeDoArquivo(raiz.texto, 'svg'), svg, 'image/svg+xml;charset=utf-8')
         else if (formato === 'png') baixar(nomeDoArquivo(raiz.texto, 'png'), await svgParaPng(svg, largura, altura), 'image/png')
         else imprimir(svg, largura, altura)

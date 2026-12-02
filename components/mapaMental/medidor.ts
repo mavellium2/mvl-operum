@@ -1,17 +1,18 @@
-import { estiloDoNivel, medirPorEstimativa, type MedirTexto } from '@/lib/mapaMental/layout'
+import { estiloDoNivel, estimativaPara, type MedirTexto } from '@/lib/mapaMental/layout'
+import type { Formato } from '@/lib/mapaMental/estilo'
 
 /** Medição com canvas 2D (quebra por palavras, como o navegador). Cai na estimativa sem canvas. */
-export function criarMedidor(): MedirTexto {
-  if (typeof document === 'undefined') return medirPorEstimativa
+export function criarMedidor(formato: Formato = 'blocos'): MedirTexto {
+  if (typeof document === 'undefined') return estimativaPara(formato)
   const ctx = document.createElement('canvas').getContext('2d')
-  if (!ctx) return medirPorEstimativa
+  if (!ctx) return estimativaPara(formato)
   const familia = getComputedStyle(document.body).fontFamily || 'sans-serif'
   const cache = new Map<string, { w: number; h: number }>()
   return (texto, nivel) => {
     const chave = `${nivel}|${texto}`
     const salvo = cache.get(chave)
     if (salvo) return salvo
-    const e = estiloDoNivel(nivel)
+    const e = estiloDoNivel(nivel, formato)
     ctx.font = `${nivel === 0 ? 600 : nivel === 1 ? 600 : 500} ${e.fonte}px ${familia}`
     const util = e.maxW - e.padX
     let linhas = 1, atual = 0, maior = 0

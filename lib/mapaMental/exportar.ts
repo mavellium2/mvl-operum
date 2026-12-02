@@ -1,4 +1,5 @@
-import { calcularLayout, estiloDoNivel, medirPorEstimativa, type MedirTexto, type NoPosicionado } from './layout'
+import { calcularLayout, estiloDoNivel, estimativaPara, type MedirTexto, type NoPosicionado } from './layout'
+import { escurecer, estiloDoMapa, type Formato } from './estilo'
 import type { NoMapa } from './markdown'
 import { arvoreParaMarkdown, semDescartados } from './edicao'
 
@@ -32,8 +33,8 @@ export const paraMarkdown = (raiz: NoMapa) => arvoreParaMarkdown(raiz)
 const xml = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 
 /** Quebra o texto em linhas que cabem na largura útil do nó. */
-function quebrar(texto: string, nivel: number, medir: MedirTexto): string[] {
-  const e = estiloDoNivel(nivel)
+function quebrar(texto: string, nivel: number, medir: MedirTexto, formato: Formato): string[] {
+  const e = estiloDoNivel(nivel, formato)
   // Pela altura, não pela largura: a largura medida já vem limitada ao máximo do nó.
   const cabeNumaLinha = (t: string) => medir(t, nivel).h <= e.linha + e.padY
   const linhas: string[] = []
@@ -54,8 +55,9 @@ function misturar(cor: string, comBranco: number): string {
   return `#${[n >> 16, (n >> 8) & 255, n & 255].map(v => canal(v).toString(16).padStart(2, '0')).join('')}`
 }
 
-function caixaSvg(n: NoPosicionado, linhas: string[], ox: number, oy: number): string {
-  const e = estiloDoNivel(n.nivel)
+function caixaSvg(n: NoPosicionado, linhas: string[], ox: number, oy: number, formato: Formato): string {
+  const e = estiloDoNivel(n.nivel, formato)
+  if (formato === 'linhas') return linhaSvg(n, linhas, ox, oy)
   const x = n.x + ox, y = n.y + oy
   const altura = Math.max(n.h, linhas.length * e.linha + e.padY)
   const topo = y - (altura - n.h) / 2
@@ -68,20 +70,37 @@ function caixaSvg(n: NoPosicionado, linhas: string[], ox: number, oy: number): s
   const inicio = topo + (altura - linhas.length * e.linha) / 2 + e.linha / 2
   const textos = linhas.map((l, i) => `<tspan x="${tx}" y="${inicio + i * e.linha}">${xml(l)}</tspan>`).join('')
   return `<g${descartado ? ' opacity="0.5"' : ''}><rect x="${x}" y="${topo}" width="${n.w}" height="${altura}" rx="${raio}" fill="${fundo}"/>`
-    + `<text font-size="${e.fonte}" font-weight="${n.nivel <= 1 ? 600 : 500}" fill="${tinta}" dominant-baseline="central"${centro ? ' text-anchor="middle"' : ''}${descartado ? ' text-decoration="line-through"' : ''}>${textos}</text></g>`
+    + `<text font-size="${e.fonte}" font-weight="${n.negrito ? 800 : n.nivel <= 1 ? 600 : 500}" fill="${tinta}" dominant-baseline="central"${centro ? ' text-anchor="middle"' : ''}${descartado ? ' text-decoration="line-through"' : ''}>${textos}</text></g>`
 }
 
-export function paraSvg(raiz: NoMapa, medir: MedirTexto = medirPorEstimativa): { svg: string; largura: number; altura: number } {
+/** Formato "linhas": texto apoiado na linha do ramo, que passa sob ele. */
+function linhaSvg(n: NoPosicionado, linhas: string[], ox: number, oy: number): string {
+  const e = estiloDoNivel(n.nivel, 'linhas')
+  const x = n.x + ox, base = n.y + oy + n.h
+  const raiz = n.nivel === 0
+  const direita = raiz || n.lado === 'esquerda'
+  const tx = direita ? x + n.w - 6 : x + 6
+  const inicio = raiz ? n.y + oy + (n.h - linhas.length * e.linha) / 2 + e.linha / 2 : base - 5 - (linhas.length - 1) * e.linha - e.linha / 2
+  const tinta = n.nivel <= 1 ? '#141726' : escurecer(n.cor)
+  const descartado = n.situacao === 'descartado' || n.descartadoAcima
+  const textos = linhas.map((l, i) => `<tspan x="${tx}" y="${inicio + i * e.linha}">${xml(l)}</tspan>`).join('')
+  return `<g${descartado ? ' opacity="0.5"' : ''}>${raiz ? '' : `<path d="M${x},${base} H${x + n.w}" stroke="${n.cor}" stroke-width="1.6"/>`}`
+    + `<text font-size="${e.fonte}" font-weight="${n.negrito ? 800 : n.nivel <= 1 ? 700 : 500}" fill="${tinta}" dominant-baseline="central"${direita ? ' text-anchor="end"' : ''}${descartado ? ' text-decoration="line-through"' : ''}>${textos}</text></g>`
+}
+
+export function paraSvg(raiz: NoMapa, medidor?: MedirTexto): { svg: string; largura: number; altura: number } {
+  const { formato } = estiloDoMapa(raiz)
+  const medir = medidor ?? estimativaPara(formato)
   const layout = calcularLayout(raiz, { medir })
   const PAD = 40
   const { minX, minY, maxX, maxY } = layout.limites
   const largura = Math.ceil(maxX - minX + PAD * 2), altura = Math.ceil(maxY - minY + PAD * 2)
   const ox = -minX + PAD, oy = -minY + PAD
-  const ligacoes = layout.ligacoes.map(l => `<path d="${l.d}" stroke="${l.cor}" stroke-width="${l.nivel === 1 ? 2.5 : 1.4}" fill="none" stroke-linecap="round"/>`).join('')
+  const ligacoes = layout.ligacoes.map(l => `<path d="${l.d}" stroke="${l.cor}" stroke-width="${formato === 'linhas' ? 1.6 : l.nivel === 1 ? 2.5 : 1.4}" fill="none" stroke-linecap="round"/>`).join('')
   const nos = layout.nos.map(n => {
     const marca = n.situacao === 'aceito' ? '✓ ' : ''
     const refs = n.refs.length ? ` [${n.refs.join(', ')}]` : ''
-    return caixaSvg(n, quebrar(`${marca}${n.texto}${refs}`, n.nivel, medir), ox, oy)
+    return caixaSvg(n, quebrar(`${marca}${n.texto}${refs}`, n.nivel, medir, formato), ox, oy, formato)
   }).join('')
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${largura}" height="${altura}" viewBox="0 0 ${largura} ${altura}" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif">`
     + `<rect width="100%" height="100%" fill="#ffffff"/><g transform="translate(${ox} ${oy})">${ligacoes}</g>${nos}</svg>`

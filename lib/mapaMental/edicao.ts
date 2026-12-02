@@ -1,4 +1,5 @@
 import type { NoMapa, SituacaoTopico } from './markdown'
+import { estiloDoMapa, type EstiloMapa } from './estilo'
 
 /**
  * Edição do mapa mental (SDD mapa-mental-ia, fase 3). Funções puras e imutáveis sobre a
@@ -138,6 +139,24 @@ export function semDescartados(no: NoMapa): NoMapa {
   const filhos = no.filhos.filter(f => f.situacao !== 'descartado')
   const novos = filhos.map(semDescartados)
   return filhos.length === no.filhos.length && novos.every((f, i) => f === no.filhos[i]) ? no : { ...no, filhos: novos }
+}
+
+/** Estilo do mapa inteiro (formato, direção, paleta), gravado na raiz. */
+export function definirVisual(raiz: NoMapa, parte: Partial<EstiloMapa>): NoMapa {
+  const atual = estiloDoMapa(raiz)
+  const visual = { ...atual, ...parte }
+  return visual.formato === atual.formato && visual.direcao === atual.direcao && visual.paleta === atual.paleta && raiz.visual ? raiz : { ...raiz, visual }
+}
+
+/** Cor (ou volta à da paleta, com `undefined`) e negrito de um tópico. */
+export function definirDestaque(raiz: NoMapa, id: string, parte: { cor?: string | null; negrito?: boolean }): NoMapa {
+  return mapear(raiz, id, n => {
+    const cor = parte.cor === undefined ? n.cor : parte.cor ?? undefined
+    const negrito = parte.negrito ?? n.negrito
+    if (cor === n.cor && !!negrito === !!n.negrito) return n
+    const { cor: _cor, negrito: _negrito, ...resto } = n
+    return { ...resto, ...(cor ? { cor } : {}), ...(negrito ? { negrito: true } : {}) }
+  })
 }
 
 export interface ResumoTriagem { total: number; aceitos: number; descartados: number; pendentes: number }
