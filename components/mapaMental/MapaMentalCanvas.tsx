@@ -305,7 +305,8 @@ export default function MapaMentalCanvas({ raiz, titulosFontes = {}, gerando = f
           }
           return
         }
-        if (edicao && e.target === e.currentTarget) edicao.onSelecionar(null)
+        // Qualquer área vazia (inclusive entre os tópicos) tira a seleção e fecha a barra do tópico.
+        edicao?.onSelecionar(null)
         arraste.current = { id: e.pointerId, x: e.clientX, y: e.clientY, vx: vista.x, vy: vista.y }
         e.currentTarget.setPointerCapture(e.pointerId)
         setArrastando(true)

@@ -211,3 +211,33 @@ describe('MapaMentalEditor — mapa grande', () => {
     } finally { largura.mockRestore(); altura.mockRestore() }
   })
 })
+
+describe('MapaMentalEditor — seleção e falhas', () => {
+  it('clicar no vazio entre os tópicos fecha a barra do tópico', () => {
+    const { container } = render(<MapaMentalEditor {...props} />)
+    fireEvent.pointerDown(no('Riscos'), { button: 0, pointerId: 1 })
+    expect(screen.getByRole('button', { name: 'Excluir tópico (Delete)' })).toBeInTheDocument()
+    const plano = container.querySelector('.mm-plano')!
+    mapa().setPointerCapture = vi.fn()
+    fireEvent.pointerDown(plano, { button: 0, pointerId: 2 })
+    expect(screen.queryByRole('button', { name: 'Excluir tópico (Delete)' })).not.toBeInTheDocument()
+    expect(no('Riscos')).toHaveAttribute('aria-selected', 'false')
+  })
+
+  it('sessão expirada ao salvar: não trava, avisa e deixa tentar de novo', async () => {
+    vi.useFakeTimers()
+    acoes.salvarMapaMentalAction.mockRejectedValueOnce(new Error('An unexpected response was received from the server.'))
+    try {
+      render(<MapaMentalEditor {...props} />)
+      fireEvent.pointerDown(no('Motor'), { button: 0, pointerId: 1 })
+      fireEvent.keyDown(mapa(), { key: 'Delete' })
+      await act(async () => { await vi.advanceTimersByTimeAsync(1300) })
+      expect(screen.getByText('Erro ao salvar')).toBeInTheDocument()
+      expect(toast).toHaveBeenCalledWith(expect.stringMatching(/ainda não foram salvas.*sessão expirou/), 'error')
+      await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Tentar de novo' })) })
+      expect(screen.getByText('Salvo')).toBeInTheDocument()
+      expect(salvoComoTexto()).not.toContain('Motor')
+    } finally { vi.useRealTimers() }
+  })
+})
+

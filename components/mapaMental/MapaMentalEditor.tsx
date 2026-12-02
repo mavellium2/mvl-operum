@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, 
 import { Ban, Bold, Check, CloudUpload, Network, CircleCheck, CornerDownRight, Languages, ListPlus, ListTree, MessageSquareText, Pencil, Plus, Redo2, RefreshCw, Shrink, Sparkles, Square, Trash2, TriangleAlert, Undo2, Palette } from 'lucide-react'
 import GlassButton from '@/components/ui/GlassButton'
 import { useToast } from '@/components/ui/Toast'
+import { semQueda } from './semQueda'
 import MapaMentalCanvas from './MapaMentalCanvas'
 import MenuMapa, { type TelaCheia } from './MenuMapa'
 import SeloTriagem from './SeloTriagem'
@@ -123,11 +124,12 @@ export default function MapaMentalEditor({ projetoId, mapaId, arvoreInicial, ver
   // Salvamento automático depois de uma pausa; edições feitas durante o envio ficam para o próximo.
   const salvar = useCallback(async (conteudo: string) => {
     setEnviando(true)
-    const r = await salvarMapaMentalAction(projetoId, mapaId, JSON.parse(conteudo), versao.current)
+    const r = await semQueda(salvarMapaMentalAction(projetoId, mapaId, JSON.parse(conteudo), versao.current))
     setEnviando(false)
     if ('error' in r) {
       setFalha(r.conflito ? 'conflito' : 'erro')
       if (r.conflito) toast(r.error ?? 'O mapa foi alterado por outra pessoa.', 'warning')
+      else if ('semResposta' in r) toast(`Suas mudanças ainda não foram salvas. ${r.error}`, 'error')
       return
     }
     versao.current = r.versao

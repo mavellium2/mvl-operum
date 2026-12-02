@@ -10,6 +10,7 @@ import GlassSegmentedControl from '@/components/ui/GlassSegmentedControl'
 import FormActions, { FormBody } from '@/components/ui/FormActions'
 import Select from '@/components/ui/Select'
 import { levarMapaParaEapAction, previaEapMapaAction } from '@/app/actions/mapaMental'
+import { semQueda } from './semQueda'
 import { OPCOES_PADRAO, type ItemPlano, type OpcoesEap } from '@/lib/mapaMental/eapPlano'
 import type { PreviaEap, ResultadoEap } from '@/services/mapaEapService'
 
@@ -46,7 +47,7 @@ export default function LevarParaEap({ projetoId, mapaId, onFechar, onLevado }: 
 
   const carregar = useCallback(async (o: OpcoesEap) => {
     const meu = ++pedido.current
-    const r = await previaEapMapaAction(projetoId, mapaId, o)
+    const r = await semQueda(previaEapMapaAction(projetoId, mapaId, o))
     if (meu !== pedido.current) return
     setCarregando(false)
     if ('previa' in r) setPrevia(r.previa)
@@ -95,7 +96,7 @@ export default function LevarParaEap({ projetoId, mapaId, onFechar, onLevado }: 
   const levar = async () => {
     if (!previa || enviando) return
     setEnviando(true); setErro('')
-    const r = await levarMapaParaEapAction(projetoId, mapaId, opcoes, previa.versaoEap, previa.versaoMapa)
+    const r = await semQueda(levarMapaParaEapAction(projetoId, mapaId, opcoes, previa.versaoEap, previa.versaoMapa))
     setEnviando(false)
     if ('resultado' in r && r.resultado) { setResultado(r.resultado); return }
     setErro(r.error ?? 'Não foi possível levar para a EAP.')

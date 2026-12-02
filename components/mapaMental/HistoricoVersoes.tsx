@@ -11,6 +11,7 @@ import { Input } from '@/components/ui/Field'
 import { useToast } from '@/components/ui/Toast'
 import MapaMentalCanvas from './MapaMentalCanvas'
 import { listarVersoesMapaAction, restaurarVersaoMapaAction, revisarVersaoMapaAction, salvarVersaoMapaAction } from '@/app/actions/mapaMental'
+import { semQueda } from './semQueda'
 import type { VersaoMapa } from '@/services/mapaVersaoService'
 
 const SITUACAO = { PENDING: 'Pendente', APPROVED: 'Aprovada', REJECTED: 'Rejeitada' } as const
@@ -50,7 +51,7 @@ export default function HistoricoVersoes({ projetoId, mapaId, versaoMapa, onFech
   const [restaurar, setRestaurar] = useState<VersaoMapa | null>(null)
 
   const carregar = useCallback(async () => {
-    const r = await listarVersoesMapaAction(projetoId, mapaId)
+    const r = await semQueda(listarVersoesMapaAction(projetoId, mapaId))
     if ('versoes' in r && r.versoes) setDados({ versoes: r.versoes, podeEditar: !!r.podeEditar, podeAprovar: !!r.podeAprovar })
     else setErro(('error' in r && r.error) || 'Erro ao abrir o histórico')
   }, [projetoId, mapaId])
@@ -64,7 +65,7 @@ export default function HistoricoVersoes({ projetoId, mapaId, versaoMapa, onFech
   const executar = async (acao: () => Promise<{ success?: boolean; error?: string }>, ok: string, depois?: () => void) => {
     if (ocupado) return
     setOcupado(true)
-    const r = await acao()
+    const r = await semQueda(acao())
     setOcupado(false)
     if (r.error) { toast(r.error, 'error'); return }
     toast(ok, 'success')

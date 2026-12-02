@@ -7,6 +7,7 @@ import EmptyState from '@/components/ui/EmptyState'
 import HistoricoMapas, { useHistoricoAberto } from './HistoricoMapas'
 import { useToast } from '@/components/ui/Toast'
 import { useMenuRecolhidoNaTela } from '@/hooks/useSidebarMode'
+import { semQueda } from './semQueda'
 import MapaMentalCanvas from './MapaMentalCanvas'
 import MapaMentalEditor from './MapaMentalEditor'
 import MenuExportar from './MenuExportar'
@@ -43,14 +44,14 @@ export default function MapaMentalTela({ projetoId, fontes, mapasIniciais, podeG
   useEffect(() => () => cancelar.current?.abort(), [])
 
   const atualizarLista = useCallback(async () => {
-    const r = await listarMapasMentaisAction(projetoId)
+    const r = await semQueda(listarMapasMentaisAction(projetoId))
     if ('mapas' in r) setMapas(r.mapas)
   }, [projetoId])
 
   const abrir = useCallback(async (id: string) => {
     if (gerando) return
     setModo('mapa'); setCarregando(true); setAviso('')
-    const r = await obterMapaMentalAction(projetoId, id)
+    const r = await semQueda(obterMapaMentalAction(projetoId, id))
     setCarregando(false)
     if ('error' in r) { toast(r.error ?? 'Erro ao abrir o mapa mental', 'error'); return }
     setAberto({ id: r.mapa.id, markdown: r.mapa.markdown, arvore: r.mapa.arvore, fontes: r.mapa.fontes, erro: r.mapa.erro, situacao: r.mapa.situacao, versao: r.mapa.versao })
@@ -118,14 +119,14 @@ export default function MapaMentalTela({ projetoId, fontes, mapasIniciais, podeG
       // Depois de gravado, lê a versão para o editor poder salvar as edições.
       const mapaId = idGerado
       if (mapaId) {
-        const r = await obterMapaMentalAction(projetoId, mapaId)
+        const r = await semQueda(obterMapaMentalAction(projetoId, mapaId))
         if ('mapa' in r) setAberto(a => a && a.id === mapaId ? { ...a, markdown: r.mapa.markdown, arvore: r.mapa.arvore, situacao: r.mapa.situacao, erro: r.mapa.erro, versao: r.mapa.versao } : a)
       }
     }
   }
 
   const excluir = async (id: string) => {
-    const r = await excluirMapaMentalAction(projetoId, id)
+    const r = await semQueda(excluirMapaMentalAction(projetoId, id))
     if ('error' in r) { toast(r.error ?? 'Erro ao excluir', 'error'); return }
     setMapas(m => m.filter(x => x.id !== id))
     if (aberto?.id === id) { setAberto(null); setModo('novo') }
