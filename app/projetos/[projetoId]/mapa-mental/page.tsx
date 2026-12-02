@@ -4,6 +4,7 @@ import { verifySession } from '@/lib/dal'
 import { canProjectPermission, findById } from '@/services/projectAccess'
 import { listarFontes, listarMapas } from '@/services/mapaMentalService'
 import { listarModelosIa } from '@/services/iaConfigService'
+import { PERMISSOES_LEVAR_EAP } from '@/services/mapaEapService'
 import MapaMentalTela from '@/components/mapaMental/MapaMentalTela'
 
 export const dynamic = 'force-dynamic'
@@ -17,6 +18,7 @@ export default async function MapaMentalPage({ params }: { params: Promise<{ pro
   const autorizacao = { tenantId: sessao.tenantId, role: sessao.role, userId: sessao.userId }
   if (!(await canProjectPermission(autorizacao, projetoId, 'documentos:ver'))) notFound()
 
+  const podeLevarEap = (await Promise.all(PERMISSOES_LEVAR_EAP.map(p => canProjectPermission(autorizacao, projetoId, p)))).every(Boolean)
   const [fontes, mapas, podeGerar, modelos] = await Promise.all([
     listarFontes(sessao, projetoId),
     listarMapas(sessao, projetoId),
@@ -33,6 +35,7 @@ export default async function MapaMentalPage({ params }: { params: Promise<{ pro
       podeGerar={podeGerar}
       provedor={padrao ? `${padrao.rotulo}${padrao.modelo ? ` · ${padrao.modelo}` : ''}` : null}
       modelos={modelos}
+      podeLevarEap={podeLevarEap}
     />
   )
 }

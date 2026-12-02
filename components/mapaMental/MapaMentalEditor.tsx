@@ -1,25 +1,33 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
-import { ArrowUp, Ban, CircleCheck, CornerDownRight, EyeOff, Languages, ListPlus, ListTree, MessageSquareText, Pencil, Plus, Redo2, RefreshCw, Shrink, Sparkles, Square, Trash2, Undo2 } from 'lucide-react'
-import Select from '@/components/ui/Select'
-import { Input } from '@/components/ui/Field'
+import { Ban, Bold, Check, CloudUpload, Network, CircleCheck, CornerDownRight, Languages, ListPlus, ListTree, MessageSquareText, Pencil, Plus, Redo2, RefreshCw, Shrink, Sparkles, Square, Trash2, TriangleAlert, Undo2, Palette } from 'lucide-react'
 import GlassButton from '@/components/ui/GlassButton'
 import { useToast } from '@/components/ui/Toast'
+import { semQueda } from './semQueda'
 import MapaMentalCanvas from './MapaMentalCanvas'
+import MenuMapa, { type TelaCheia } from './MenuMapa'
+import SeloTriagem from './SeloTriagem'
+import AssistenteMapa from './AssistenteMapa'
+import LevarParaEap from './LevarParaEap'
+import HistoricoVersoes from './HistoricoVersoes'
+import PainelFormato, { CorDoTopico, TextoDoTopico } from './PainelFormato'
+import { estiloDoMapa } from '@/lib/mapaMental/estilo'
 import { markdownParaArvore, type NoMapa, type SituacaoTopico } from '@/lib/mapaMental/markdown'
 import {
-  adicionarFilho, adicionarIrmao, anexarFilhos, arvoreParaMarkdown, buscar, comIdsEstaveis, definirSituacao, editarTexto, idPosicional,
-  mover, moverEntreIrmaos, pai, remover, resumoTriagem, semDescartados, substituir,
+  adicionarFilho, adicionarIrmao, anexarFilhos, arvoreParaMarkdown, buscar, definirDestaque, definirSituacao, definirVisual, editarTexto, idPosicional,
+  mover, moverEntreIrmaos, novoId, pai, remover, resumoTriagem, semDescartados, substituir,
 } from '@/lib/mapaMental/edicao'
-import { ACOES_RAMO, IDIOMAS, type AcaoRamo, type Idioma } from '@/lib/mapaMental/prompt'
+import { ACOES_RAMO, type AcaoRamo, type Idioma } from '@/lib/mapaMental/prompt'
+import { preservarIds } from '@/lib/mapaMental/arvore'
 import { salvarMapaMentalAction } from '@/app/actions/mapaMental'
 import type { NoPosicionado } from '@/lib/mapaMental/layout'
 import type { EventoRamo } from '@/app/api/projetos/[projetoId]/mapas-mentais/[mapaId]/ramo/route'
 
 const LIMITE_HISTORICO = 100
-/** Barra do topo e assistente embaixo: o mapa se ajusta ao espaço entre elas. */
-const MARGENS_EDITOR = { topo: 64, base: 140 }
+/** Assistente embaixo: o mapa se ajusta ao espaço acima dele. */
+const MARGENS_EDITOR = { topo: 24, base: 84 }
+const MARGENS_COM_PAINEL = { ...MARGENS_EDITOR, direita: 320 }
 const ESPERA_SALVAR_MS = 1200
 
 type Salvamento = 'salvo' | 'pendente' | 'salvando' | 'erro' | 'conflito'
@@ -43,10 +51,11 @@ function ids(no: NoMapa, saida = new Set<string>()): Set<string> {
   return saida
 }
 
-export default function MapaMentalEditor({ projetoId, mapaId, markdownInicial, versaoInicial, titulosFontes, provedor, onTituloAlterado, onRecarregar, cabecalho, extras, aviso }: {
+export default function MapaMentalEditor({ projetoId, mapaId, arvoreInicial, versaoInicial, titulosFontes, provedor, onTituloAlterado, onRecarregar, cabecalho, telaCheia, aviso, podeLevarEap = false }: {
   projetoId: string
   mapaId: string
-  markdownInicial: string
+  /** Árvore com ids estáveis, como veio do servidor. */
+  arvoreInicial: NoMapa
   versaoInicial: string
   titulosFontes: Record<string, string>
   /** Provedor configurado; null = ações de IA indisponíveis. */
@@ -56,28 +65,34 @@ export default function MapaMentalEditor({ projetoId, mapaId, markdownInicial, v
   onRecarregar?: () => void
   /** Início da barra do topo (seletor de mapas). */
   cabecalho?: ReactNode
-  /** Fim da barra do topo (tela cheia). */
-  extras?: ReactNode
+  /** Tela cheia, oferecida no menu "⋯". */
+  telaCheia?: TelaCheia
   aviso?: string
+  /** Pode editar a EAP: mostra "Levar para a EAP". */
+  podeLevarEap?: boolean
 }) {
   const { toast } = useToast()
-  const [estado, setEstado] = useState<{ arvore: NoMapa; passado: NoMapa[]; futuro: NoMapa[] }>(() => ({ arvore: comIdsEstaveis(markdownParaArvore(markdownInicial)), passado: [], futuro: [] }))
+  const [estado, setEstado] = useState<{ arvore: NoMapa; passado: NoMapa[]; futuro: NoMapa[] }>(() => ({ arvore: arvoreInicial, passado: [], futuro: [] }))
   const arvore = estado.arvore
   const [selecionado, setSelecionado] = useState<string | null>(null)
   const [editando, setEditando] = useState<string | null>(null)
   const [ia, setIa] = useState<{ noId: string; acao: AcaoRamo; destacados: Set<string>; mapaInteiro: boolean } | null>(null)
   const [pedidoMudanca, setPedidoMudanca] = useState('')
-  const [salvoMd, setSalvoMd] = useState(() => arvoreParaMarkdown(estado.arvore))
+  const [levando, setLevando] = useState(false)
+  const [formato, setFormato] = useState(false)
+  const botaoFormato = useRef<HTMLButtonElement>(null)
+  /** Versão do mapa quando o histórico foi aberto (restaurar não sobrescreve o que não foi visto). */
+  const [historico, setHistorico] = useState<string | null>(null)
+  const [salvo, setSalvo] = useState(() => JSON.stringify(estado.arvore))
   const [enviando, setEnviando] = useState(false)
   const [falha, setFalha] = useState<'erro' | 'conflito' | null>(null)
   const versao = useRef(versaoInicial)
   const cancelarIa = useRef<AbortController | null>(null)
-  const seqIa = useRef(0)
   // Callback do pai em ref: não reinicia o salvamento automático a cada render da tela.
   const avisarTitulo = useRef(onTituloAlterado)
   useEffect(() => { avisarTitulo.current = onTituloAlterado }, [onTituloAlterado])
 
-  const markdown = useMemo(() => arvoreParaMarkdown(arvore), [arvore])
+  const serializada = useMemo(() => JSON.stringify(arvore), [arvore])
   const [ocultarDescartados, setOcultarDescartados] = useState(false)
   const triagem = useMemo(() => resumoTriagem(arvore), [arvore])
   const visivel = useMemo(() => (ocultarDescartados ? semDescartados(arvore) : arvore), [arvore, ocultarDescartados])
@@ -85,7 +100,7 @@ export default function MapaMentalEditor({ projetoId, mapaId, markdownInicial, v
   /** Mesma marca de novo limpa a decisão (volta a "a analisar"). */
   const triar = (id: string, situacao: SituacaoTopico) =>
     aplicar(a => definirSituacao(a, id, buscar(a, id)?.situacao === situacao ? undefined : situacao))
-  const pendente = markdown !== salvoMd
+  const pendente = serializada !== salvo
   const salvamento: Salvamento = enviando ? 'salvando' : falha ?? (pendente ? 'pendente' : 'salvo')
 
   /** Aplica uma alteração sobre a árvore atual, com desfazer. */
@@ -109,24 +124,25 @@ export default function MapaMentalEditor({ projetoId, mapaId, markdownInicial, v
   // Salvamento automático depois de uma pausa; edições feitas durante o envio ficam para o próximo.
   const salvar = useCallback(async (conteudo: string) => {
     setEnviando(true)
-    const r = await salvarMapaMentalAction(projetoId, mapaId, conteudo, versao.current)
+    const r = await semQueda(salvarMapaMentalAction(projetoId, mapaId, JSON.parse(conteudo), versao.current))
     setEnviando(false)
     if ('error' in r) {
       setFalha(r.conflito ? 'conflito' : 'erro')
       if (r.conflito) toast(r.error ?? 'O mapa foi alterado por outra pessoa.', 'warning')
+      else if ('semResposta' in r) toast(`Suas mudanças ainda não foram salvas. ${r.error}`, 'error')
       return
     }
     versao.current = r.versao
     setFalha(null)
-    setSalvoMd(conteudo)
+    setSalvo(conteudo)
     avisarTitulo.current?.(r.titulo)
   }, [mapaId, projetoId, toast])
 
   useEffect(() => {
     if (ia || !pendente || enviando || falha) return
-    const t = setTimeout(() => void salvar(markdown), ESPERA_SALVAR_MS)
+    const t = setTimeout(() => void salvar(serializada), ESPERA_SALVAR_MS)
     return () => clearTimeout(t)
-  }, [enviando, falha, ia, markdown, pendente, salvar])
+  }, [enviando, falha, ia, serializada, pendente, salvar])
 
   useEffect(() => {
     if (!pendente) return
@@ -160,7 +176,8 @@ export default function MapaMentalEditor({ projetoId, mapaId, markdownInicial, v
     if (!alvo || !original) return
     // Na raiz, as ações (menos expandir) refazem o mapa inteiro, como a barra do Mapify.
     const mapaInteiro = noId === base.id && acao !== 'expandir'
-    const prefixo = `ia${++seqIa.current}-`
+    // Prefixo único para sempre (os ids são gravados): uma sessão nova não pode repetir os da anterior.
+    const prefixo = `${novoId('ia')}-`
     const controle = new AbortController()
     cancelarIa.current = controle
     setEditando(null)
@@ -170,7 +187,9 @@ export default function MapaMentalEditor({ projetoId, mapaId, markdownInicial, v
       if (mapaInteiro) {
         const novo = markdownParaArvore(texto, '')
         if (!novo.filhos.length) return base
-        return { ...prefixar(novo, prefixo), id: base.id, texto: novo.texto || base.texto }
+        const reescrito = { ...prefixar(novo, prefixo), texto: novo.texto || base.texto }
+        // No fim, os tópicos que continuaram recuperam o id (e o vínculo com a EAP).
+        return final ? preservarIds(base, reescrito) : { ...reescrito, id: base.id }
       }
       const lista = markdownParaArvore(texto, '')
       if (acao === 'expandir') {
@@ -182,7 +201,8 @@ export default function MapaMentalEditor({ projetoId, mapaId, markdownInicial, v
       // O ramo mantém o id (seleção e recolhidos continuam valendo); extras viram filhos.
       const extras = lista.filhos.slice(1).map(f => prefixar(f, prefixo))
       const novo = prefixar(primeiro, prefixo)
-      return substituir(base, noId, { ...novo, id: noId, texto: novo.texto || original.texto, filhos: final ? [...novo.filhos, ...extras] : novo.filhos })
+      const ramo = { ...novo, id: noId, texto: novo.texto || original.texto, filhos: final ? [...novo.filhos, ...extras] : novo.filhos }
+      return substituir(base, noId, final ? preservarIds(original, ramo) : ramo)
     }
     try {
       const res = await fetch(`/api/projetos/${projetoId}/mapas-mentais/${mapaId}/ramo`, {
@@ -244,6 +264,8 @@ export default function MapaMentalEditor({ projetoId, mapaId, markdownInicial, v
     if (mod && e.key.toLowerCase() === 'y') { refazer(); return true }
     if (ia) return e.key === 'Escape' ? (cancelarIa.current?.abort(), true) : false
     if (!no) return false
+    const marca = mod ? ({ b: 'negrito', i: 'italico', u: 'sublinhado' } as const)[e.key.toLowerCase() as 'b' | 'i' | 'u'] : undefined
+    if (marca) { aplicar(a => definirDestaque(a, no.id, { [marca]: !buscar(a, no.id)?.[marca] })); return true }
     if (e.key === 'Tab') { criar('filho', no.id); return true }
     if (e.key === 'Enter') { criar(no.nivel === 0 ? 'filho' : 'irmao', no.id); return true }
     if (e.key === 'F2' || e.key === ' ') { setEditando(no.id); return true }
@@ -278,6 +300,9 @@ export default function MapaMentalEditor({ projetoId, mapaId, markdownInicial, v
     return (
       <>
         {botao('Editar texto (F2)', Pencil, () => setEditando(no.id))}
+        <GlassButton variant="icon" className="h-8 w-8" aria-label="Negrito" title="Negrito" aria-pressed={!!no.negrito} disabled={bloqueado} onClick={() => aplicar(a => definirDestaque(a, no.id, { negrito: !buscar(a, no.id)?.negrito }))}><Bold size={15} aria-hidden="true" /></GlassButton>
+        <TextoDoTopico no={buscar(arvore, no.id)} desabilitado={bloqueado} onChange={parte => aplicar(a => definirDestaque(a, no.id, parte))} />
+        <CorDoTopico cor={buscar(arvore, no.id)?.cor} desabilitado={bloqueado} onChange={cor => aplicar(a => definirDestaque(a, no.id, { cor }))} />
         {botao('Adicionar subtópico (Tab)', CornerDownRight, () => criar('filho', no.id))}
         {!raiz && botao('Adicionar tópico ao lado (Enter)', ListPlus, () => criar('irmao', no.id))}
         {provedor && <span className="mm-barra__divisor" aria-hidden="true" />}
@@ -293,53 +318,50 @@ export default function MapaMentalEditor({ projetoId, mapaId, markdownInicial, v
   }
 
   const noIa = ia ? buscar(arvore, ia.noId) : null
+  const IconeSalvamento = salvamento === 'salvo' ? Check : salvamento === 'erro' || salvamento === 'conflito' ? TriangleAlert : CloudUpload
+  const comProblema = salvamento === 'erro' || salvamento === 'conflito'
 
   return (
-    <div className="relative h-full">
-      {/* Barra fina sobre o mapa (no lugar do cabeçalho e do painel lateral): o mapa ocupa a área toda. */}
+    <div className="mm-editor">
+      {/* Faixa fina acima do mapa: o essencial à vista, o restante no "⋯". */}
       <div className="mm-topo">
         {cabecalho}
-        <span className="mm-topo__divisor" aria-hidden="true" />
-        <GlassButton variant="icon" className="h-8 w-8" aria-label="Desfazer (Ctrl+Z)" title="Desfazer (Ctrl+Z)" disabled={!estado.passado.length || !!ia} onClick={desfazer}><Undo2 size={15} aria-hidden="true" /></GlassButton>
-        <GlassButton variant="icon" className="h-8 w-8" aria-label="Refazer (Ctrl+Shift+Z)" title="Refazer (Ctrl+Shift+Z)" disabled={!estado.futuro.length || !!ia} onClick={refazer}><Redo2 size={15} aria-hidden="true" /></GlassButton>
-        <span className="mm-topo__divisor" aria-hidden="true" />
+        <span role="status" className="mm-salvo" data-estado={salvamento} title={TEXTO_SALVAMENTO[salvamento]}>
+          <IconeSalvamento size={14} aria-hidden="true" />
+          <span className={comProblema ? undefined : 'sr-only'}>{TEXTO_SALVAMENTO[salvamento]}</span>
+        </span>
+        {salvamento === 'conflito' && onRecarregar && <GlassButton variant="ghost" className="glass-button--small" onClick={onRecarregar}>Recarregar</GlassButton>}
+        {salvamento === 'erro' && <GlassButton variant="ghost" className="glass-button--small" onClick={() => { setFalha(null); void salvar(serializada) }}>Tentar de novo</GlassButton>}
         {ia ? (
           <span role="status" className="mm-topo__aviso">
             {ia.mapaInteiro ? `${ROTULO_MAPA[ia.acao] ?? ACOES_RAMO[ia.acao]}: a IA está refazendo o mapa…` : `${ACOES_RAMO[ia.acao]} com IA: “${noIa?.texto}”…`}
             <GlassButton variant="danger" className="glass-button--small ml-2" onClick={() => cancelarIa.current?.abort()}><Square size={12} aria-hidden="true" /> Cancelar</GlassButton>
           </span>
-        ) : aviso ? (
-          <span role="status" className="mm-topo__aviso">{aviso}</span>
-        ) : (
-          <span className="mm-topo__triagem" title={`Análise da equipe: ${triagem.aceitos + triagem.descartados} de ${triagem.total} tópicos (${triagem.aceitos} entram no projeto, ${triagem.descartados} descartados). Clique num tópico e use M ou D.`}>
-            <span className="text-xs text-[var(--ap-muted,#64748b)]">
-              Análise: <strong className="text-[var(--ap-text,#1f2937)]">{triagem.aceitos + triagem.descartados} de {triagem.total}</strong>
-              <span className="mm-topo__detalhe"> · {triagem.aceitos} {triagem.aceitos === 1 ? 'entra' : 'entram'} · {triagem.descartados} {triagem.descartados === 1 ? 'descartado' : 'descartados'}</span>
-            </span>
-            <span className="mm-triagem" role="progressbar" aria-label="Tópicos analisados pela equipe" aria-valuemin={0} aria-valuemax={100} aria-valuenow={triagem.total ? Math.round(((triagem.aceitos + triagem.descartados) / triagem.total) * 100) : 0}>
-              <span className="mm-triagem__aceitos" style={{ width: `${triagem.total ? (triagem.aceitos / triagem.total) * 100 : 0}%` }} />
-              <span className="mm-triagem__descartados" style={{ width: `${triagem.total ? (triagem.descartados / triagem.total) * 100 : 0}%` }} />
-            </span>
-          </span>
-        )}
-        <GlassButton variant="icon" className="h-8 w-8" aria-pressed={ocultarDescartados} disabled={!triagem.descartados && !ocultarDescartados}
-          aria-label={ocultarDescartados ? 'Mostrar descartados' : 'Ocultar descartados'} title={ocultarDescartados ? 'Mostrar descartados' : 'Ocultar descartados'}
-          onClick={() => setOcultarDescartados(v => !v)}>
-          <EyeOff size={15} aria-hidden="true" />
-        </GlassButton>
+        ) : aviso ? <span role="status" className="mm-topo__aviso">{aviso}</span> : null}
         <span className="flex-1" />
-        <span role="status" className={`whitespace-nowrap text-xs ${salvamento === 'erro' || salvamento === 'conflito' ? 'text-red-600' : 'text-[var(--ap-muted,#64748b)]'}`}>
-          {TEXTO_SALVAMENTO[salvamento]}
-        </span>
-        {salvamento === 'conflito' && onRecarregar && <GlassButton variant="ghost" className="glass-button--small" onClick={onRecarregar}>Recarregar</GlassButton>}
-        {salvamento === 'erro' && <GlassButton variant="ghost" className="glass-button--small" onClick={() => { setFalha(null); void salvar(markdown) }}>Tentar de novo</GlassButton>}
-        {extras}
+        <SeloTriagem triagem={triagem} ocultar={ocultarDescartados} onOcultar={setOcultarDescartados} />
+        <GlassButton ref={botaoFormato} variant="ghost" className="glass-button--small" aria-expanded={formato} onClick={() => setFormato(v => !v)} title="Estrutura, estilo, cores e fonte do mapa">
+          <Palette size={14} aria-hidden="true" /> Formato
+        </GlassButton>
+        <MenuMapa arvore={arvore} telaCheia={telaCheia} onHistorico={() => setHistorico(versao.current)}
+          historicoIndisponivel={ia || salvamento !== 'salvo' ? 'Aguarde o salvamento do mapa' : undefined} />
+        {podeLevarEap && (
+          <GlassButton variant="primary" className="glass-button--small mm-principal" disabled={!!ia || salvamento !== 'salvo' || !arvore.filhos.length}
+            title={salvamento !== 'salvo' ? 'Aguarde o salvamento do mapa' : 'Criar na EAP o que a equipe aprovou (com prévia)'} onClick={() => setLevando(true)}>
+            <Network size={14} aria-hidden="true" /> Levar para a EAP
+          </GlassButton>
+        )}
       </div>
+      <div className="mm-area">
+      {historico && <HistoricoVersoes projetoId={projetoId} mapaId={mapaId} versaoMapa={historico} onFechar={() => setHistorico(null)} onRestaurado={() => { setHistorico(null); onRecarregar?.() }} />}
+      {formato && <PainelFormato estilo={estiloDoMapa(arvore)} desabilitado={!!ia} onChange={parte => aplicar(a => definirVisual(a, parte))} onFechar={() => { setFormato(false); botaoFormato.current?.focus() }} />}
+      {levando && <LevarParaEap projetoId={projetoId} mapaId={mapaId} onFechar={() => setLevando(false)} onLevado={() => onRecarregar?.()} />}
       <MapaMentalCanvas
         raiz={visivel}
+        recolherGrandes
         titulosFontes={titulosFontes}
         className="h-full"
-        margens={MARGENS_EDITOR}
+        margens={formato ? MARGENS_COM_PAINEL : MARGENS_EDITOR}
         edicao={{
           selecionado, onSelecionar: setSelecionado,
           editando, onEditar: setEditando,
@@ -350,28 +372,16 @@ export default function MapaMentalEditor({ projetoId, mapaId, markdownInicial, v
           bloqueado: !!ia,
         }}
       />
+      <div className="mm-desfazer">
+        <GlassButton variant="icon" className="h-8 w-8" aria-label="Desfazer (Ctrl+Z)" title="Desfazer (Ctrl+Z)" disabled={!estado.passado.length || !!ia} onClick={desfazer}><Undo2 size={15} aria-hidden="true" /></GlassButton>
+        <GlassButton variant="icon" className="h-8 w-8" aria-label="Refazer (Ctrl+Shift+Z)" title="Refazer (Ctrl+Shift+Z)" disabled={!estado.futuro.length || !!ia} onClick={refazer}><Redo2 size={15} aria-hidden="true" /></GlassButton>
+      </div>
       {provedor && (
-        <form className="mm-assistente" aria-label="Assistente do mapa" aria-busy={!!ia}
-          onSubmit={e => { e.preventDefault(); if (pedidoMudanca.trim()) void acaoRamo(arvore.id, 'pedido', { pedido: pedidoMudanca.trim() }) }}>
-          <div className="mm-assistente__acoes">
-            {(['resumir', 'detalhar'] as const).map(a => {
-              const Icone = ICONE_ACAO[a]
-              return <GlassButton key={a} variant="default" className="glass-button--small" disabled={!!ia} onClick={() => void acaoRamo(arvore.id, a)}><Icone size={14} aria-hidden="true" /> {ROTULO_MAPA[a]}</GlassButton>
-            })}
-            <div className="w-40">
-              <Select compact searchable={false} ariaLabel="Traduzir o mapa para" placeholder="Traduzir para" value="" disabled={!!ia}
-                onChange={v => { if (v) void acaoRamo(arvore.id, 'traduzir', { idioma: v as Idioma }) }}
-                options={(Object.keys(IDIOMAS) as Idioma[]).map(v => ({ value: v, label: IDIOMAS[v], icone: <Languages size={13} aria-hidden="true" /> }))} />
-            </div>
-            <GlassButton variant="default" className="glass-button--small" disabled={!!ia} onClick={() => void acaoRamo(arvore.id, 'regenerar')}><RefreshCw size={14} aria-hidden="true" /> Regenerar</GlassButton>
-          </div>
-          <div className="mm-assistente__pedido">
-            <Input aria-label="Peça uma mudança no mapa" placeholder="Peça uma mudança no mapa (ex.: separe as tarefas por semestre)" maxLength={2000}
-              value={pedidoMudanca} onChange={e => setPedidoMudanca(e.target.value)} disabled={!!ia} className="flex-1" />
-            <GlassButton type="submit" variant="primary" className="h-9 w-9 !p-0" aria-label="Enviar pedido" disabled={!!ia || !pedidoMudanca.trim()}><ArrowUp size={16} aria-hidden="true" /></GlassButton>
-          </div>
-        </form>
+        <AssistenteMapa ocupado={!!ia} pedido={pedidoMudanca} onTexto={setPedidoMudanca}
+          onAcao={(a, extra) => void acaoRamo(arvore.id, a, extra)}
+          onPedido={texto => void acaoRamo(arvore.id, 'pedido', { pedido: texto })} />
       )}
+      </div>
     </div>
   )
 }

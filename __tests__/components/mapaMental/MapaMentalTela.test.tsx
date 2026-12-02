@@ -6,6 +6,7 @@ const acoes = vi.hoisted(() => ({
 vi.mock('@/app/actions/mapaMental', () => acoes)
 vi.mock('@/components/ui/Toast', () => ({ useToast: () => ({ toast: vi.fn() }) }))
 import MapaMentalTela from '@/components/mapaMental/MapaMentalTela'
+import { arvoreNova } from '@/lib/mapaMental/arvore'
 
 const mapas = [
   { id: 'm1', titulo: 'Pizza de calabresa', situacao: 'PRONTO' as const, criadoPor: 'Ana', createdAt: '2026-12-01T12:00:00.000Z', provedor: 'fake', modelo: '' },
@@ -16,7 +17,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   acoes.obterMapaMentalAction.mockImplementation(async (_p: string, id: string) => ({
     success: true,
-    mapa: { ...mapas.find(m => m.id === id)!, markdown: `# ${mapas.find(m => m.id === id)!.titulo}\n## Massa\n`, versao: '2026-12-01T12:00:00.000Z', erro: null, fontes: [], opcoes: { detalhe: 'medio', estrutura: 'livre' } },
+    mapa: { ...mapas.find(m => m.id === id)!, markdown: `# ${mapas.find(m => m.id === id)!.titulo}\n## Massa\n`, arvore: arvoreNova(`# ${mapas.find(m => m.id === id)!.titulo}\n## Massa\n`), versao: '2026-12-01T12:00:00.000Z', erro: null, fontes: [], opcoes: { detalhe: 'medio', estrutura: 'livre' } },
   }))
 })
 
@@ -48,9 +49,10 @@ describe('MapaMentalTela', () => {
   it('Novo mapa abre o formulário com "Voltar ao mapa"; tela cheia cobre a janela', async () => {
     const { container } = render(<MapaMentalTela projetoId="p" fontes={[]} mapasIniciais={mapas} podeGerar provedor="Exemplo" />)
     await waitFor(() => expect(screen.getByText('Massa')).toBeInTheDocument())
-    fireEvent.click(screen.getByRole('button', { name: 'Tela cheia' }))
+    const menu = (item: string) => { fireEvent.click(screen.getByRole('button', { name: 'Mais opções do mapa' })); fireEvent.click(screen.getByRole('button', { name: item })) }
+    menu('Tela cheia')
     expect(container.querySelector('.mm-tela')).toHaveClass('mm-tela--foco')
-    fireEvent.click(screen.getByRole('button', { name: 'Sair da tela cheia' }))
+    menu('Sair da tela cheia')
     expect(container.querySelector('.mm-tela')).not.toHaveClass('mm-tela--foco')
     fireEvent.click(screen.getAllByRole('button', { name: /Novo mapa/ })[0])
     expect(screen.getByLabelText('O que você quer mapear?')).toBeInTheDocument()

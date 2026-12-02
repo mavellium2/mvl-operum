@@ -5,6 +5,8 @@
  */
 
 /** Triagem da equipe: o tópico entra no projeto ou foi descartado. Ausente = a analisar. */
+import type { Tamanho, VisualGravado } from './estilo'
+
 export type SituacaoTopico = 'aceito' | 'descartado'
 
 export interface NoMapa {
@@ -14,6 +16,19 @@ export interface NoMapa {
   refs: string[]
   filhos: NoMapa[]
   situacao?: SituacaoTopico
+  /** Tópico já levado para a EAP: nó criado e quando. */
+  eap?: { noId: string; em: string }
+  /** Cor do tópico (e do que está abaixo), no lugar da cor da paleta. */
+  cor?: string
+  negrito?: boolean
+  italico?: boolean
+  sublinhado?: boolean
+  riscado?: boolean
+  maiusculas?: boolean
+  /** Tamanho do texto; ausente = o do nível. */
+  tamanho?: Tamanho
+  /** Estilo do mapa inteiro; só na raiz. */
+  visual?: VisualGravado
 }
 
 /** Marca de triagem no início do texto: "[x]" entra no projeto, "[-]" descartado. */

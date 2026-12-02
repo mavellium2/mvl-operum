@@ -871,6 +871,57 @@ export interface SyncEapSprintResult {
   elaboradoresSincronizados: number
 }
 
+/**
+ * Acrescenta nós à EAP numa transação (SDD mapa-mental-eap, E1), sob a mesma trava da
+ * sincronização EAP ↔ sprints. Só acrescenta: nós existentes apenas mudam de posição quando algo
+ * entra antes deles. `montar` recebe a EAP atual dentro da transação e devolve o que inserir.
+ */
+export async function acrescentarNosNaEap(
+  entrada: { projectId: string; tenantId: string; versaoEsperada: number },
+  montar: (nos: { id: string; parentId: string | null; order: number; title: string; code: string }[]) => {
+    insercoes: { pai: { existente: string } | { novo: string }; filhos: ({ existente: string } | { novo: string })[] }[]
+    novos: Record<string, { titulo: string; descricao: string }>
+  },
+): Promise<Record<string, string>> {
+  const { projectId, tenantId, versaoEsperada } = entrada
+  return prisma.$transaction(async tx => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${'eap-sprint:' + projectId}))`
+    const rows = await tx.wbsNode.findMany({ where: { projectId, tenantId }, orderBy: { order: 'asc' }, select: { id: true, parentId: true, order: true, title: true, code: true, version: true } })
+    const root = rows.find(r => r.parentId === null)
+    if (!root) throw new WbsNotFoundError('O projeto ainda não tem EAP')
+    if (root.version !== versaoEsperada) throw new WbsConflictError()
+    const { insercoes, novos } = montar(rows)
+    if (rows.length + Object.keys(novos).length > WBS_LIMITS.MAX_NODES) throw new WbsValidationError(`Máximo de ${WBS_LIMITS.MAX_NODES} nós por projeto`)
+
+    const ordemAtual = new Map(rows.map(r => [r.id, r.order]))
+    const criados: Record<string, string> = {}
+    // `insercoes` vem de cima para baixo: o pai novo já foi criado quando chega a vez dos filhos.
+    for (const { pai, filhos } of insercoes) {
+      const parentId = 'existente' in pai ? pai.existente : criados[pai.novo]
+      if (!parentId || ('existente' in pai && !ordemAtual.has(parentId))) throw new WbsConflictError()
+      const mudam = filhos.flatMap((f, ordem) => ('existente' in f && ordemAtual.get(f.existente) !== ordem ? [{ id: f.existente, ordem }] : []))
+      // (parentId, order) é único: primeiro tira do caminho, depois grava a ordem final.
+      for (const m of mudam) await tx.wbsNode.update({ where: { id: m.id }, data: { order: 1_000_000 + m.ordem } })
+      for (const m of mudam) await tx.wbsNode.update({ where: { id: m.id }, data: { order: m.ordem } })
+      for (const [ordem, f] of filhos.entries()) {
+        if (!('novo' in f)) continue
+        const dados = novos[f.novo]
+        const criado = await tx.wbsNode.create({
+          data: {
+            tenantId, projectId, parentId, order: ordem, code: '', title: dados.titulo.slice(0, 500), layout: 'LADO_A_LADO', collapsed: false,
+            style: toJson(DEFAULT_STYLE), properties: toJson(dados.descricao ? { description: dados.descricao } : {}),
+          },
+          select: { id: true },
+        })
+        criados[f.novo] = criado.id
+      }
+    }
+    await syncCodes(tx, projectId, tenantId)
+    await bumpVersion(tx, projectId, tenantId)
+    return criados
+  }, { timeout: 60_000 })
+}
+
 const normalizarTitulo = (t: string) => t.trim().toLowerCase()
 /** Nome da sprint sem o código da EAP na frente ("1.2 Fase 2" → "Fase 2"). */
 export const tituloDaSprint = (nome: string) => nome.replace(/^\s*\d+(?:\.\d+)+\s*[-–]?\s*/, '').trim() || nome.trim()

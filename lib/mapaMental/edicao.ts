@@ -1,4 +1,5 @@
 import type { NoMapa, SituacaoTopico } from './markdown'
+import { estiloDoMapa, type EstiloMapa, type Tamanho } from './estilo'
 
 /**
  * Edição do mapa mental (SDD mapa-mental-ia, fase 3). Funções puras e imutáveis sobre a
@@ -140,23 +141,58 @@ export function semDescartados(no: NoMapa): NoMapa {
   return filhos.length === no.filhos.length && novos.every((f, i) => f === no.filhos[i]) ? no : { ...no, filhos: novos }
 }
 
+/** Estilo do mapa inteiro (formato, direção, paleta), gravado na raiz. */
+export function definirVisual(raiz: NoMapa, parte: Partial<EstiloMapa>): NoMapa {
+  const atual = estiloDoMapa(raiz)
+  const visual: EstiloMapa = { ...atual, ...parte }
+  const igual = (Object.keys(visual) as (keyof EstiloMapa)[]).every(k => visual[k] === atual[k])
+  return igual && raiz.visual ? raiz : { ...raiz, visual }
+}
+
+const MARCAS = ['negrito', 'italico', 'sublinhado', 'riscado', 'maiusculas'] as const
+export type Destaque = { cor?: string | null; tamanho?: Tamanho | null } & Partial<Record<(typeof MARCAS)[number], boolean>>
+
+/** Só a formatação do tópico (cor, marcas de texto e tamanho), sem as ausentes. */
+export function formatacaoDoTopico(n: NoMapa): Pick<NoMapa, 'cor' | 'tamanho' | (typeof MARCAS)[number]> {
+  return {
+    ...(n.cor ? { cor: n.cor } : {}),
+    ...(n.tamanho ? { tamanho: n.tamanho } : {}),
+    ...Object.fromEntries(MARCAS.filter(m => n[m]).map(m => [m, true])),
+  }
+}
+
+/** Cor, negrito, itálico, sublinhado, riscado, maiúsculas e tamanho de um tópico. `null` volta ao padrão. */
+export function definirDestaque(raiz: NoMapa, id: string, parte: Destaque): NoMapa {
+  return mapear(raiz, id, n => {
+    const proximo = { ...n }
+    for (const m of MARCAS) if (parte[m] !== undefined) { if (parte[m]) proximo[m] = true; else delete proximo[m] }
+    for (const k of ['cor', 'tamanho'] as const) {
+      if (parte[k] === undefined) continue
+      if (parte[k] === null) delete proximo[k]
+      else Object.assign(proximo, { [k]: parte[k] })
+    }
+    return JSON.stringify(formatacaoDoTopico(proximo)) === JSON.stringify(formatacaoDoTopico(n)) ? n : proximo
+  })
+}
+
 export interface ResumoTriagem { total: number; aceitos: number; descartados: number; pendentes: number }
 
 /**
- * Progresso da triagem, sem contar a raiz. Tópicos abaixo de um ramo descartado contam
- * como descartados; abaixo de um aceito sem marca própria, como pendentes.
+ * Progresso da triagem, sem contar a raiz. A decisão de um ramo vale para o que está abaixo:
+ * sob um descartado, tudo conta como descartado; sob um "entra", o que não foi descartado entra.
  */
 export function resumoTriagem(raiz: NoMapa): ResumoTriagem {
   const r: ResumoTriagem = { total: 0, aceitos: 0, descartados: 0, pendentes: 0 }
-  const visitar = (no: NoMapa, descartadoAcima: boolean) => {
+  const visitar = (no: NoMapa, descartadoAcima: boolean, aceitoAcima: boolean) => {
     const descartado = descartadoAcima || no.situacao === 'descartado'
+    const aceito = aceitoAcima || no.situacao === 'aceito'
     r.total++
     if (descartado) r.descartados++
-    else if (no.situacao === 'aceito') r.aceitos++
+    else if (aceito) r.aceitos++
     else r.pendentes++
-    for (const f of no.filhos) visitar(f, descartado)
+    for (const f of no.filhos) visitar(f, descartado, aceito)
   }
-  for (const f of raiz.filhos) visitar(f, false)
+  for (const f of raiz.filhos) visitar(f, false, false)
   return r
 }
 

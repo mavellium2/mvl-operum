@@ -1,5 +1,8 @@
 'use server'
+import { listarVersoes, restaurarVersao, revisarVersao, salvarVersaoNomeada } from '@/services/mapaVersaoService'
+import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
+import { levarParaEap, previaEap } from '@/services/mapaEapService'
 import { verifySession } from '@/lib/dal'
 import { excluirMapa, listarFontes, listarMapas, obterMapa, salvarMapa } from '@/services/mapaMentalService'
 
@@ -26,12 +29,57 @@ export async function excluirMapaMentalAction(projetoId: string, mapaId: string)
   catch (e) { return erro(e, 'Erro ao excluir o mapa mental') }
 }
 
-export async function salvarMapaMentalAction(projetoId: string, mapaId: string, markdown: string, versao: string) {
+export async function salvarMapaMentalAction(projetoId: string, mapaId: string, arvore: unknown, versao: string) {
   try {
-    const r = await salvarMapa(await verifySession(), id.parse(projetoId), id.parse(mapaId), z.string().parse(markdown), z.string().max(40).parse(versao))
+    const r = await salvarMapa(await verifySession(), id.parse(projetoId), id.parse(mapaId), arvore, z.string().max(40).parse(versao))
     return { success: true as const, ...r }
   } catch (e) {
     const conflito = e instanceof Error && 'status' in e && e.status === 409
     return { ...erro(e, 'Erro ao salvar o mapa mental'), conflito }
   }
+}
+
+const opcoesEap = z.object({
+  incluir: z.enum(['aprovados', 'todos']),
+  nivelMaximo: z.number().int().min(0).max(30),
+  excluidos: z.array(z.string().max(200)).max(5000),
+  inserirDepois: z.record(z.string().max(200), z.string().max(64)),
+  ordemFases: z.array(z.string().max(200)).max(1000),
+})
+
+export async function previaEapMapaAction(projetoId: string, mapaId: string, opcoes: unknown) {
+  try { return { success: true as const, previa: await previaEap(await verifySession(), id.parse(projetoId), id.parse(mapaId), opcoesEap.parse(opcoes)) } }
+  catch (e) { return erro(e, 'Erro ao montar a prévia da EAP') }
+}
+
+export async function levarMapaParaEapAction(projetoId: string, mapaId: string, opcoes: unknown, versaoEap: number, versaoMapa: string) {
+  try {
+    const r = await levarParaEap(await verifySession(), id.parse(projetoId), id.parse(mapaId), opcoesEap.parse(opcoes), z.number().int().parse(versaoEap), z.string().max(40).parse(versaoMapa))
+    revalidatePath(`/projetos/${projetoId}/wbs`)
+    revalidatePath(`/projetos/${projetoId}/sprints`)
+    return { success: true as const, resultado: r }
+  } catch (e) {
+    const conflito = e instanceof Error && 'status' in e && e.status === 409
+    return { ...erro(e, 'Erro ao levar o mapa para a EAP'), conflito }
+  }
+}
+
+export async function listarVersoesMapaAction(projetoId: string, mapaId: string) {
+  try { return { success: true as const, ...(await listarVersoes(await verifySession(), id.parse(projetoId), id.parse(mapaId))) } }
+  catch (e) { return erro(e, 'Erro ao abrir o histórico') }
+}
+
+export async function salvarVersaoMapaAction(projetoId: string, mapaId: string, titulo: string) {
+  try { await salvarVersaoNomeada(await verifySession(), id.parse(projetoId), id.parse(mapaId), z.string().max(200).parse(titulo)); return { success: true as const } }
+  catch (e) { return erro(e, 'Erro ao salvar a versão') }
+}
+
+export async function revisarVersaoMapaAction(projetoId: string, mapaId: string, versaoId: string, decisao: string) {
+  try { await revisarVersao(await verifySession(), id.parse(projetoId), id.parse(mapaId), id.parse(versaoId), z.enum(['APPROVED', 'REJECTED']).parse(decisao)); return { success: true as const } }
+  catch (e) { return erro(e, 'Erro ao revisar a versão') }
+}
+
+export async function restaurarVersaoMapaAction(projetoId: string, mapaId: string, versaoId: string, versaoMapa: string) {
+  try { await restaurarVersao(await verifySession(), id.parse(projetoId), id.parse(mapaId), id.parse(versaoId), z.string().max(40).parse(versaoMapa)); return { success: true as const } }
+  catch (e) { return erro(e, 'Erro ao restaurar a versão') }
 }

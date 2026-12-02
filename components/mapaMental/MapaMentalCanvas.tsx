@@ -1,46 +1,22 @@
 'use client'
 
 import './mapa-mental.css'
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
-import { Check, Maximize, Minus, ZoomIn, ZoomOut } from 'lucide-react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
+import { Check, Minus } from 'lucide-react'
+import ControleZoom from './ControleZoom'
 import GlassButton from '@/components/ui/GlassButton'
 import { Input } from '@/components/ui/Field'
 import { buscar, caminho } from '@/lib/mapaMental/edicao'
-import { calcularLayout, estiloDoNivel, medirPorEstimativa, type MedirTexto, type NoPosicionado } from '@/lib/mapaMental/layout'
+import { espessuraDaBase, estiloDoMapa, FUNDOS } from '@/lib/mapaMental/estilo'
+import { criarMedidor, familiaDaFonte } from './medidor'
+import { calcularLayout, estiloDoNivel, type NoPosicionado } from '@/lib/mapaMental/layout'
 import type { NoMapa } from '@/lib/mapaMental/markdown'
 
 const PAD = 80
 const ZOOM_MIN = 0.2
 const ZOOM_MAX = 2.5
-
-/** Medição com canvas 2D (quebra por palavras, como o navegador). Cai na estimativa sem canvas. */
-function criarMedidor(): MedirTexto {
-  if (typeof document === 'undefined') return medirPorEstimativa
-  const ctx = document.createElement('canvas').getContext('2d')
-  if (!ctx) return medirPorEstimativa
-  const familia = getComputedStyle(document.body).fontFamily || 'sans-serif'
-  const cache = new Map<string, { w: number; h: number }>()
-  return (texto, nivel) => {
-    const chave = `${nivel}|${texto}`
-    const salvo = cache.get(chave)
-    if (salvo) return salvo
-    const e = estiloDoNivel(nivel)
-    ctx.font = `${nivel === 0 ? 600 : nivel === 1 ? 600 : 500} ${e.fonte}px ${familia}`
-    const util = e.maxW - e.padX
-    let linhas = 1, atual = 0, maior = 0
-    for (const palavra of texto.split(/\s+/)) {
-      const w = ctx.measureText(palavra).width
-      const espaco = atual ? ctx.measureText(' ').width : 0
-      if (atual && atual + espaco + w > util) { maior = Math.max(maior, atual); linhas++; atual = Math.min(w, util); if (w > util) linhas += Math.floor(w / util) }
-      else atual += espaco + w
-    }
-    maior = Math.max(maior, atual)
-    // Espaço da etiqueta de fonte e do botão de recolher.
-    const medida = { w: Math.ceil(Math.min(e.maxW, maior + e.padX + 4)), h: linhas * e.linha + e.padY }
-    cache.set(chave, medida)
-    return medida
-  }
-}
+/** Mapa que só caberia abaixo deste zoom abre com o 3º nível recolhido, para dar para ler. */
+const ZOOM_LEGIVEL = 0.6
 
 /** Edição no canvas (fase 3). Sem ela, o mapa é só leitura. */
 export interface EdicaoCanvas {
@@ -63,10 +39,12 @@ export interface EdicaoCanvas {
 
 const MOVER_MIN = 6
 
-/** Área coberta pelas barras sobre o mapa (topo e assistente), descontada ao ajustar à tela. */
-const MARGENS_PADRAO = { topo: 64, base: 24 }
+interface Margens { topo: number; base: number; direita?: number }
 
-export default function MapaMentalCanvas({ raiz, titulosFontes = {}, gerando = false, className = '', edicao, margens = MARGENS_PADRAO }: {
+/** Área coberta pelo que fica sobre o mapa (assistente, painel), descontada ao ajustar à tela. */
+const MARGENS_PADRAO: Margens = { topo: 24, base: 24 }
+
+export default function MapaMentalCanvas({ raiz, titulosFontes = {}, gerando = false, className = '', edicao, margens = MARGENS_PADRAO, recolherGrandes = false }: {
   raiz: NoMapa
   /** "F1" → título da fonte, para a etiqueta de citação. */
   titulosFontes?: Record<string, string>
@@ -74,10 +52,23 @@ export default function MapaMentalCanvas({ raiz, titulosFontes = {}, gerando = f
   gerando?: boolean
   className?: string
   edicao?: EdicaoCanvas
-  margens?: { topo: number; base: number }
+  margens?: Margens
+  /** Ao abrir um mapa grande demais para ler, recolhe o 3º nível. */
+  recolherGrandes?: boolean
 }) {
   const [recolhidos, setRecolhidos] = useState<Set<string>>(() => new Set())
-  const [medir] = useState<MedirTexto>(() => criarMedidor())
+  const { formato, fonte, estrutura, fundo } = estiloDoMapa(raiz)
+  // A medida depende da fonte: quando o arquivo dela chega, o mapa é medido de novo.
+  const [fonteCarregada, setFonteCarregada] = useState('')
+  useEffect(() => {
+    const familia = familiaDaFonte(fonte)
+    if (!familia || !document.fonts?.load) return
+    let ativo = true
+    void Promise.all([500, 600, 700].map(peso => document.fonts.load(`${peso} 13px ${familia}`))).then(() => { if (ativo) setFonteCarregada(fonte) }, () => {})
+    return () => { ativo = false }
+  }, [fonte])
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- fonteCarregada invalida o cache de medidas
+  const medir = useMemo(() => criarMedidor(formato, fonte), [formato, fonte, fonteCarregada])
   const layout = useMemo(() => calcularLayout(raiz, { medir, recolhidos }), [raiz, medir, recolhidos])
   const viewport = useRef<HTMLDivElement>(null)
   const [vista, setVista] = useState({ x: 0, y: 0, z: 1 })
@@ -97,9 +88,32 @@ export default function MapaMentalCanvas({ raiz, titulosFontes = {}, gerando = f
     if (!el) return
     const { clientWidth: W, clientHeight: H } = el
     const util = Math.max(120, H - margens.topo - margens.base)
-    const z = Math.max(ZOOM_MIN, Math.min(1, W / largura, util / altura))
-    setVista({ z, x: (W - largura * z) / 2, y: margens.topo + (util - altura * z) / 2 })
-  }, [largura, altura, margens.topo, margens.base])
+    const livre = Math.max(200, W - (margens.direita ?? 0))
+    const z = Math.max(ZOOM_MIN, Math.min(1, livre / largura, util / altura))
+    setVista({ z, x: (livre - largura * z) / 2, y: margens.topo + (util - altura * z) / 2 })
+  }, [largura, altura, margens.topo, margens.base, margens.direita])
+
+  /** Tópicos do 2º nível que têm subtópicos (recolhê-los esconde o 3º nível em diante). */
+  const doTerceiroNivel = () => raiz.filhos.flatMap(r => r.filhos).filter(n => n.filhos.length).map(n => n.id)
+
+  // Decidido uma vez, na abertura; depois quem manda é o usuário.
+  const decidiuRecolher = useRef(false)
+  useLayoutEffect(() => {
+    const el = viewport.current
+    if (!recolherGrandes || gerando || decidiuRecolher.current || !el?.clientWidth || !el.clientHeight) return
+    decidiuRecolher.current = true
+    const util = Math.max(120, el.clientHeight - margens.topo - margens.base)
+    if (Math.min(el.clientWidth / largura, util / altura) < ZOOM_LEGIVEL) setRecolhidos(new Set(doTerceiroNivel()))
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Trocar a estrutura ou o estilo muda o tamanho do mapa: enquadra de novo.
+  const estiloAtual = JSON.stringify(estiloDoMapa(raiz))
+  const estiloAnterior = useRef(estiloAtual)
+  useEffect(() => {
+    if (estiloAnterior.current === estiloAtual) return
+    estiloAnterior.current = estiloAtual
+    mexeu.current = false
+  }, [estiloAtual])
 
   // Ajusta à tela na abertura e enquanto gera (até o usuário assumir o controle).
   useEffect(() => {
@@ -141,12 +155,36 @@ export default function MapaMentalCanvas({ raiz, titulosFontes = {}, gerando = f
     return () => el.removeEventListener('wheel', roda)
   }, [zoomEm])
 
-  const alternar = (id: string) => setRecolhidos(atual => {
-    const prox = new Set(atual)
-    if (prox.has(id)) prox.delete(id)
-    else prox.add(id)
-    return prox
-  })
+  /** Onde o tópico clicado estava na tela, para o mapa não pular ao recolher ou expandir. */
+  const ancora = useRef<{ id: string; x: number; y: number } | null>(null)
+  const alternar = (id: string) => {
+    const n = layout.nos.find(m => m.id === id)
+    if (n) ancora.current = { id, x: vista.x + (n.x + ox) * vista.z, y: vista.y + (n.y + oy) * vista.z }
+    mexeu.current = true
+    setRecolhidos(atual => {
+      const prox = new Set(atual)
+      if (prox.has(id)) prox.delete(id)
+      else prox.add(id)
+      return prox
+    })
+  }
+  useLayoutEffect(() => {
+    const a = ancora.current
+    if (!a) return
+    ancora.current = null
+    const n = layout.nos.find(m => m.id === a.id)
+    if (n) setVista(v => ({ ...v, x: a.x - (n.x + ox) * v.z, y: a.y - (n.y + oy) * v.z }))
+  }, [layout, ox, oy])
+  const redefinirRecolhidos = (ids: string[]) => { mexeu.current = false; setRecolhidos(new Set(ids)) }
+
+  // Selecionar, editar ou receber tópicos da IA dentro de um ramo recolhido abre o caminho até ele.
+  const alvos = [edicao?.editando, edicao?.selecionado, ...(edicao?.destacados ?? [])].filter(Boolean).join('|')
+  const [alvosVistos, setAlvosVistos] = useState(alvos)
+  if (alvos !== alvosVistos) {
+    setAlvosVistos(alvos)
+    const acima = alvos.split('|').flatMap(id => caminho(raiz, id).slice(0, -1).map(n => n.id)).filter(id => recolhidos.has(id))
+    if (acima.length) setRecolhidos(new Set([...recolhidos].filter(id => !acima.includes(id))))
+  }
   const contarDescendentes = (id: string) => {
     const no = buscar(raiz, id)
     let total = 0
@@ -180,6 +218,18 @@ export default function MapaMentalCanvas({ raiz, titulosFontes = {}, gerando = f
     const no = trilha[trilha.length - 1]
     const paiNo = trilha.length >= 2 ? trilha[trilha.length - 2] : null
     const visiveis = (ns: NoMapa[]) => ns.map(n => porId.get(n.id)).filter((n): n is NoPosicionado => !!n)
+    if (estrutura !== 'mapa' && estrutura !== 'logico') {
+      // Estruturas em lista: os ramos principais andam com ← →; o restante, com ↑↓ entre irmãos.
+      if (atual.lado === 'centro') return visiveis(no.filhos)[0]?.id ?? null
+      const ramo = atual.nivel === 1
+      const irmaos = visiveis(paiNo ? paiNo.filhos : [])
+      const i = irmaos.findIndex(n => n.id === atual.id)
+      const [antes, depois, sobe, desce] = ramo ? ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'] : ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']
+      if (tecla === antes) return irmaos[i - 1]?.id ?? null
+      if (tecla === depois) return irmaos[i + 1]?.id ?? null
+      if (tecla === sobe) return paiNo?.id ?? null
+      return tecla === desce ? visiveis(no.filhos)[0]?.id ?? null : null
+    }
     if (tecla === 'ArrowUp' || tecla === 'ArrowDown') {
       const irmaos = visiveis(paiNo ? paiNo.filhos : []).filter(n => n.lado === atual.lado).sort((a, b) => a.y - b.y)
       const i = irmaos.findIndex(n => n.id === atual.id)
@@ -207,6 +257,8 @@ export default function MapaMentalCanvas({ raiz, titulosFontes = {}, gerando = f
       ref={viewport}
       className={`mm-viewport ${className}`}
       data-arrastando={arrastando || undefined}
+      data-formato={formato}
+      style={{ fontFamily: familiaDaFonte(fonte) ?? undefined, '--mm-fundo': FUNDOS[fundo].cor } as CSSProperties}
       tabIndex={0}
       role={edicao ? 'tree' : 'region'}
       aria-label={edicao
@@ -214,9 +266,15 @@ export default function MapaMentalCanvas({ raiz, titulosFontes = {}, gerando = f
         : `Mapa mental: ${raiz.texto}. Use as setas para mover, + e − para zoom e 0 para ajustar à tela.`}
       aria-activedescendant={selecionado ? domId(selecionado.id) : undefined}
       onKeyDown={e => {
+        // Teclas em painéis abertos sobre o mapa ou em botões da barra não são atalhos do mapa.
+        if (!e.currentTarget.contains(e.target as Node)) return
+        if (e.target !== e.currentTarget && (e.target as HTMLElement).closest('button') && (e.key === 'Enter' || e.key === ' ' || e.key === 'Tab')) return
         if (edicao && (e.target as HTMLElement).tagName === 'INPUT') return
         if (edicao && edicao.onTecla(e, selecionado)) { e.preventDefault(); return }
         if (edicao && selecionado && e.key.startsWith('Arrow') && !e.altKey) {
+          // A seta "para dentro" de um ramo recolhido o expande.
+          const paraDentro = estrutura === 'mapa' || estrutura === 'logico' ? (selecionado.lado === 'esquerda' ? 'ArrowLeft' : 'ArrowRight') : selecionado.nivel === 1 ? 'ArrowDown' : 'ArrowRight'
+          if (selecionado.recolhido && e.key === paraDentro) { alternar(selecionado.id); e.preventDefault(); return }
           const prox = navegar(e.key, selecionado)
           if (prox) edicao.onSelecionar(prox)
           e.preventDefault()
@@ -236,6 +294,7 @@ export default function MapaMentalCanvas({ raiz, titulosFontes = {}, gerando = f
       }}
       onPointerDown={e => {
         const alvo = e.target as HTMLElement
+        if (!e.currentTarget.contains(alvo)) return
         if (e.button !== 0 || alvo.closest('button, input, .mm-barra')) return
         const noEl = edicao ? alvo.closest<HTMLElement>('[data-no-id]') : null
         if (noEl && edicao) {
@@ -246,7 +305,8 @@ export default function MapaMentalCanvas({ raiz, titulosFontes = {}, gerando = f
           }
           return
         }
-        if (edicao && e.target === e.currentTarget) edicao.onSelecionar(null)
+        // Qualquer área vazia (inclusive entre os tópicos) tira a seleção e fecha a barra do tópico.
+        edicao?.onSelecionar(null)
         arraste.current = { id: e.pointerId, x: e.clientX, y: e.clientY, vx: vista.x, vy: vista.y }
         e.currentTarget.setPointerCapture(e.pointerId)
         setArrastando(true)
@@ -285,16 +345,18 @@ export default function MapaMentalCanvas({ raiz, titulosFontes = {}, gerando = f
       <div className="mm-plano" style={{ width: largura, height: altura, transform: `translate(${vista.x}px, ${vista.y}px) scale(${vista.z})` }}>
         <svg className="mm-ligacoes" width={largura} height={altura} aria-hidden="true">
           <g transform={`translate(${ox} ${oy})`}>
+            {layout.molduras.map(m => <rect key={m.id} className="mm-moldura" x={m.x} y={m.y} width={m.w} height={m.h} rx={12} style={{ fill: m.cor, stroke: m.cor }} />)}
             {layout.ligacoes.map(l => {
               const alvo = porId.get(l.para)
-              return <path key={l.id} className="mm-ligacao" d={l.d} stroke={l.cor} strokeWidth={l.nivel === 1 ? 2.5 : 1.4}
+              return <path key={l.id} className="mm-ligacao" d={l.d} stroke={l.cor} strokeWidth={l.espessura}
                 data-descartado={alvo && (alvo.situacao === 'descartado' || alvo.descartadoAcima) || undefined} />
             })}
           </g>
         </svg>
         {layout.nos.map(n => {
-          const e = estiloDoNivel(n.nivel)
-          const estilo = { left: n.x + ox, top: n.y + oy, width: n.w, height: n.h, '--mm-cor': n.cor, '--mm-fonte': `${e.fonte}px`, '--mm-linha': `${e.linha}px` } as CSSProperties
+          const e = estiloDoNivel(n.nivel, formato)
+          const estilo = { left: n.x + ox, top: n.y + oy, width: n.w, height: n.h, '--mm-cor': n.cor, '--mm-fonte': `${e.fonte * n.escala}px`, '--mm-linha': `${e.linha * n.escala}px`, '--mm-base': `${espessuraDaBase(formato, n.aparencia)}px` } as CSSProperties
+          const marcas = [n.sublinhado && 'underline', (n.riscado || n.situacao === 'descartado' || n.descartadoAcima) && 'line-through'].filter(Boolean).join(' ')
           const ocultos = n.recolhido ? contarDescendentes(n.id) : 0
           return (
             <div key={n.id} id={domId(n.id)} data-no-id={n.id} className={`mm-no mm-no--${Math.min(n.nivel, 2)}`} style={estilo}
@@ -305,6 +367,12 @@ export default function MapaMentalCanvas({ raiz, titulosFontes = {}, gerando = f
               data-arrastado={fantasma?.noId === n.id || undefined}
               data-ia={edicao?.destacados?.has(n.id) || undefined}
               data-situacao={n.situacao}
+              data-negrito={n.negrito || undefined}
+              data-italico={n.italico || undefined}
+              data-maiusculas={n.maiusculas || undefined}
+              data-aparencia={n.aparencia}
+              data-lado={n.lado}
+              data-bola={n.temFilhos && n.nivel > 0 ? n.lado : undefined}
               data-descartado={n.situacao === 'descartado' || n.descartadoAcima || undefined}
               title={n.situacao === 'descartado' ? 'Descartado: não será implementado' : n.descartadoAcima ? 'Fora do projeto: um ramo acima foi descartado' : n.situacao === 'aceito' ? 'Entra no projeto' : undefined}>
               {edicao?.editando === n.id ? (
@@ -323,11 +391,13 @@ export default function MapaMentalCanvas({ raiz, titulosFontes = {}, gerando = f
                   onBlur={e => { edicao.onConfirmarTexto(n.id, e.currentTarget.value); edicao.onEditar(null) }}
                 />
               ) : (
-                <span className="mm-no__texto">
+                <span className="mm-no__texto" style={marcas ? { textDecorationLine: marcas } : undefined}>
                   {n.situacao === 'aceito' && <Check size={13} strokeWidth={3} className="mm-no__aceito" aria-label="Entra no projeto" />}
                   {n.situacao === 'descartado' && <span className="sr-only">Descartado: </span>}
-                  {n.texto}
+                  {n.numero && <span className="mm-numero">{n.numero} </span>}
+                  {n.exibido}
                   {n.refs.map(r => <span key={r} className="mm-ref" title={titulosFontes[r] ? `Fonte: ${titulosFontes[r]}` : undefined}>{r}</span>)}
+                  {n.naEap && <span className="mm-ref" title="Já está na EAP">EAP</span>}
                 </span>
               )}
               {n.temFilhos && n.nivel > 0 && (
@@ -356,12 +426,7 @@ export default function MapaMentalCanvas({ raiz, titulosFontes = {}, gerando = f
           {porId.get(fantasma.noId)?.texto}
         </div>
       )}
-      <div className="mm-controles">
-        <GlassButton variant="icon" aria-label="Diminuir zoom" onClick={() => zoomEm(1 / 1.2)}><ZoomOut size={16} aria-hidden="true" /></GlassButton>
-        <span className="mm-zoom" aria-live="polite">{Math.round(vista.z * 100)}%</span>
-        <GlassButton variant="icon" aria-label="Aumentar zoom" onClick={() => zoomEm(1.2)}><ZoomIn size={16} aria-hidden="true" /></GlassButton>
-        <GlassButton variant="icon" aria-label="Ajustar à tela" onClick={() => { mexeu.current = false; ajustar() }}><Maximize size={16} aria-hidden="true" /></GlassButton>
-      </div>
+      <ControleZoom zoom={vista.z} onExpandir={recolhidos.size ? () => redefinirRecolhidos([]) : undefined} onRecolher={!recolhidos.size && doTerceiroNivel().length ? () => redefinirRecolhidos(doTerceiroNivel()) : undefined} direita={margens.direita} onFator={zoomEm} onZoom={z => zoomEm(z / vista.z)} onAjustar={() => { mexeu.current = false; ajustar() }} />
     </div>
   )
 }

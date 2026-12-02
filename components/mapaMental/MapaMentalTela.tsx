@@ -6,19 +6,22 @@ import GlassButton from '@/components/ui/GlassButton'
 import EmptyState from '@/components/ui/EmptyState'
 import HistoricoMapas, { useHistoricoAberto } from './HistoricoMapas'
 import { useToast } from '@/components/ui/Toast'
+import { useMenuRecolhidoNaTela } from '@/hooks/useSidebarMode'
+import { semQueda } from './semQueda'
 import MapaMentalCanvas from './MapaMentalCanvas'
 import MapaMentalEditor from './MapaMentalEditor'
+import MenuExportar from './MenuExportar'
 import FormNovoMapa, { type PedidoNovoMapa } from './FormNovoMapa'
-import { markdownParaArvore } from '@/lib/mapaMental/markdown'
+import { markdownParaArvore, type NoMapa } from '@/lib/mapaMental/markdown'
 import { excluirMapaMentalAction, listarMapasMentaisAction, obterMapaMentalAction } from '@/app/actions/mapaMental'
 import type { FonteDisponivel, FonteUsada, MapaMentalResumo } from '@/services/mapaMentalService'
 import type { OpcaoModeloIa } from '@/services/iaConfigService'
 import type { EventoGeracao } from '@/app/api/projetos/[projetoId]/mapas-mentais/route'
 
 
-interface Aberto { id: string | null; markdown: string; fontes: FonteUsada[]; erro: string | null; situacao: MapaMentalResumo['situacao']; versao?: string }
+interface Aberto { id: string | null; markdown: string; fontes: FonteUsada[]; erro: string | null; situacao: MapaMentalResumo['situacao']; versao?: string; arvore?: NoMapa }
 
-export default function MapaMentalTela({ projetoId, fontes, mapasIniciais, podeGerar, provedor, modelos = [] }: {
+export default function MapaMentalTela({ projetoId, fontes, mapasIniciais, podeGerar, provedor, modelos = [], podeLevarEap = false }: {
   projetoId: string
   fontes: FonteDisponivel[]
   mapasIniciais: MapaMentalResumo[]
@@ -27,6 +30,7 @@ export default function MapaMentalTela({ projetoId, fontes, mapasIniciais, podeG
   provedor: string | null
   /** Conexões de IA para o seletor de modelo (a padrão primeiro). */
   modelos?: OpcaoModeloIa[]
+  podeLevarEap?: boolean
 }) {
   const { toast } = useToast()
   const [mapas, setMapas] = useState(mapasIniciais)
@@ -40,17 +44,17 @@ export default function MapaMentalTela({ projetoId, fontes, mapasIniciais, podeG
   useEffect(() => () => cancelar.current?.abort(), [])
 
   const atualizarLista = useCallback(async () => {
-    const r = await listarMapasMentaisAction(projetoId)
+    const r = await semQueda(listarMapasMentaisAction(projetoId))
     if ('mapas' in r) setMapas(r.mapas)
   }, [projetoId])
 
   const abrir = useCallback(async (id: string) => {
     if (gerando) return
     setModo('mapa'); setCarregando(true); setAviso('')
-    const r = await obterMapaMentalAction(projetoId, id)
+    const r = await semQueda(obterMapaMentalAction(projetoId, id))
     setCarregando(false)
     if ('error' in r) { toast(r.error ?? 'Erro ao abrir o mapa mental', 'error'); return }
-    setAberto({ id: r.mapa.id, markdown: r.mapa.markdown, fontes: r.mapa.fontes, erro: r.mapa.erro, situacao: r.mapa.situacao, versao: r.mapa.versao })
+    setAberto({ id: r.mapa.id, markdown: r.mapa.markdown, arvore: r.mapa.arvore, fontes: r.mapa.fontes, erro: r.mapa.erro, situacao: r.mapa.situacao, versao: r.mapa.versao })
   }, [gerando, projetoId, toast])
 
   // Abre o mapa mais recente ao entrar na tela.
@@ -115,14 +119,14 @@ export default function MapaMentalTela({ projetoId, fontes, mapasIniciais, podeG
       // Depois de gravado, lê a versão para o editor poder salvar as edições.
       const mapaId = idGerado
       if (mapaId) {
-        const r = await obterMapaMentalAction(projetoId, mapaId)
-        if ('mapa' in r) setAberto(a => a && a.id === mapaId ? { ...a, markdown: r.mapa.markdown, situacao: r.mapa.situacao, erro: r.mapa.erro, versao: r.mapa.versao } : a)
+        const r = await semQueda(obterMapaMentalAction(projetoId, mapaId))
+        if ('mapa' in r) setAberto(a => a && a.id === mapaId ? { ...a, markdown: r.mapa.markdown, arvore: r.mapa.arvore, situacao: r.mapa.situacao, erro: r.mapa.erro, versao: r.mapa.versao } : a)
       }
     }
   }
 
   const excluir = async (id: string) => {
-    const r = await excluirMapaMentalAction(projetoId, id)
+    const r = await semQueda(excluirMapaMentalAction(projetoId, id))
     if ('error' in r) { toast(r.error ?? 'Erro ao excluir', 'error'); return }
     setMapas(m => m.filter(x => x.id !== id))
     if (aberto?.id === id) { setAberto(null); setModo('novo') }
@@ -149,6 +153,9 @@ export default function MapaMentalTela({ projetoId, fontes, mapasIniciais, podeG
     if (foco) { setFoco(false); if (document.fullscreenElement) void document.exitFullscreen().catch(() => {}) }
     else { setFoco(true); void document.documentElement.requestFullscreen?.().catch(() => {}) }
   }
+
+  // O mapa precisa de largura: o menu do Operum fica recolhido enquanto esta tela está aberta.
+  useMenuRecolhidoNaTela()
 
   const tituloAtual = modo === 'novo' ? 'Novo mapa' : mapas.find(m => m.id === aberto?.id)?.titulo ?? (gerando ? 'Gerando…' : 'Mapa mental')
   // Histórico lateral (como o do ChatGPT e do Gemini), que se recolhe como o menu do Operum.
@@ -218,24 +225,24 @@ export default function MapaMentalTela({ projetoId, fontes, mapasIniciais, podeG
           <div className="flex items-center gap-2 px-3 py-2">{seletor}<span className="flex-1" />{botaoFoco}</div>
           <p className="grid flex-1 place-items-center text-sm text-[var(--ap-muted,#64748b)]">{carregando ? 'Abrindo o mapa…' : 'Escolha um mapa.'}</p>
         </div>
-      ) : !gerando && podeGerar && aberto?.id && aberto.versao ? (
+      ) : !gerando && podeGerar && aberto?.id && aberto.versao && aberto.arvore ? (
         <MapaMentalEditor
           key={`${aberto.id}:${aberto.versao}`}
           projetoId={projetoId}
           mapaId={aberto.id}
-          markdownInicial={aberto.markdown}
+          arvoreInicial={aberto.arvore}
           versaoInicial={aberto.versao}
           titulosFontes={titulosFontes}
           provedor={provedor}
           cabecalho={seletor}
-          extras={botaoFoco}
+          telaCheia={{ ativa: foco, alternar: alternarFoco }}
+          podeLevarEap={podeLevarEap}
           aviso={aviso_ || undefined}
           onTituloAlterado={titulo => setMapas(ms => ms.map(m => (m.id === aberto.id ? { ...m, titulo } : m)))}
           onRecarregar={() => void abrir(aberto.id!)}
         />
       ) : (
-        <div className="relative h-full">
-          <MapaMentalCanvas key={aberto?.id ?? 'gerando'} raiz={raiz} titulosFontes={titulosFontes} gerando={gerando} className="h-full" />
+        <div className="mm-editor">
           <div className="mm-topo">
             {seletor}
             {aviso_ && <span role="status" className="mm-topo__aviso">{aviso_}</span>}
@@ -245,7 +252,11 @@ export default function MapaMentalTela({ projetoId, fontes, mapasIniciais, podeG
               </GlassButton>
             )}
             <span className="flex-1" />
+            {!gerando && <MenuExportar arvore={raiz} />}
             {botaoFoco}
+          </div>
+          <div className="mm-area">
+            <MapaMentalCanvas key={aberto?.id ?? 'gerando'} recolherGrandes raiz={raiz} titulosFontes={titulosFontes} gerando={gerando} className="h-full" />
           </div>
         </div>
       )}

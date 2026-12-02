@@ -21,7 +21,7 @@ import Dica from '@/components/ui/Tooltip'
 import ElaboradoresSelect from './ElaboradoresSelect'
 import AcoesEmLotePlanilha from './AcoesEmLotePlanilha'
 import { CirculoSelecao } from '@/components/arquivos/ListaArquivos'
-import { CAMPO_DA_COLUNA, cursorNaBorda, focarControle, proximoControle } from '@/lib/planilhaTeclado'
+import { CAMPO_DA_COLUNA, cursorNaPonta, focarControle, proximoControle } from '@/lib/planilhaTeclado'
 import ConfirmDialog from '@/components/ui/ConfirmDialog'
 import ExcluirFaseDialog from '@/components/projetos/ExcluirFaseDialog'
 import type { AtividadeDetalhe } from '@/components/custos/AtividadeDetalhesPainel'
@@ -490,7 +490,9 @@ export default function PlanilhaCustosView({
       ir(proximoControle(tabela, celula, e.key === 'ArrowUp' ? 'cima' : 'baixo'))
     } else if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && !ctrl && !e.altKey && !e.shiftKey) {
       const direcao = e.key === 'ArrowLeft' ? 'esquerda' : 'direita'
-      if (input && !cursorNaBorda(input, direcao)) return
+      // Dentro do campo a seta anda no texto; só troca de célula num novo toque já na ponta
+      // (segurar a tecla para na ponta, sem escapar do campo).
+      if (input && (e.repeat || !cursorNaPonta(input, direcao))) return
       ir(proximoControle(tabela, celula, direcao))
     } else if (e.key === 'F2' && input) {
       e.preventDefault()
@@ -875,7 +877,7 @@ export default function PlanilhaCustosView({
           >
             <Download className="h-4 w-4" />
           </a>
-          <Dica label="Campos com borda são editáveis. Valores calculados ficam em superfície mais discreta. Min, Horas e Dias realizados mostram o total já registrado. A edição ajusta o total da atividade sem alterar os registros de tempo do card. Teclado como no Excel: Enter desce (Shift+Enter sobe), Tab vai para a próxima célula, as setas andam entre células, Esc desfaz a célula, F2 edita sem apagar, Ctrl+D copia o valor de cima (com atividades selecionadas, copia a primeira para as outras), Ctrl+Z desfaz e Alt+↓ abre a lista de elaboradores ou o calendário." multiline>
+          <Dica label="Campos com borda são editáveis. Valores calculados ficam em superfície mais discreta. Min, Horas e Dias realizados mostram o total já registrado. A edição ajusta o total da atividade sem alterar os registros de tempo do card. Clique no nome da atividade para editá-lo na linha. Teclado como no Excel: Enter desce (Shift+Enter sobe), Tab vai para a próxima célula, ↑ ↓ mudam de linha, ← → andam no texto e, já na ponta, passam para a célula ao lado, Esc desfaz a célula, F2 edita sem apagar, Ctrl+D copia o valor de cima (com atividades selecionadas, copia a primeira para as outras), Ctrl+Z desfaz e Alt+↓ abre a lista de elaboradores ou o calendário." multiline>
             <OperumButton variant="custom" type="button" aria-label="Como editar a planilha" className="planilha-help planilha-tool inline-flex items-center justify-center rounded-lg"><CircleHelp className="h-4 w-4 shrink-0" /></OperumButton>
           </Dica>
           </div>
@@ -1138,8 +1140,16 @@ function NovaLinha({ onConfirmar, onCancelar }: { onConfirmar: (titulo: string) 
 /** Play/stop do card ligado à atividade: o mesmo timer do quadro da sprint. */
 
 
-function InlineNodeName({ codigo, titulo, descricao, onDraft, onCommitted, initiallyEditing = false }: { codigo: string; titulo: string; descricao?: string; onDraft?: (title: string) => void; initiallyEditing?: boolean; onCommitted?: () => void }) {
+function InlineNodeName({ codigo, titulo, descricao, onDraft, onCommitted, onEditar, initiallyEditing = false }: { codigo: string; titulo: string; descricao?: string; onDraft?: (title: string) => void; initiallyEditing?: boolean; onCommitted?: () => void; onEditar?: () => void }) {
   const [editing, setEditing] = useState(initiallyEditing)
+  // Saindo pelo teclado (Enter/Esc) sem outro destino, o foco volta ao nome.
+  const botao = useRef<HTMLButtonElement>(null)
+  const devolverFoco = useRef(false)
+  useEffect(() => {
+    if (editing || !devolverFoco.current) return
+    devolverFoco.current = false
+    if (document.activeElement === document.body) botao.current?.focus()
+  }, [editing])
   const [draft, setDraft] = useState(titulo)
   const cancelled = useRef(false)
   const confirmar = () => {
@@ -1151,11 +1161,11 @@ function InlineNodeName({ codigo, titulo, descricao, onDraft, onCommitted, initi
   }
   if (editing) return <span className="planilha-name-editor inline-flex items-center gap-1">
     <span className="shrink-0">{codigo}</span>
-    <OperumInput autoFocus aria-label={`Renomear ${codigo}`} maxLength={500} value={draft} onFocus={e => e.target.select()} onChange={e => setDraft(e.target.value)} onBlur={confirmar} onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); if (e.key === 'Escape') { cancelled.current = true; setEditing(false) } }} className="planilha-name-input min-w-[150px] rounded border px-2 py-1 text-xs" />
+    <OperumInput autoFocus aria-label={`Renomear ${codigo}`} maxLength={500} value={draft} onFocus={e => e.target.select()} onChange={e => setDraft(e.target.value)} onBlur={confirmar} onKeyDown={e => { if (e.key === 'Enter') { devolverFoco.current = true; e.currentTarget.blur() } if (e.key === 'Escape') { e.preventDefault(); devolverFoco.current = true; cancelled.current = true; setEditing(false) } }} className="planilha-name-input min-w-[150px] rounded border px-2 py-1 text-xs" />
   </span>
   const nome = <span tabIndex={descricao ? 0 : undefined} title={descricao ? undefined : `${codigo} ${titulo}`} className={`planilha-node-label${descricao ? ' rounded-sm underline decoration-dotted underline-offset-2 focus-visible:outline focus-visible:outline-2' : ''}`}>{codigo} {titulo}</span>
   return <span className="planilha-node-name inline-flex min-w-0 items-center gap-1">
-    {onDraft ? <OperumButton variant="custom" type="button" onClick={() => { cancelled.current = false; setDraft(titulo); setEditing(true) }} aria-label={`Renomear ${codigo} ${titulo}`} title="Clique para editar o nome" className="planilha-name-trigger rounded px-1 py-0.5 text-left">{descricao ? <Dica label={descricao} multiline>{nome}</Dica> : nome}</OperumButton> : descricao ? <Dica label={descricao} multiline>{nome}</Dica> : nome}
+    {onDraft ? <OperumButton ref={botao} variant="custom" type="button" onClick={() => { cancelled.current = false; setDraft(titulo); setEditing(true); onEditar?.() }} onKeyDown={e => { if (e.key === 'F2') { e.preventDefault(); e.currentTarget.click() } }} aria-label={`Renomear ${codigo} ${titulo}`} title="Clique para editar o nome" className="planilha-name-trigger rounded px-1 py-0.5 text-left">{descricao ? <Dica label={descricao} multiline>{nome}</Dica> : nome}</OperumButton> : descricao ? <Dica label={descricao} multiline>{nome}</Dica> : nome}
   </span>
 }
 
@@ -1410,10 +1420,12 @@ const FaseFragment = memo(function FaseFragment({
               </div>
             </td>
             {/* Largura limitada: nomes longos quebram em até 3 linhas; o nome completo aparece ao passar o mouse. */}
-            <td className="planilha-activity-name border border-gray-100 px-2 py-1 text-xs font-medium text-gray-800">
+            <td data-coluna="nome" className="planilha-activity-name border border-gray-100 px-2 py-1 text-xs font-medium text-gray-800">
               <div className="planilha-activity-cell">
-                {a.nodeId.startsWith('novo-') ? (
-                  <InlineNodeName initiallyEditing codigo={a.codigo} titulo={a.titulo} onDraft={title => onNameDraft(a.nodeId, title)} />
+                {a.nodeId.startsWith('novo-') || acoes ? (
+                  // Clicar no nome edita na própria linha; os detalhes abrem pelo botão ao lado.
+                  // Com o painel já aberto, ele acompanha a linha em edição.
+                  <InlineNodeName initiallyEditing={a.nodeId.startsWith('novo-')} codigo={a.codigo} titulo={a.nodeId.startsWith('novo-') ? a.titulo : nameDrafts[a.nodeId] ?? a.titulo} descricao={a.descricao || undefined} onDraft={title => onNameDraft(a.nodeId, title)} onEditar={detalheId ? () => onAbrirDetalhes(a.nodeId) : undefined} />
                 ) : (
                   <OperumButton variant="custom" type="button" onClick={() => onAbrirDetalhes(a.nodeId)} aria-expanded={detalheId === a.nodeId} className="planilha-node-name planilha-name-trigger rounded px-1 py-0.5 text-left">
                     {rotuloNome}

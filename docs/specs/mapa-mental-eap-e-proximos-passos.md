@@ -1,6 +1,7 @@
 # SDD — Mapa mental: levar para a EAP, exportação e próximos passos
 
-> **Status:** rascunho para trabalharmos depois. Nada deste documento está implementado.
+> **Status:** E0, E1 e E2 implementados na 1.66.0 (02/12/2026, ADR-119), com D1, D2, D3 e D8
+> decididos conforme a recomendação. E3 a E11 continuam como propostas.
 > Criado em 01/12/2026, com base na conversa de revisão do Mapa mental (1.65.0).
 >
 > **Depende de:** [`mapa-mental-ia.md`](mapa-mental-ia.md), fases 1, 2 e 3 (geração, conexões de IA,
@@ -46,7 +47,7 @@ confirmação explícita do usuário.
 | E3 | Triagem com rastro (quem, quando, motivo) | Médio-alto | P | E0 | 1.67.0 |
 | E4 | Citações e fontes clicáveis | Médio-alto | M | E0 | 1.67.0 |
 | E5 | Mais fontes: PDFs, arquivos, links, texto colado | Médio | G | — | 1.68.0 |
-| E6 | Versões e aprovação do mapa | Médio | M | E0 | 1.68.0 |
+| E6 | Versões e aprovação do mapa | Médio | M | E0 | 1.66.0 (implementado) |
 | E7 | Notas, comentários e atribuição por tópico | Médio | M | E0 | 1.69.0 |
 | E8 | MCP do mapa mental (+ fila de pedidos, opcional) | Médio (uso sem chave de API) | M | E0 | 1.69.0 |
 | E9 | Chat com o mapa (fase 4 do SDD anterior) | Médio | G | E4 | 1.70.0 |
@@ -92,6 +93,11 @@ texto, citações nem marcas de triagem; testes de round-trip (árvore ↔ Markd
 
 ## 5. E1 — Levar para a EAP
 
+> **Implementado (1.66.0).** Diferenças em relação ao texto abaixo: a prévia e a aplicação são
+> *server actions* (`previaEapMapaAction`, `levarMapaParaEapAction`), não rotas REST; a ordem
+> entre fases novas é ajustada com ↑↓ (sem arrastar); o ponto "VERIFICAR" da descrição do card
+> foi resolvido (a sincronização usa `properties.description` do nó).
+
 ### 5.1 O que é
 
 Botão **"Levar para a EAP"** no mapa. Abre uma **prévia** do que vai ser criado; ao confirmar, o
@@ -123,6 +129,8 @@ sistema cria na EAP os itens do mapa que a equipe aprovou. A IA não participa d
 
 ### 5.4 Quais tópicos entram
 
+- **Marcar um ramo como "entra" leva o que está abaixo** dele, menos o que for descartado (mesma
+  herança do descarte). Ajuste da 1.66.0, depois de o uso mostrar que marcar só o ramo não levava nada.
 - Padrão: só os marcados **"entra no projeto"**. Opção na prévia: **incluir também os ainda não
   analisados**. **Descartados nunca entram**, nem os descendentes de um descartado.
 - Um tópico "entra" cujo ramo-pai não foi marcado leva o pai junto **como estrutura** (aparece na
@@ -212,6 +220,9 @@ mesmo tempo (a segunda recebe 409), e queda no meio (a transação desfaz tudo).
 
 ## 6. E2 — Exportação
 
+> **Implementado (1.66.0).** O PDF usa a impressão do navegador ("Salvar como PDF"), com a página
+> no tamanho do mapa. A reimportação de Markdown (E11) ainda não existe.
+
 | Formato | Como | Observações |
 |---|---|---|
 | **Markdown** | Gerado da árvore (`arvoreParaMarkdown`) | Opção de incluir ou não as marcas `[x]`/`[-]` e as citações |
@@ -276,6 +287,8 @@ Hoje a triagem é só uma marca. Com E0:
   categoria nova.
 
 ## 10. E6 — Versões e aprovação do mapa
+
+> **Implementado na 1.66.0** (ADR-120): histórico com autor, origem e resumo das mudanças, versão com nome e aprovação, pré-visualização e restauração. Também na 1.66.0, fora deste SDD: formatos, paletas, cor e negrito por tópico.
 
 - Tabela `MapaMentalVersao` (mapaId, número, árvore/Markdown, autor, data, origem: `geracao`,
   `edicao`, `acao-ia`, `restauracao`, `mcp`). Snapshot **na geração**, em cada ação de IA aplicada,

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { calcularLayout, dividirLados } from '@/lib/mapaMental/layout'
+import { calcularLayout, dividirLados, FOLGA_BOLA } from '@/lib/mapaMental/layout'
 import { markdownParaArvore } from '@/lib/mapaMental/markdown'
 
 const sobrepoe = (a: { x: number; y: number; w: number; h: number }, b: typeof a) =>
@@ -11,6 +11,8 @@ describe('layout do mapa mental', () => {
     expect(dividirLados([1, 10])).toEqual(['direita', 'esquerda'])
     expect(dividirLados([3, 3, 3, 3])).toEqual(['direita', 'direita', 'esquerda', 'esquerda'])
     expect(dividirLados([5])).toEqual(['direita'])
+    // O quarto ramo passaria da metade: vai para a esquerda, e o mapa fica mais baixo.
+    expect(dividirLados([100, 170, 190, 155, 180, 50, 50, 50])).toEqual(['direita', 'direita', 'direita', 'esquerda', 'esquerda', 'esquerda', 'esquerda', 'esquerda'])
   })
 
   it('raiz no centro, ramos à direita e à esquerda, sem nós sobrepostos', () => {
@@ -46,5 +48,11 @@ describe('altura do tópico com etiquetas de fonte', () => {
     // A ligação chega ao meio vertical da caixa calculada (a mesma altura usada no navegador).
     const ligacao = com.ligacoes.find(l => l.para === b.id)!
     expect(ligacao.d.endsWith(`${b.x},${b.y + b.h / 2}`)).toBe(true)
+  })
+
+  it('quem tem subtópicos ganha folga para a bolinha de recolher', () => {
+    const { nos } = calcularLayout(markdownParaArvore('# P\n## Igual\n- x\n## Igual\n'))
+    const [com, sem] = nos.filter(n => n.texto === 'Igual')
+    expect(com.w - sem.w).toBe(FOLGA_BOLA)
   })
 })
