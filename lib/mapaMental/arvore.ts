@@ -60,7 +60,7 @@ export const arvoreNova = (markdown: string, tituloPadrao = 'Mapa mental'): NoMa
 
 /** Comparação de títulos: sem diferenciar maiúsculas, acentos, pontuação final e espaços. */
 export function normalizarTexto(texto: string): string {
-  return texto.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').trim().replace(/[.:;]+$/, '').trim()
+  return texto.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/\s+/g, ' ').trim().replace(/[.:;]+$/, '').trim()
 }
 
 /**

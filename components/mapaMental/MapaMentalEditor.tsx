@@ -7,6 +7,7 @@ import { Input } from '@/components/ui/Field'
 import GlassButton from '@/components/ui/GlassButton'
 import { useToast } from '@/components/ui/Toast'
 import MapaMentalCanvas from './MapaMentalCanvas'
+import MenuExportar from './MenuExportar'
 import { markdownParaArvore, type NoMapa, type SituacaoTopico } from '@/lib/mapaMental/markdown'
 import {
   adicionarFilho, adicionarIrmao, anexarFilhos, arvoreParaMarkdown, buscar, definirSituacao, editarTexto, idPosicional,
@@ -338,6 +339,7 @@ export default function MapaMentalEditor({ projetoId, mapaId, arvoreInicial, ver
         </span>
         {salvamento === 'conflito' && onRecarregar && <GlassButton variant="ghost" className="glass-button--small" onClick={onRecarregar}>Recarregar</GlassButton>}
         {salvamento === 'erro' && <GlassButton variant="ghost" className="glass-button--small" onClick={() => { setFalha(null); void salvar(serializada) }}>Tentar de novo</GlassButton>}
+        <MenuExportar arvore={arvore} />
         {extras}
       </div>
       <MapaMentalCanvas

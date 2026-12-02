@@ -8,6 +8,7 @@ import HistoricoMapas, { useHistoricoAberto } from './HistoricoMapas'
 import { useToast } from '@/components/ui/Toast'
 import MapaMentalCanvas from './MapaMentalCanvas'
 import MapaMentalEditor from './MapaMentalEditor'
+import MenuExportar from './MenuExportar'
 import FormNovoMapa, { type PedidoNovoMapa } from './FormNovoMapa'
 import { markdownParaArvore, type NoMapa } from '@/lib/mapaMental/markdown'
 import { excluirMapaMentalAction, listarMapasMentaisAction, obterMapaMentalAction } from '@/app/actions/mapaMental'
@@ -245,6 +246,7 @@ export default function MapaMentalTela({ projetoId, fontes, mapasIniciais, podeG
               </GlassButton>
             )}
             <span className="flex-1" />
+            {!gerando && <MenuExportar arvore={raiz} />}
             {botaoFoco}
           </div>
         </div>
