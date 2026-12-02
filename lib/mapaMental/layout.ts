@@ -94,6 +94,9 @@ export const estimativaPara = (formato: Formato): MedirTexto => (texto, nivel, e
 
 export const medirPorEstimativa: MedirTexto = estimativaPara('blocos')
 
+/** Folga no lado da bolinha de recolher, para o texto não ficar sob ela. */
+export const FOLGA_BOLA = 10
+
 /** Numeração por posição na árvore: "1.", "1.1", "1.1.1". */
 export function numerar(raiz: NoMapa): Map<string, string> {
   const numeros = new Map<string, string>()
@@ -115,6 +118,7 @@ function montarCaixas(raiz: NoMapa, estilo: EstiloMapa, medir: MedirTexto, recol
     const recolhido = recolhidos.has(no.id) && no.filhos.length > 0
     const numero = numeros?.get(no.id)
     const medida = { ...medir(textoParaMedir(no, numero), nivel, no.tamanho ? ESCALAS[no.tamanho] : 1) }
+    if (nivel > 0 && no.filhos.length) medida.w += FOLGA_BOLA
     larguras[nivel] = Math.max(larguras[nivel] ?? 0, medida.w)
     return { no, nivel, numero, medida, filhos: recolhido ? [] : no.filhos.map(f => criar(f, nivel + 1)), altura: 0, recolhido }
   }

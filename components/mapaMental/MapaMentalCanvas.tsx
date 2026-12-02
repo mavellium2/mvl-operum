@@ -371,6 +371,7 @@ export default function MapaMentalCanvas({ raiz, titulosFontes = {}, gerando = f
               data-maiusculas={n.maiusculas || undefined}
               data-aparencia={n.aparencia}
               data-lado={n.lado}
+              data-bola={n.temFilhos && n.nivel > 0 ? n.lado : undefined}
               data-descartado={n.situacao === 'descartado' || n.descartadoAcima || undefined}
               title={n.situacao === 'descartado' ? 'Descartado: não será implementado' : n.descartadoAcima ? 'Fora do projeto: um ramo acima foi descartado' : n.situacao === 'aceito' ? 'Entra no projeto' : undefined}>
               {edicao?.editando === n.id ? (
