@@ -219,15 +219,17 @@ body[data-operum-period='night'] .mm-historico { background: #141520; }
 }
 @media (prefers-reduced-transparency: reduce) { .mm-historico { background: var(--ap-surface, #fff); } }
 
-/* Bolinha de recolher: sempre centrada na borda do tópico, em qualquer tamanho (translate, não
-   margens fixas). O conteúdo é ícone ou número, centralizado pelo flex. */
+/* Bolinha de recolher: logo depois da borda do tópico, sem cobrir o texto, e centrada na altura em
+   qualquer tamanho (translate, não margens fixas). O conteúdo é ícone ou número, centralizado pelo flex. */
 .mm-alternar { position: absolute; top: 50%; z-index: 1; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center;
   width: var(--mm-bola, 20px); height: var(--mm-bola, 20px); min-width: var(--mm-bola, 20px); margin: 0; padding: 0;
   border-radius: 999px; font-size: 11px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums;
   color: var(--mm-cor); background: var(--ap-surface, #fff); border: 1.5px solid var(--mm-cor); cursor: pointer;
   transform: translate(var(--mm-bola-x), -50%); }
-.mm-alternar[data-lado='direita'] { right: 0; --mm-bola-x: 50%; }
-.mm-alternar[data-lado='esquerda'] { left: 0; --mm-bola-x: -50%; }
+.mm-alternar[data-lado='direita'] { right: 0; --mm-bola-x: calc(100% + 3px); }
+.mm-alternar[data-lado='esquerda'] { left: 0; --mm-bola-x: calc(-100% - 3px); }
+/* Cobre o vão até o tópico: o mouse chega à bolinha sem ela sumir no caminho. */
+.mm-alternar::before { content: ''; position: absolute; inset: -4px -5px; border-radius: inherit; }
 .mm-alternar svg { display: block; flex-shrink: 0; }
 .mm-alternar[aria-expanded='false'] { width: auto; padding: 0 5px; }
 .mm-alternar:hover { background: color-mix(in srgb, var(--mm-cor) 16%, var(--ap-surface, #fff)); transform: translate(var(--mm-bola-x), -50%) scale(1.08); }
