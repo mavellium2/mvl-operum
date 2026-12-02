@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { montarPlanoEap, OPCOES_PADRAO, type ItemPlano, type NoEap, type OpcoesEap } from '@/lib/mapaMental/eapPlano'
+import { montarPlanoEap, semNumeracao, OPCOES_PADRAO, type ItemPlano, type NoEap, type OpcoesEap } from '@/lib/mapaMental/eapPlano'
 import { arvoreNova } from '@/lib/mapaMental/arvore'
 import type { NoMapa } from '@/lib/mapaMental/markdown'
 
@@ -37,13 +37,20 @@ describe('plano de Levar para a EAP', () => {
     expect(p.bloqueio).toBeNull()
   })
 
+  it('tira a numeração escrita no tópico (o código da EAP é automático), sem mexer em quantidades', () => {
+    expect(['1. Ingredientes', '2) Preparo', '1.2 Fase', '3 - Forno', '3 pizzas grandes', '2.5 kg de farinha'].map(semNumeracao))
+      .toEqual(['Ingredientes', 'Preparo', 'Fase', 'Forno', '3 pizzas grandes', '2.5 kg de farinha'])
+    const p = plano({ incluir: 'todos' }, '# H\n## 2. Planejamento\n### 1. Cronograma\n')
+    expect(p.itens.map(forma)).toEqual(['1.2 Planejamento (existente) > [1.2.1 Cronograma (card)]'])
+  })
+
   it('descartados nunca entram; "todos" inclui os não analisados', () => {
     const p = plano({ incluir: 'todos' })
     const texto = p.itens.map(forma).join(' | ')
     expect(texto).not.toMatch(/Login social|Manual impresso|Imprimir/)
     // "Divulgação" não tem nada abaixo: não vira fase vazia.
     expect(texto).not.toContain('Divulgação')
-    expect(p.avisos.join(' ')).toMatch(/Divulgação.*nenhuma fase vazia/)
+    expect(p.avisos.join(' ')).toMatch(/não viram fase: .*"Divulgação"/)
   })
 
   it('mescla com fase existente (sem diferenciar acento e caixa) e continua a numeração dela', () => {

@@ -93,9 +93,13 @@ function checklist(filhos: Escolhido[]): string {
   return texto.length > LIMITE_DESCRICAO ? `${texto.slice(0, LIMITE_DESCRICAO - 2)}\n…` : texto
 }
 
-const semCodigo = (titulo: string) => titulo.replace(/^\s*\d+(?:\.\d+)+\s*[-–]?\s*/, '')
-const chave = (titulo: string) => normalizarTexto(semCodigo(titulo))
-const tituloDoNo = (texto: string) => texto.trim().slice(0, LIMITE_TITULO) || 'Sem título'
+/** Tira a numeração que a IA ou a pessoa escreveu ("1. ", "2) ", "1.2 "): na EAP o código é automático. */
+export function semNumeracao(titulo: string): string {
+  // Número com ponto ("1.2") só é numeração se vier pontuação ou maiúscula depois: "2.5 kg" fica.
+  return titulo.replace(/^\s*(?:\d+(?:\.\d+)+(?:\s*[-–.)]\s+|\s+(?=\p{Lu}))|\d+\s*[.)\-–]\s+)/u, '').trim() || titulo.trim()
+}
+const chave = (titulo: string) => normalizarTexto(semNumeracao(titulo))
+const tituloDoNo = (texto: string) => semNumeracao(texto).slice(0, LIMITE_TITULO) || 'Sem título'
 
 export function montarPlanoEap(mapa: NoMapa, eap: NoEap[], opcoes: OpcoesEap): PlanoEap {
   const raiz = eap.find(n => n.parentId === null)
@@ -114,13 +118,15 @@ export function montarPlanoEap(mapa: NoMapa, eap: NoEap[], opcoes: OpcoesEap): P
   let profundidadeEstourada = false
 
   const ramos: Escolhido[] = []
+  const semNada: string[] = []
   for (const ramo of mapa.filhos) {
     const e = escolher(ramo, 1, opcoes, excluidos)
     if (!e) continue
     // Ramo sem nada abaixo não cria fase (e sprint) vazia.
-    if (!e.filhos.length && !e.checklist) { avisos.push(`"${ramo.texto}" não tem tópicos para levar abaixo dele: nenhuma fase vazia será criada.`); continue }
+    if (!e.filhos.length && !e.checklist) { semNada.push(tituloDoNo(ramo.texto)); continue }
     ramos.push(e)
   }
+  if (semNada.length) avisos.push(`Sem tópicos para levar abaixo deles, então não viram fase: ${semNada.map(t => `"${t}"`).join(', ')}.`)
 
   const planejar = (e: Escolhido, paiExistente: NoEap | null, nivel: number): ItemPlano | null => {
     // Já foi levado dentro do checklist do item de cima: não volta como item próprio.
