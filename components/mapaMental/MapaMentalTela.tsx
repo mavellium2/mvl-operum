@@ -19,7 +19,7 @@ import type { EventoGeracao } from '@/app/api/projetos/[projetoId]/mapas-mentais
 
 interface Aberto { id: string | null; markdown: string; fontes: FonteUsada[]; erro: string | null; situacao: MapaMentalResumo['situacao']; versao?: string; arvore?: NoMapa }
 
-export default function MapaMentalTela({ projetoId, fontes, mapasIniciais, podeGerar, provedor, modelos = [] }: {
+export default function MapaMentalTela({ projetoId, fontes, mapasIniciais, podeGerar, provedor, modelos = [], podeLevarEap = false }: {
   projetoId: string
   fontes: FonteDisponivel[]
   mapasIniciais: MapaMentalResumo[]
@@ -28,6 +28,7 @@ export default function MapaMentalTela({ projetoId, fontes, mapasIniciais, podeG
   provedor: string | null
   /** Conexões de IA para o seletor de modelo (a padrão primeiro). */
   modelos?: OpcaoModeloIa[]
+  podeLevarEap?: boolean
 }) {
   const { toast } = useToast()
   const [mapas, setMapas] = useState(mapasIniciais)
@@ -230,6 +231,7 @@ export default function MapaMentalTela({ projetoId, fontes, mapasIniciais, podeG
           provedor={provedor}
           cabecalho={seletor}
           extras={botaoFoco}
+          podeLevarEap={podeLevarEap}
           aviso={aviso_ || undefined}
           onTituloAlterado={titulo => setMapas(ms => ms.map(m => (m.id === aberto.id ? { ...m, titulo } : m)))}
           onRecarregar={() => void abrir(aberto.id!)}

@@ -300,6 +300,7 @@ export default function MapaMentalCanvas({ raiz, titulosFontes = {}, gerando = f
                   {n.situacao === 'descartado' && <span className="sr-only">Descartado: </span>}
                   {n.texto}
                   {n.refs.map(r => <span key={r} className="mm-ref" title={titulosFontes[r] ? `Fonte: ${titulosFontes[r]}` : undefined}>{r}</span>)}
+                  {n.naEap && <span className="mm-ref" title="Já está na EAP">EAP</span>}
                 </span>
               )}
               {n.temFilhos && n.nivel > 0 && (

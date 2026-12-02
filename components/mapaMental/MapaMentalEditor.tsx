@@ -1,13 +1,14 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
-import { ArrowUp, Ban, CircleCheck, CornerDownRight, EyeOff, Languages, ListPlus, ListTree, MessageSquareText, Pencil, Plus, Redo2, RefreshCw, Shrink, Sparkles, Square, Trash2, Undo2 } from 'lucide-react'
+import { ArrowUp, Ban, Network, CircleCheck, CornerDownRight, EyeOff, Languages, ListPlus, ListTree, MessageSquareText, Pencil, Plus, Redo2, RefreshCw, Shrink, Sparkles, Square, Trash2, Undo2 } from 'lucide-react'
 import Select from '@/components/ui/Select'
 import { Input } from '@/components/ui/Field'
 import GlassButton from '@/components/ui/GlassButton'
 import { useToast } from '@/components/ui/Toast'
 import MapaMentalCanvas from './MapaMentalCanvas'
 import MenuExportar from './MenuExportar'
+import LevarParaEap from './LevarParaEap'
 import { markdownParaArvore, type NoMapa, type SituacaoTopico } from '@/lib/mapaMental/markdown'
 import {
   adicionarFilho, adicionarIrmao, anexarFilhos, arvoreParaMarkdown, buscar, definirSituacao, editarTexto, idPosicional,
@@ -45,7 +46,7 @@ function ids(no: NoMapa, saida = new Set<string>()): Set<string> {
   return saida
 }
 
-export default function MapaMentalEditor({ projetoId, mapaId, arvoreInicial, versaoInicial, titulosFontes, provedor, onTituloAlterado, onRecarregar, cabecalho, extras, aviso }: {
+export default function MapaMentalEditor({ projetoId, mapaId, arvoreInicial, versaoInicial, titulosFontes, provedor, onTituloAlterado, onRecarregar, cabecalho, extras, aviso, podeLevarEap = false }: {
   projetoId: string
   mapaId: string
   /** Árvore com ids estáveis, como veio do servidor. */
@@ -62,6 +63,8 @@ export default function MapaMentalEditor({ projetoId, mapaId, arvoreInicial, ver
   /** Fim da barra do topo (tela cheia). */
   extras?: ReactNode
   aviso?: string
+  /** Pode editar a EAP: mostra "Levar para a EAP". */
+  podeLevarEap?: boolean
 }) {
   const { toast } = useToast()
   const [estado, setEstado] = useState<{ arvore: NoMapa; passado: NoMapa[]; futuro: NoMapa[] }>(() => ({ arvore: arvoreInicial, passado: [], futuro: [] }))
@@ -70,6 +73,7 @@ export default function MapaMentalEditor({ projetoId, mapaId, arvoreInicial, ver
   const [editando, setEditando] = useState<string | null>(null)
   const [ia, setIa] = useState<{ noId: string; acao: AcaoRamo; destacados: Set<string>; mapaInteiro: boolean } | null>(null)
   const [pedidoMudanca, setPedidoMudanca] = useState('')
+  const [levando, setLevando] = useState(false)
   const [salvo, setSalvo] = useState(() => JSON.stringify(estado.arvore))
   const [enviando, setEnviando] = useState(false)
   const [falha, setFalha] = useState<'erro' | 'conflito' | null>(null)
@@ -339,9 +343,16 @@ export default function MapaMentalEditor({ projetoId, mapaId, arvoreInicial, ver
         </span>
         {salvamento === 'conflito' && onRecarregar && <GlassButton variant="ghost" className="glass-button--small" onClick={onRecarregar}>Recarregar</GlassButton>}
         {salvamento === 'erro' && <GlassButton variant="ghost" className="glass-button--small" onClick={() => { setFalha(null); void salvar(serializada) }}>Tentar de novo</GlassButton>}
+        {podeLevarEap && (
+          <GlassButton variant="primary" className="glass-button--small" disabled={!!ia || salvamento !== 'salvo' || !arvore.filhos.length}
+            title={salvamento !== 'salvo' ? 'Aguarde o salvamento do mapa' : 'Criar na EAP o que a equipe aprovou (com prévia)'} onClick={() => setLevando(true)}>
+            <Network size={14} aria-hidden="true" /> Levar para a EAP
+          </GlassButton>
+        )}
         <MenuExportar arvore={arvore} />
         {extras}
       </div>
+      {levando && <LevarParaEap projetoId={projetoId} mapaId={mapaId} onFechar={() => setLevando(false)} onLevado={() => onRecarregar?.()} />}
       <MapaMentalCanvas
         raiz={visivel}
         titulosFontes={titulosFontes}

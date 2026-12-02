@@ -26,6 +26,8 @@ export interface NoPosicionado {
   temFilhos: boolean
   recolhido: boolean
   situacao?: SituacaoTopico
+  /** Já foi levado para a EAP. */
+  naEap?: boolean
   /** Algum ramo acima foi descartado. */
   descartadoAcima: boolean
 }
@@ -51,9 +53,9 @@ export const estiloDoNivel = (nivel: number) => ESTILO[Math.min(nivel, ESTILO.le
  * O que ocupa a linha do tópico: o texto, a marca ✓ e as etiquetas de fonte ("F1"). Sem as
  * etiquetas na conta, o tópico crescia no navegador e a ligação e a bolinha desencontravam.
  */
-export function textoParaMedir(no: Pick<NoMapa, 'texto' | 'refs' | 'situacao'>): string {
+export function textoParaMedir(no: Pick<NoMapa, 'texto' | 'refs' | 'situacao' | 'eap'>): string {
   const marca = no.situacao === 'aceito' ? '✓✓ ' : ''
-  const etiquetas = no.refs.map(r => ` ${r}\u2002\u2002`).join('')
+  const etiquetas = [...no.refs, ...(no.eap ? ['EAP'] : [])].map(r => ` ${r}\u2002\u2002`).join('')
   return `${marca}${no.texto}${etiquetas}`
 }
 
@@ -126,7 +128,7 @@ export function calcularLayout(raiz: NoMapa, opcoes: { medir?: MedirTexto; recol
     const { w, h } = caixa.medida
     const x = lado === 'direita' ? pai.x + pai.w + gapX(caixa.nivel) : pai.x - gapX(caixa.nivel) - w
     const y = topo + (caixa.altura - h) / 2
-    const no: NoPosicionado = { id: caixa.no.id, texto: caixa.no.texto, refs: caixa.no.refs, nivel: caixa.nivel, lado, cor, x, y, w, h, temFilhos: caixa.no.filhos.length > 0, recolhido: caixa.recolhido, situacao: caixa.no.situacao, descartadoAcima }
+    const no: NoPosicionado = { id: caixa.no.id, texto: caixa.no.texto, refs: caixa.no.refs, nivel: caixa.nivel, lado, cor, x, y, w, h, temFilhos: caixa.no.filhos.length > 0, recolhido: caixa.recolhido, situacao: caixa.no.situacao, descartadoAcima, naEap: !!caixa.no.eap }
     nos.push(no)
     const [x1, x2] = lado === 'direita' ? [pai.x + pai.w, x] : [pai.x, x + w]
     const tracado = caixa.nivel === 1 ? curva : cotovelo
