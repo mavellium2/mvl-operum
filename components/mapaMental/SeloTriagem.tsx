@@ -33,7 +33,7 @@ export default function SeloTriagem({ triagem, ocultar, onOcultar }: { triagem: 
         <div className="grid gap-3">
           <p className="text-sm font-semibold text-slate-800">{analisados} de {triagem.total} tópicos analisados</p>
           <span role="progressbar" aria-label="Tópicos analisados pela equipe" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(parte(analisados))}>{barra}</span>
-          <p className="text-xs text-slate-500">{triagem.aceitos} {triagem.aceitos === 1 ? 'entra' : 'entram'} no projeto · {triagem.descartados} {triagem.descartados === 1 ? 'descartado' : 'descartados'}. Clique num tópico e use M (entra) ou D (descartar).</p>
+          <p className="text-xs text-slate-500">{triagem.aceitos} {triagem.aceitos === 1 ? 'entra' : 'entram'} no projeto · {triagem.descartados} {triagem.descartados === 1 ? 'descartado' : 'descartados'}. Clique num tópico e use M (entra) ou D (descartar); a marca de um ramo vale para o que está abaixo.</p>
           <Switch label="Ocultar descartados" checked={ocultar} disabled={!triagem.descartados && !ocultar} onCheckedChange={onOcultar} />
         </div>
       </GlassPopover>

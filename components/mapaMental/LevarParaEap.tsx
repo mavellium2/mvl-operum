@@ -245,7 +245,7 @@ export default function LevarParaEap({ projetoId, mapaId, onFechar, onLevado }: 
                   <div className="le-vazio">
                     <span aria-hidden="true"><ListChecks size={28} /></span>
                     <p className="le-vazio__titulo">Nada marcado para levar ainda</p>
-                    <p>Marque no mapa o que entra no projeto (clique no tópico e use ✓ ou a tecla M), ou leve também o que ainda não foi analisado.</p>
+                    <p>Marque no mapa o que entra no projeto (clique no tópico e use ✓ ou a tecla M; marcar um ramo leva o que está abaixo), ou leve também o que ainda não foi analisado.</p>
                     {opcoes.incluir === 'aprovados' && <GlassButton variant="primary" onClick={() => mudar({ incluir: 'todos' })} disabled={carregando}>Incluir os não analisados</GlassButton>}
                   </div>
                 ))}

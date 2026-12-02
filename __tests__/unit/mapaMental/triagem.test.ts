@@ -42,7 +42,8 @@ describe('triagem do mapa mental', () => {
 
   it('progresso conta descendentes de ramo descartado como descartados; ocultar remove os ramos', () => {
     const r = markdownParaArvore(MD)
-    expect(resumoTriagem(r)).toEqual({ total: 7, aceitos: 2, descartados: 2, pendentes: 3 })
+    // Sob um ramo "entra", o que não foi descartado também entra.
+    expect(resumoTriagem(r)).toEqual({ total: 7, aceitos: 4, descartados: 2, pendentes: 1 })
     const textos = JSON.stringify(semDescartados(r))
     expect(textos).not.toContain('Login social')
     expect(textos).not.toContain('Facebook')

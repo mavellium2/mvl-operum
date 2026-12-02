@@ -44,6 +44,12 @@ describe('plano de Levar para a EAP', () => {
     expect(p.itens.map(forma)).toEqual(['1.2 Planejamento (existente) > [1.2.1 Cronograma (card)]'])
   })
 
+  it('marcar só o ramo leva tudo o que está abaixo, menos o descartado', () => {
+    const p = plano({}, '# H\n## [x] Serviço\n### Como servir\n- Fatiar\n- [-] Reaquecer no micro-ondas\n### Sobras\n## Outro\n### Item\n')
+    expect(p.itens.map(forma)).toEqual(['1.6 Serviço (fase) > [1.6.1 Como servir (item) > [1.6.1.1 Fatiar (card)]; 1.6.2 Sobras (card)]'])
+    expect(p.resumo).toMatchObject({ fases: 1, cards: 2 })
+  })
+
   it('descartados nunca entram; "todos" inclui os não analisados', () => {
     const p = plano({ incluir: 'todos' })
     const texto = p.itens.map(forma).join(' | ')

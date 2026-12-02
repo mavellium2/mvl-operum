@@ -69,10 +69,12 @@ export interface PlanoEap {
 
 interface Escolhido { no: NoMapa; estrutura: boolean; filhos: Escolhido[]; checklist: string; dobrados: string[] }
 
-function escolher(no: NoMapa, profundidade: number, opcoes: OpcoesEap, excluidos: Set<string>): Escolhido | null {
+/** Marcar um ramo como "entra" leva o que está abaixo, menos o que for descartado (como o descarte). */
+function escolher(no: NoMapa, profundidade: number, opcoes: OpcoesEap, excluidos: Set<string>, aprovadoAcima = false): Escolhido | null {
   if (no.situacao === 'descartado' || excluidos.has(no.id)) return null
-  const filhos = no.filhos.map(f => escolher(f, profundidade + 1, opcoes, excluidos)).filter((f): f is Escolhido => !!f)
-  const proprio = opcoes.incluir === 'todos' || no.situacao === 'aceito'
+  const aprovado = aprovadoAcima || no.situacao === 'aceito'
+  const filhos = no.filhos.map(f => escolher(f, profundidade + 1, opcoes, excluidos, aprovado)).filter((f): f is Escolhido => !!f)
+  const proprio = opcoes.incluir === 'todos' || aprovado
   if (!proprio && !filhos.length) return null
   if (opcoes.nivelMaximo >= 2 && profundidade >= opcoes.nivelMaximo && filhos.length) {
     return { no, estrutura: !proprio, filhos: [], checklist: checklist(filhos), dobrados: ids(filhos) }

@@ -129,6 +129,8 @@ sistema cria na EAP os itens do mapa que a equipe aprovou. A IA não participa d
 
 ### 5.4 Quais tópicos entram
 
+- **Marcar um ramo como "entra" leva o que está abaixo** dele, menos o que for descartado (mesma
+  herança do descarte). Ajuste da 1.66.0, depois de o uso mostrar que marcar só o ramo não levava nada.
 - Padrão: só os marcados **"entra no projeto"**. Opção na prévia: **incluir também os ainda não
   analisados**. **Descartados nunca entram**, nem os descendentes de um descartado.
 - Um tópico "entra" cujo ramo-pai não foi marcado leva o pai junto **como estrutura** (aparece na

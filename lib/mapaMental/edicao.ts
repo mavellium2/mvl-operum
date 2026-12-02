@@ -178,20 +178,21 @@ export function definirDestaque(raiz: NoMapa, id: string, parte: Destaque): NoMa
 export interface ResumoTriagem { total: number; aceitos: number; descartados: number; pendentes: number }
 
 /**
- * Progresso da triagem, sem contar a raiz. Tópicos abaixo de um ramo descartado contam
- * como descartados; abaixo de um aceito sem marca própria, como pendentes.
+ * Progresso da triagem, sem contar a raiz. A decisão de um ramo vale para o que está abaixo:
+ * sob um descartado, tudo conta como descartado; sob um "entra", o que não foi descartado entra.
  */
 export function resumoTriagem(raiz: NoMapa): ResumoTriagem {
   const r: ResumoTriagem = { total: 0, aceitos: 0, descartados: 0, pendentes: 0 }
-  const visitar = (no: NoMapa, descartadoAcima: boolean) => {
+  const visitar = (no: NoMapa, descartadoAcima: boolean, aceitoAcima: boolean) => {
     const descartado = descartadoAcima || no.situacao === 'descartado'
+    const aceito = aceitoAcima || no.situacao === 'aceito'
     r.total++
     if (descartado) r.descartados++
-    else if (no.situacao === 'aceito') r.aceitos++
+    else if (aceito) r.aceitos++
     else r.pendentes++
-    for (const f of no.filhos) visitar(f, descartado)
+    for (const f of no.filhos) visitar(f, descartado, aceito)
   }
-  for (const f of raiz.filhos) visitar(f, false)
+  for (const f of raiz.filhos) visitar(f, false, false)
   return r
 }
 
