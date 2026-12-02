@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { markdownParaArvore, type NoMapa } from './markdown'
-import { comIdsEstaveis } from './edicao'
+import { comIdsEstaveis, formatacaoDoTopico } from './edicao'
+import { ESTRUTURAS, FONTES, FORMATOS, FUNDOS, PALETAS } from './estilo'
 
 /**
  * Árvore canônica do mapa, com ids estáveis (SDD mapa-mental-eap, E0). É o que o servidor grava;
@@ -9,6 +10,8 @@ import { comIdsEstaveis } from './edicao'
 
 export const LIMITE_NOS = 5000
 export const LIMITE_PROFUNDIDADE = 30
+
+const chaves = <T extends object>(t: T) => Object.keys(t) as [keyof T & string, ...(keyof T & string)[]]
 
 const noSchema: z.ZodType<NoMapa> = z.lazy(() => z.object({
   id: z.string().min(1).max(200),
@@ -19,10 +22,20 @@ const noSchema: z.ZodType<NoMapa> = z.lazy(() => z.object({
   eap: z.object({ noId: z.string().max(64), em: z.string().max(40) }).optional(),
   cor: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
   negrito: z.boolean().optional(),
+  italico: z.boolean().optional(),
+  sublinhado: z.boolean().optional(),
+  riscado: z.boolean().optional(),
+  maiusculas: z.boolean().optional(),
+  tamanho: z.enum(['p', 'g', 'gg']).optional(),
   visual: z.object({
-    formato: z.enum(['blocos', 'linhas']),
-    direcao: z.enum(['dois-lados', 'direita']),
-    paleta: z.enum(['vivo', 'mapify', 'oceano', 'terra', 'grafite']),
+    estrutura: z.enum(chaves(ESTRUTURAS)).optional(),
+    formato: z.enum(chaves(FORMATOS)),
+    direcao: z.enum(['direita', 'esquerda', 'dois-lados']),
+    paleta: z.enum(chaves(PALETAS)),
+    fundo: z.enum(chaves(FUNDOS)).optional(),
+    fonte: z.enum(chaves(FONTES)).optional(),
+    numeracao: z.boolean().optional(),
+    alinhar: z.boolean().optional(),
   }).optional(),
 }))
 
@@ -93,8 +106,7 @@ export function preservarIds(antiga: NoMapa, nova: NoMapa): NoMapa {
     ...(situacao ? { situacao } : {}),
     ...(antiga.eap ? { eap: antiga.eap } : {}),
     // A IA só devolve texto: o estilo escolhido pela equipe continua.
-    ...(antiga.cor ? { cor: antiga.cor } : {}),
-    ...(antiga.negrito ? { negrito: true } : {}),
+    ...formatacaoDoTopico(antiga),
     ...(antiga.visual ? { visual: antiga.visual } : {}),
   }
 }

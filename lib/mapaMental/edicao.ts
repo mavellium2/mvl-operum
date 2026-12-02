@@ -1,5 +1,5 @@
 import type { NoMapa, SituacaoTopico } from './markdown'
-import { estiloDoMapa, type EstiloMapa } from './estilo'
+import { estiloDoMapa, type EstiloMapa, type Tamanho } from './estilo'
 
 /**
  * Edição do mapa mental (SDD mapa-mental-ia, fase 3). Funções puras e imutáveis sobre a
@@ -144,18 +144,34 @@ export function semDescartados(no: NoMapa): NoMapa {
 /** Estilo do mapa inteiro (formato, direção, paleta), gravado na raiz. */
 export function definirVisual(raiz: NoMapa, parte: Partial<EstiloMapa>): NoMapa {
   const atual = estiloDoMapa(raiz)
-  const visual = { ...atual, ...parte }
-  return visual.formato === atual.formato && visual.direcao === atual.direcao && visual.paleta === atual.paleta && raiz.visual ? raiz : { ...raiz, visual }
+  const visual: EstiloMapa = { ...atual, ...parte }
+  const igual = (Object.keys(visual) as (keyof EstiloMapa)[]).every(k => visual[k] === atual[k])
+  return igual && raiz.visual ? raiz : { ...raiz, visual }
 }
 
-/** Cor (ou volta à da paleta, com `undefined`) e negrito de um tópico. */
-export function definirDestaque(raiz: NoMapa, id: string, parte: { cor?: string | null; negrito?: boolean }): NoMapa {
+const MARCAS = ['negrito', 'italico', 'sublinhado', 'riscado', 'maiusculas'] as const
+export type Destaque = { cor?: string | null; tamanho?: Tamanho | null } & Partial<Record<(typeof MARCAS)[number], boolean>>
+
+/** Só a formatação do tópico (cor, marcas de texto e tamanho), sem as ausentes. */
+export function formatacaoDoTopico(n: NoMapa): Pick<NoMapa, 'cor' | 'tamanho' | (typeof MARCAS)[number]> {
+  return {
+    ...(n.cor ? { cor: n.cor } : {}),
+    ...(n.tamanho ? { tamanho: n.tamanho } : {}),
+    ...Object.fromEntries(MARCAS.filter(m => n[m]).map(m => [m, true])),
+  }
+}
+
+/** Cor, negrito, itálico, sublinhado, riscado, maiúsculas e tamanho de um tópico. `null` volta ao padrão. */
+export function definirDestaque(raiz: NoMapa, id: string, parte: Destaque): NoMapa {
   return mapear(raiz, id, n => {
-    const cor = parte.cor === undefined ? n.cor : parte.cor ?? undefined
-    const negrito = parte.negrito ?? n.negrito
-    if (cor === n.cor && !!negrito === !!n.negrito) return n
-    const { cor: _cor, negrito: _negrito, ...resto } = n
-    return { ...resto, ...(cor ? { cor } : {}), ...(negrito ? { negrito: true } : {}) }
+    const proximo = { ...n }
+    for (const m of MARCAS) if (parte[m] !== undefined) { if (parte[m]) proximo[m] = true; else delete proximo[m] }
+    for (const k of ['cor', 'tamanho'] as const) {
+      if (parte[k] === undefined) continue
+      if (parte[k] === null) delete proximo[k]
+      else Object.assign(proximo, { [k]: parte[k] })
+    }
+    return JSON.stringify(formatacaoDoTopico(proximo)) === JSON.stringify(formatacaoDoTopico(n)) ? n : proximo
   })
 }
 

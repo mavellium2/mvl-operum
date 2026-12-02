@@ -1,3 +1,4 @@
+import { formatacaoDoTopico } from './edicao'
 import { estiloDoMapa } from './estilo'
 import type { NoMapa } from './markdown'
 
@@ -32,7 +33,7 @@ export function compararArvores(antes: NoMapa, depois: NoMapa): Diferencas {
     if (anterior.no.texto !== no.texto) r.renomeados.push({ de: anterior.no.texto, para: no.texto })
     if (anterior.no.situacao !== no.situacao) r.triagem.push(`${no.texto}: ${no.situacao === 'aceito' ? 'entra no projeto' : no.situacao === 'descartado' ? 'descartado' : 'a analisar'}`)
     if (anterior.pai !== pai) r.movidos.push(no.texto)
-    if (anterior.no.cor !== no.cor || !!anterior.no.negrito !== !!no.negrito) r.estilo = true
+    if (JSON.stringify(formatacaoDoTopico(anterior.no)) !== JSON.stringify(formatacaoDoTopico(no))) r.estilo = true
   }
   for (const [id, { no }] of a) if (!d.has(id)) r.removidos.push(no.texto)
   if (JSON.stringify(estiloDoMapa(antes)) !== JSON.stringify(estiloDoMapa(depois))) r.estilo = true

@@ -1,3 +1,4 @@
+import { semNumeracao } from './numeracao'
 import type { NoMapa } from './markdown'
 import { normalizarTexto } from './arvore'
 
@@ -93,11 +94,7 @@ function checklist(filhos: Escolhido[]): string {
   return texto.length > LIMITE_DESCRICAO ? `${texto.slice(0, LIMITE_DESCRICAO - 2)}\n…` : texto
 }
 
-/** Tira a numeração que a IA ou a pessoa escreveu ("1. ", "2) ", "1.2 "): na EAP o código é automático. */
-export function semNumeracao(titulo: string): string {
-  // Número com ponto ("1.2") só é numeração se vier pontuação ou maiúscula depois: "2.5 kg" fica.
-  return titulo.replace(/^\s*(?:\d+(?:\.\d+)+(?:\s*[-–.)]\s+|\s+(?=\p{Lu}))|\d+\s*[.)\-–]\s+)/u, '').trim() || titulo.trim()
-}
+export { semNumeracao }
 const chave = (titulo: string) => normalizarTexto(semNumeracao(titulo))
 const tituloDoNo = (texto: string) => semNumeracao(texto).slice(0, LIMITE_TITULO) || 'Sem título'
 

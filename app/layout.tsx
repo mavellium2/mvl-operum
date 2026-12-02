@@ -2,7 +2,7 @@ import { APPEARANCE_KEY, appearancePeriod } from '@/lib/appearance';
 import { palettes } from '@/lib/appearancePalette';
 import { jsonParaScript } from '@/lib/jsonParaScript';
 import type { Metadata, Viewport } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import { Arvo, Geist, Geist_Mono, Montserrat, Noto_Serif, Roboto } from "next/font/google";
 import AppShell from "@/components/layout/AppShell";
 import { ToastProvider } from "@/components/ui/Toast";
 import ServiceWorkerRegistrar from "@/components/pwa/ServiceWorkerRegistrar";
@@ -19,6 +19,13 @@ const geistMono = Geist_Mono({
   variable: "--font-geist-mono",
   subsets: ["latin"],
 });
+
+// Fontes que o usuário pode escolher no mapa mental (FONTES em lib/mapaMental/estilo.ts). Sem
+// pré-carga: o arquivo só é baixado quando um mapa usa a fonte.
+const montserrat = Montserrat({ variable: "--font-mapa-montserrat", subsets: ["latin"], preload: false });
+const roboto = Roboto({ variable: "--font-mapa-roboto", subsets: ["latin"], preload: false });
+const arvo = Arvo({ variable: "--font-mapa-arvo", subsets: ["latin"], weight: ["400", "700"], preload: false });
+const notoSerif = Noto_Serif({ variable: "--font-mapa-serifada", subsets: ["latin"], preload: false });
 
 export const metadata: Metadata = {
   title: {
@@ -49,7 +56,7 @@ export default function RootLayout({
   return (
     <html
       lang="pt-BR"
-      className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
+      className={`${geistSans.variable} ${geistMono.variable} ${montserrat.variable} ${roboto.variable} ${arvo.variable} ${notoSerif.variable} h-full antialiased`}
       suppressHydrationWarning
     >
       <head>

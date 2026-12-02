@@ -1,65 +1,146 @@
 'use client'
 
 import './mapa-mental.css'
-import { useRef, useState } from 'react'
-import { Palette, PaintBucket } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Bold, CaseUpper, Italic, PaintBucket, Strikethrough, Type, Underline } from 'lucide-react'
 import GlassButton from '@/components/ui/GlassButton'
+import GlassCloseButton from '@/components/ui/GlassCloseButton'
 import GlassPopover from '@/components/ui/GlassPopover'
 import GlassSegmentedControl from '@/components/ui/GlassSegmentedControl'
-import { CORES_TOPICO, PALETAS, type EstiloMapa, type Formato, type Paleta } from '@/lib/mapaMental/estilo'
+import Select from '@/components/ui/Select'
+import Switch from '@/components/ui/Switch'
+import { CORES_TOPICO, ESTRUTURAS, FONTES, FORMATOS, FUNDOS, PALETAS, type EstiloMapa, type Estrutura, type Fonte, type Formato, type Fundo, type Paleta, type Tamanho } from '@/lib/mapaMental/estilo'
+import { calcularLayout } from '@/lib/mapaMental/layout'
+import type { Destaque } from '@/lib/mapaMental/edicao'
+import type { NoMapa } from '@/lib/mapaMental/markdown'
 
-const FORMATOS: { id: Formato; rotulo: string }[] = [{ id: 'blocos', rotulo: 'Blocos' }, { id: 'linhas', rotulo: 'Linhas' }]
+const folha = (id: string): NoMapa => ({ id, texto: '', refs: [], filhos: [] })
+const AMOSTRA: NoMapa = { ...folha('r'), filhos: [{ ...folha('a'), filhos: [folha('a1'), folha('a2')] }, { ...folha('b'), filhos: [folha('b1')] }, folha('c')] }
 
-function Miniatura({ formato }: { formato: Formato }) {
+/** Miniatura desenhada pelo próprio layout do mapa: mostra o resultado de verdade. */
+function Miniatura({ estilo }: { estilo: EstiloMapa }) {
+  const layout = useMemo(() => calcularLayout({ ...AMOSTRA, visual: { ...estilo, numeracao: false, fonte: 'padrao' } }, { medir: (_t, nivel) => ({ w: nivel === 0 ? 70 : nivel === 1 ? 54 : 40, h: nivel === 0 ? 30 : nivel === 1 ? 20 : 14 }) }), [estilo])
+  const { minX, minY, maxX, maxY } = layout.limites
   return (
-    <svg width="74" height="40" viewBox="0 0 74 40" aria-hidden="true">
-      <path d="M22 20 C36 20 32 9 46 9 M22 20 C36 20 32 31 46 31" stroke="#7c5cc4" strokeWidth="1.5" fill="none" />
-      {formato === 'blocos'
-        ? <><rect x="2" y="13" width="20" height="14" rx="3" fill="#1f2433" /><rect x="46" y="4" width="26" height="10" rx="3" fill="#6d4ee0" /><rect x="46" y="26" width="26" height="10" rx="3" fill="#0b9f6e" /></>
-        : <><rect x="3" y="17" width="17" height="5" rx="1" fill="#1f2433" /><rect x="48" y="4" width="20" height="3" rx="1" fill="#475569" /><path d="M46 9h26" stroke="#6d4ee0" strokeWidth="1.5" /><rect x="48" y="26" width="18" height="3" rx="1" fill="#475569" /><path d="M46 31h26" stroke="#0b9f6e" strokeWidth="1.5" /></>}
+    <svg width="76" height="46" viewBox={`${minX - 4} ${minY - 4} ${maxX - minX + 8} ${maxY - minY + 8}`} aria-hidden="true">
+      {layout.molduras.map(m => <rect key={m.id} x={m.x} y={m.y} width={m.w} height={m.h} rx="6" fill={m.cor} opacity=".12" />)}
+      {layout.ligacoes.map(l => <path key={l.id} d={l.d} stroke={l.cor} strokeWidth={l.espessura * 1.8} fill="none" />)}
+      {layout.nos.map(n => {
+        const caixa = !['linha', 'sublinhado', 'texto'].includes(n.aparencia)
+        const cor = n.nivel === 0 ? '#1f2433' : n.cor
+        if (caixa) return <rect key={n.id} x={n.x} y={n.y} width={n.w} height={n.h} rx={n.aparencia.includes('pilula') ? n.h / 2 : 4} fill={n.aparencia === 'contorno' ? '#fff' : cor} fillOpacity={n.aparencia === 'suave' ? 0.3 : 1} stroke={n.aparencia === 'contorno' ? cor : 'none'} strokeWidth="4" />
+        return (
+          <g key={n.id}>
+            <rect x={n.x + 4} y={n.y + n.h / 2 - 4} width={n.w - 8} height={n.nivel === 0 ? 10 : 6} rx="3" fill={n.nivel === 0 ? '#1f2433' : '#94a3b8'} />
+            {n.aparencia !== 'texto' && <path d={`M${n.x},${n.y + n.h} h${n.w}`} stroke={n.cor} strokeWidth={n.aparencia === 'sublinhado' ? 6 : 3} />}
+          </g>
+        )
+      })}
     </svg>
   )
 }
 
-/** "Formato" na barra do mapa: tipo dos tópicos, direção dos ramos e paleta de cores. */
-export default function PainelFormato({ estilo, onChange }: { estilo: EstiloMapa; onChange: (parte: Partial<EstiloMapa>) => void }) {
+const CORES_UNICAS: Paleta[] = ['preto', 'azul', 'laranja', 'verde', 'roxo']
+
+/** Painel "Formato" ao lado do mapa: estrutura, estilo, cores, fonte, numeração e alinhamento. */
+export default function PainelFormato({ estilo, desabilitado = false, onChange, onFechar }: {
+  estilo: EstiloMapa
+  desabilitado?: boolean
+  onChange: (parte: Partial<EstiloMapa>) => void
+  onFechar: () => void
+}) {
+  const fechar = useRef<HTMLButtonElement>(null)
+  useEffect(() => { fechar.current?.focus() }, [])
+  return (
+    <aside className="mm-painel" aria-label="Formato do mapa" onKeyDown={e => { if (e.key === 'Escape' && !e.defaultPrevented) { e.stopPropagation(); onFechar() } }}>
+      <header className="mm-painel__topo"><h2>Formato</h2><GlassCloseButton ref={fechar} label="Fechar o formato" onClick={onFechar} /></header>
+      <div className="mm-painel__corpo">
+        <div>
+          <p className="mm-painel__rotulo">Estrutura</p>
+          <Select compact searchable={false} ariaLabel="Estrutura do mapa" value={estilo.estrutura} disabled={desabilitado}
+            onChange={v => { if (v) onChange({ estrutura: v as Estrutura }) }}
+            options={(Object.keys(ESTRUTURAS) as Estrutura[]).map(v => ({ value: v, label: ESTRUTURAS[v] }))} />
+          {estilo.estrutura === 'logico' && (
+            <div className="mt-2">
+              <GlassSegmentedControl variant="compact" className="!mb-0" label="Direção dos ramos" value={estilo.direcao} onChange={direcao => onChange({ direcao })}
+                options={[{ value: 'direita', label: 'Para a direita' }, { value: 'esquerda', label: 'Para a esquerda' }]} />
+            </div>
+          )}
+        </div>
+        <div>
+          <p className="mm-painel__rotulo">Estilo dos tópicos</p>
+          <div className="mm-formatos" role="radiogroup" aria-label="Estilo dos tópicos">
+            {(Object.keys(FORMATOS) as Formato[]).map(id => (
+              <GlassButton key={id} variant="custom" role="radio" aria-checked={estilo.formato === id} className="mm-formato" disabled={desabilitado} onClick={() => onChange({ formato: id })}>
+                <Miniatura estilo={{ ...estilo, formato: id }} />{FORMATOS[id].rotulo}
+              </GlassButton>
+            ))}
+          </div>
+        </div>
+        <div>
+          <p className="mm-painel__rotulo">Cores</p>
+          <div className="mm-cores mm-cores--unicas" role="radiogroup" aria-label="Uma cor só">
+            {CORES_UNICAS.map(id => <GlassButton key={id} variant="custom" role="radio" aria-checked={estilo.paleta === id} aria-label={PALETAS[id].rotulo} title={PALETAS[id].rotulo} className="mm-cor" style={{ background: PALETAS[id].cores[0] }} disabled={desabilitado} onClick={() => onChange({ paleta: id })} />)}
+          </div>
+          <div className="mm-paletas" role="radiogroup" aria-label="Paleta de cores">
+            {(Object.keys(PALETAS) as Paleta[]).filter(id => !CORES_UNICAS.includes(id)).map(id => (
+              <GlassButton key={id} variant="custom" role="radio" aria-checked={estilo.paleta === id} className="mm-paleta" disabled={desabilitado} onClick={() => onChange({ paleta: id })}>
+                {PALETAS[id].rotulo}
+                <span className="mm-amostras" aria-hidden="true">{PALETAS[id].cores.slice(0, 5).map(c => <i key={c} style={{ background: c }} />)}</span>
+              </GlassButton>
+            ))}
+          </div>
+        </div>
+        <div>
+          <p className="mm-painel__rotulo">Cor de fundo</p>
+          <div className="mm-cores" role="radiogroup" aria-label="Cor de fundo">
+            {(Object.keys(FUNDOS) as Fundo[]).map(id => <GlassButton key={id} variant="custom" role="radio" aria-checked={estilo.fundo === id} aria-label={`Fundo ${FUNDOS[id].rotulo.toLowerCase()}`} title={FUNDOS[id].rotulo} className="mm-cor" style={{ background: FUNDOS[id].cor }} disabled={desabilitado} onClick={() => onChange({ fundo: id })} />)}
+          </div>
+        </div>
+        <div>
+          <p className="mm-painel__rotulo">Fonte do mapa</p>
+          <Select compact searchable={false} ariaLabel="Fonte do mapa" value={estilo.fonte} disabled={desabilitado}
+            onChange={v => { if (v) onChange({ fonte: v as Fonte }) }}
+            options={(Object.keys(FONTES) as Fonte[]).map(v => ({ value: v, label: FONTES[v].rotulo }))} />
+        </div>
+        <div className="grid gap-3">
+          <Switch label="Adicionar numeração" checked={estilo.numeracao} disabled={desabilitado} onCheckedChange={numeracao => onChange({ numeracao })} />
+          <Switch label="Justificar alinhamento dos tópicos" checked={estilo.alinhar} disabled={desabilitado} onCheckedChange={alinhar => onChange({ alinhar })} />
+        </div>
+      </div>
+    </aside>
+  )
+}
+
+const MARCAS_TEXTO = [
+  { chave: 'negrito', rotulo: 'Negrito (Ctrl+B)', Icone: Bold },
+  { chave: 'italico', rotulo: 'Itálico (Ctrl+I)', Icone: Italic },
+  { chave: 'sublinhado', rotulo: 'Sublinhado (Ctrl+U)', Icone: Underline },
+  { chave: 'riscado', rotulo: 'Riscado', Icone: Strikethrough },
+  { chave: 'maiusculas', rotulo: 'Tudo em maiúsculas', Icone: CaseUpper },
+] as const
+
+/** Formatação do texto de um tópico, na barra de ações dele. */
+export function TextoDoTopico({ no, desabilitado, onChange }: { no: NoMapa | null | undefined; desabilitado?: boolean; onChange: (parte: Destaque) => void }) {
   const [aberto, setAberto] = useState(false)
   const gatilho = useRef<HTMLButtonElement>(null)
   return (
     <>
-      <GlassButton ref={gatilho} variant="ghost" className="glass-button--small" aria-haspopup="dialog" aria-expanded={aberto} onClick={() => setAberto(v => !v)} title="Formato e cores do mapa">
-        <Palette size={14} aria-hidden="true" /> Formato
+      <GlassButton ref={gatilho} variant="icon" className="h-8 w-8" aria-label="Formatar texto" title="Formatar texto" aria-haspopup="dialog" aria-expanded={aberto} disabled={desabilitado} onClick={() => setAberto(v => !v)}>
+        <Type size={15} aria-hidden="true" />
       </GlassButton>
-      <GlassPopover open={aberto} onClose={() => setAberto(false)} anchor={gatilho} label="Formato do mapa">
-        <div className="grid gap-4">
-          <div>
-            <p className="mb-2 text-sm font-semibold text-slate-800">Estilo dos tópicos</p>
-            <div className="mm-formatos" role="radiogroup" aria-label="Estilo dos tópicos">
-              {FORMATOS.map(f => (
-                <GlassButton key={f.id} variant="custom" role="radio" aria-checked={estilo.formato === f.id} className="mm-formato"
-                  // "Linhas" é o desenho do Mapify: tema à esquerda e ramos para a direita.
-                  onClick={() => onChange(f.id === 'linhas' ? { formato: 'linhas', direcao: 'direita' } : { formato: 'blocos' })}>
-                  <Miniatura formato={f.id} />{f.rotulo}
-                </GlassButton>
-              ))}
-            </div>
+      <GlassPopover open={aberto} onClose={() => setAberto(false)} anchor={gatilho} label="Formatar texto">
+        <div className="grid gap-3">
+          <p className="text-sm font-semibold text-slate-800">Texto do tópico</p>
+          <div className="mm-marcas">
+            {MARCAS_TEXTO.map(m => (
+              <GlassButton key={m.chave} variant="icon" className="h-9 w-9" aria-label={m.rotulo} title={m.rotulo} aria-pressed={!!no?.[m.chave]} onClick={() => onChange({ [m.chave]: !no?.[m.chave] })}>
+                <m.Icone size={16} aria-hidden="true" />
+              </GlassButton>
+            ))}
           </div>
-          <div>
-            <p className="mb-2 text-sm font-semibold text-slate-800">Ramos</p>
-            <GlassSegmentedControl variant="compact" className="!mb-0" label="Direção dos ramos" value={estilo.direcao} onChange={direcao => onChange({ direcao })}
-              options={[{ value: 'dois-lados', label: 'Dos dois lados' }, { value: 'direita', label: 'Para a direita' }]} />
-          </div>
-          <div>
-            <p className="mb-2 text-sm font-semibold text-slate-800">Cores</p>
-            <div className="mm-paletas" role="radiogroup" aria-label="Paleta de cores">
-              {(Object.keys(PALETAS) as Paleta[]).map(id => (
-                <GlassButton key={id} variant="custom" role="radio" aria-checked={estilo.paleta === id} className="mm-paleta" onClick={() => onChange({ paleta: id })}>
-                  {PALETAS[id].rotulo}
-                  <span className="mm-amostras" aria-hidden="true">{PALETAS[id].cores.slice(0, 5).map(c => <i key={c} style={{ background: c }} />)}</span>
-                </GlassButton>
-              ))}
-            </div>
-          </div>
+          <GlassSegmentedControl variant="compact" className="!mb-0" label="Tamanho do texto" value={no?.tamanho ?? 'n'} onChange={v => onChange({ tamanho: v === 'n' ? null : v as Tamanho })}
+            options={[{ value: 'p', label: 'Pequeno' }, { value: 'n', label: 'Normal' }, { value: 'g', label: 'Grande' }, { value: 'gg', label: 'Enorme' }]} />
         </div>
       </GlassPopover>
     </>

@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
-import { ArrowUp, Ban, Bold, History, Network, CircleCheck, CornerDownRight, EyeOff, Languages, ListPlus, ListTree, MessageSquareText, Pencil, Plus, Redo2, RefreshCw, Shrink, Sparkles, Square, Trash2, Undo2 } from 'lucide-react'
+import { ArrowUp, Ban, Bold, History, Network, CircleCheck, CornerDownRight, EyeOff, Languages, ListPlus, ListTree, MessageSquareText, Pencil, Plus, Redo2, RefreshCw, Shrink, Sparkles, Square, Trash2, Undo2, Palette } from 'lucide-react'
 import Select from '@/components/ui/Select'
 import { Input } from '@/components/ui/Field'
 import GlassButton from '@/components/ui/GlassButton'
@@ -10,7 +10,7 @@ import MapaMentalCanvas from './MapaMentalCanvas'
 import MenuExportar from './MenuExportar'
 import LevarParaEap from './LevarParaEap'
 import HistoricoVersoes from './HistoricoVersoes'
-import PainelFormato, { CorDoTopico } from './PainelFormato'
+import PainelFormato, { CorDoTopico, TextoDoTopico } from './PainelFormato'
 import { estiloDoMapa } from '@/lib/mapaMental/estilo'
 import { markdownParaArvore, type NoMapa, type SituacaoTopico } from '@/lib/mapaMental/markdown'
 import {
@@ -26,6 +26,7 @@ import type { EventoRamo } from '@/app/api/projetos/[projetoId]/mapas-mentais/[m
 const LIMITE_HISTORICO = 100
 /** Barra do topo e assistente embaixo: o mapa se ajusta ao espaço entre elas. */
 const MARGENS_EDITOR = { topo: 64, base: 140 }
+const MARGENS_COM_PAINEL = { ...MARGENS_EDITOR, direita: 320 }
 const ESPERA_SALVAR_MS = 1200
 
 type Salvamento = 'salvo' | 'pendente' | 'salvando' | 'erro' | 'conflito'
@@ -77,6 +78,8 @@ export default function MapaMentalEditor({ projetoId, mapaId, arvoreInicial, ver
   const [ia, setIa] = useState<{ noId: string; acao: AcaoRamo; destacados: Set<string>; mapaInteiro: boolean } | null>(null)
   const [pedidoMudanca, setPedidoMudanca] = useState('')
   const [levando, setLevando] = useState(false)
+  const [formato, setFormato] = useState(false)
+  const botaoFormato = useRef<HTMLButtonElement>(null)
   /** Versão do mapa quando o histórico foi aberto (restaurar não sobrescreve o que não foi visto). */
   const [historico, setHistorico] = useState<string | null>(null)
   const [salvo, setSalvo] = useState(() => JSON.stringify(estado.arvore))
@@ -259,6 +262,8 @@ export default function MapaMentalEditor({ projetoId, mapaId, arvoreInicial, ver
     if (mod && e.key.toLowerCase() === 'y') { refazer(); return true }
     if (ia) return e.key === 'Escape' ? (cancelarIa.current?.abort(), true) : false
     if (!no) return false
+    const marca = mod ? ({ b: 'negrito', i: 'italico', u: 'sublinhado' } as const)[e.key.toLowerCase() as 'b' | 'i' | 'u'] : undefined
+    if (marca) { aplicar(a => definirDestaque(a, no.id, { [marca]: !buscar(a, no.id)?.[marca] })); return true }
     if (e.key === 'Tab') { criar('filho', no.id); return true }
     if (e.key === 'Enter') { criar(no.nivel === 0 ? 'filho' : 'irmao', no.id); return true }
     if (e.key === 'F2' || e.key === ' ') { setEditando(no.id); return true }
@@ -294,6 +299,7 @@ export default function MapaMentalEditor({ projetoId, mapaId, arvoreInicial, ver
       <>
         {botao('Editar texto (F2)', Pencil, () => setEditando(no.id))}
         <GlassButton variant="icon" className="h-8 w-8" aria-label="Negrito" title="Negrito" aria-pressed={!!no.negrito} disabled={bloqueado} onClick={() => aplicar(a => definirDestaque(a, no.id, { negrito: !buscar(a, no.id)?.negrito }))}><Bold size={15} aria-hidden="true" /></GlassButton>
+        <TextoDoTopico no={buscar(arvore, no.id)} desabilitado={bloqueado} onChange={parte => aplicar(a => definirDestaque(a, no.id, parte))} />
         <CorDoTopico cor={buscar(arvore, no.id)?.cor} desabilitado={bloqueado} onChange={cor => aplicar(a => definirDestaque(a, no.id, { cor }))} />
         {botao('Adicionar subtópico (Tab)', CornerDownRight, () => criar('filho', no.id))}
         {!raiz && botao('Adicionar tópico ao lado (Enter)', ListPlus, () => criar('irmao', no.id))}
@@ -356,7 +362,9 @@ export default function MapaMentalEditor({ projetoId, mapaId, arvoreInicial, ver
             <Network size={14} aria-hidden="true" /> Levar para a EAP
           </GlassButton>
         )}
-        <PainelFormato estilo={estiloDoMapa(arvore)} onChange={parte => aplicar(a => definirVisual(a, parte))} />
+        <GlassButton ref={botaoFormato} variant="ghost" className="glass-button--small" aria-expanded={formato} onClick={() => setFormato(v => !v)} title="Estrutura, estilo, cores e fonte do mapa">
+          <Palette size={14} aria-hidden="true" /> Formato
+        </GlassButton>
         <GlassButton variant="ghost" className="glass-button--small" disabled={!!ia || salvamento !== 'salvo'} title={salvamento !== 'salvo' ? 'Aguarde o salvamento do mapa' : 'Versões do mapa'} onClick={() => setHistorico(versao.current)}>
           <History size={14} aria-hidden="true" /> Histórico
         </GlassButton>
@@ -364,12 +372,13 @@ export default function MapaMentalEditor({ projetoId, mapaId, arvoreInicial, ver
         {extras}
       </div>
       {historico && <HistoricoVersoes projetoId={projetoId} mapaId={mapaId} versaoMapa={historico} onFechar={() => setHistorico(null)} onRestaurado={() => { setHistorico(null); onRecarregar?.() }} />}
+      {formato && <PainelFormato estilo={estiloDoMapa(arvore)} desabilitado={!!ia} onChange={parte => aplicar(a => definirVisual(a, parte))} onFechar={() => { setFormato(false); botaoFormato.current?.focus() }} />}
       {levando && <LevarParaEap projetoId={projetoId} mapaId={mapaId} onFechar={() => setLevando(false)} onLevado={() => onRecarregar?.()} />}
       <MapaMentalCanvas
         raiz={visivel}
         titulosFontes={titulosFontes}
         className="h-full"
-        margens={MARGENS_EDITOR}
+        margens={formato ? MARGENS_COM_PAINEL : MARGENS_EDITOR}
         edicao={{
           selecionado, onSelecionar: setSelecionado,
           editando, onEditar: setEditando,

@@ -6,8 +6,8 @@ import { Check, Maximize, Minus, ZoomIn, ZoomOut } from 'lucide-react'
 import GlassButton from '@/components/ui/GlassButton'
 import { Input } from '@/components/ui/Field'
 import { buscar, caminho } from '@/lib/mapaMental/edicao'
-import { estiloDoMapa } from '@/lib/mapaMental/estilo'
-import { criarMedidor } from './medidor'
+import { espessuraDaBase, estiloDoMapa, FUNDOS } from '@/lib/mapaMental/estilo'
+import { criarMedidor, familiaDaFonte } from './medidor'
 import { calcularLayout, estiloDoNivel, type NoPosicionado } from '@/lib/mapaMental/layout'
 import type { NoMapa } from '@/lib/mapaMental/markdown'
 
@@ -36,8 +36,10 @@ export interface EdicaoCanvas {
 
 const MOVER_MIN = 6
 
+interface Margens { topo: number; base: number; direita?: number }
+
 /** Área coberta pelas barras sobre o mapa (topo e assistente), descontada ao ajustar à tela. */
-const MARGENS_PADRAO = { topo: 64, base: 24 }
+const MARGENS_PADRAO: Margens = { topo: 64, base: 24 }
 
 export default function MapaMentalCanvas({ raiz, titulosFontes = {}, gerando = false, className = '', edicao, margens = MARGENS_PADRAO }: {
   raiz: NoMapa
@@ -47,11 +49,21 @@ export default function MapaMentalCanvas({ raiz, titulosFontes = {}, gerando = f
   gerando?: boolean
   className?: string
   edicao?: EdicaoCanvas
-  margens?: { topo: number; base: number }
+  margens?: Margens
 }) {
   const [recolhidos, setRecolhidos] = useState<Set<string>>(() => new Set())
-  const { formato } = estiloDoMapa(raiz)
-  const medir = useMemo(() => criarMedidor(formato), [formato])
+  const { formato, fonte, estrutura, fundo } = estiloDoMapa(raiz)
+  // A medida depende da fonte: quando o arquivo dela chega, o mapa é medido de novo.
+  const [fonteCarregada, setFonteCarregada] = useState('')
+  useEffect(() => {
+    const familia = familiaDaFonte(fonte)
+    if (!familia || !document.fonts?.load) return
+    let ativo = true
+    void Promise.all([500, 600, 700].map(peso => document.fonts.load(`${peso} 13px ${familia}`))).then(() => { if (ativo) setFonteCarregada(fonte) }, () => {})
+    return () => { ativo = false }
+  }, [fonte])
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- fonteCarregada invalida o cache de medidas
+  const medir = useMemo(() => criarMedidor(formato, fonte), [formato, fonte, fonteCarregada])
   const layout = useMemo(() => calcularLayout(raiz, { medir, recolhidos }), [raiz, medir, recolhidos])
   const viewport = useRef<HTMLDivElement>(null)
   const [vista, setVista] = useState({ x: 0, y: 0, z: 1 })
@@ -71,9 +83,10 @@ export default function MapaMentalCanvas({ raiz, titulosFontes = {}, gerando = f
     if (!el) return
     const { clientWidth: W, clientHeight: H } = el
     const util = Math.max(120, H - margens.topo - margens.base)
-    const z = Math.max(ZOOM_MIN, Math.min(1, W / largura, util / altura))
-    setVista({ z, x: (W - largura * z) / 2, y: margens.topo + (util - altura * z) / 2 })
-  }, [largura, altura, margens.topo, margens.base])
+    const livre = Math.max(200, W - (margens.direita ?? 0))
+    const z = Math.max(ZOOM_MIN, Math.min(1, livre / largura, util / altura))
+    setVista({ z, x: (livre - largura * z) / 2, y: margens.topo + (util - altura * z) / 2 })
+  }, [largura, altura, margens.topo, margens.base, margens.direita])
 
   // Ajusta à tela na abertura e enquanto gera (até o usuário assumir o controle).
   useEffect(() => {
@@ -154,6 +167,18 @@ export default function MapaMentalCanvas({ raiz, titulosFontes = {}, gerando = f
     const no = trilha[trilha.length - 1]
     const paiNo = trilha.length >= 2 ? trilha[trilha.length - 2] : null
     const visiveis = (ns: NoMapa[]) => ns.map(n => porId.get(n.id)).filter((n): n is NoPosicionado => !!n)
+    if (estrutura !== 'mapa' && estrutura !== 'logico') {
+      // Estruturas em lista: os ramos principais andam com ← →; o restante, com ↑↓ entre irmãos.
+      if (atual.lado === 'centro') return visiveis(no.filhos)[0]?.id ?? null
+      const ramo = atual.nivel === 1
+      const irmaos = visiveis(paiNo ? paiNo.filhos : [])
+      const i = irmaos.findIndex(n => n.id === atual.id)
+      const [antes, depois, sobe, desce] = ramo ? ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'] : ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']
+      if (tecla === antes) return irmaos[i - 1]?.id ?? null
+      if (tecla === depois) return irmaos[i + 1]?.id ?? null
+      if (tecla === sobe) return paiNo?.id ?? null
+      return tecla === desce ? visiveis(no.filhos)[0]?.id ?? null : null
+    }
     if (tecla === 'ArrowUp' || tecla === 'ArrowDown') {
       const irmaos = visiveis(paiNo ? paiNo.filhos : []).filter(n => n.lado === atual.lado).sort((a, b) => a.y - b.y)
       const i = irmaos.findIndex(n => n.id === atual.id)
@@ -182,6 +207,7 @@ export default function MapaMentalCanvas({ raiz, titulosFontes = {}, gerando = f
       className={`mm-viewport ${className}`}
       data-arrastando={arrastando || undefined}
       data-formato={formato}
+      style={{ fontFamily: familiaDaFonte(fonte) ?? undefined, '--mm-fundo': FUNDOS[fundo].cor } as CSSProperties}
       tabIndex={0}
       role={edicao ? 'tree' : 'region'}
       aria-label={edicao
@@ -264,16 +290,18 @@ export default function MapaMentalCanvas({ raiz, titulosFontes = {}, gerando = f
       <div className="mm-plano" style={{ width: largura, height: altura, transform: `translate(${vista.x}px, ${vista.y}px) scale(${vista.z})` }}>
         <svg className="mm-ligacoes" width={largura} height={altura} aria-hidden="true">
           <g transform={`translate(${ox} ${oy})`}>
+            {layout.molduras.map(m => <rect key={m.id} className="mm-moldura" x={m.x} y={m.y} width={m.w} height={m.h} rx={12} style={{ fill: m.cor, stroke: m.cor }} />)}
             {layout.ligacoes.map(l => {
               const alvo = porId.get(l.para)
-              return <path key={l.id} className="mm-ligacao" d={l.d} stroke={l.cor} strokeWidth={formato === 'linhas' ? 1.6 : l.nivel === 1 ? 2.5 : 1.4}
+              return <path key={l.id} className="mm-ligacao" d={l.d} stroke={l.cor} strokeWidth={l.espessura}
                 data-descartado={alvo && (alvo.situacao === 'descartado' || alvo.descartadoAcima) || undefined} />
             })}
           </g>
         </svg>
         {layout.nos.map(n => {
           const e = estiloDoNivel(n.nivel, formato)
-          const estilo = { left: n.x + ox, top: n.y + oy, width: n.w, height: n.h, '--mm-cor': n.cor, '--mm-fonte': `${e.fonte}px`, '--mm-linha': `${e.linha}px` } as CSSProperties
+          const estilo = { left: n.x + ox, top: n.y + oy, width: n.w, height: n.h, '--mm-cor': n.cor, '--mm-fonte': `${e.fonte * n.escala}px`, '--mm-linha': `${e.linha * n.escala}px`, '--mm-base': `${espessuraDaBase(formato, n.aparencia)}px` } as CSSProperties
+          const marcas = [n.sublinhado && 'underline', (n.riscado || n.situacao === 'descartado' || n.descartadoAcima) && 'line-through'].filter(Boolean).join(' ')
           const ocultos = n.recolhido ? contarDescendentes(n.id) : 0
           return (
             <div key={n.id} id={domId(n.id)} data-no-id={n.id} className={`mm-no mm-no--${Math.min(n.nivel, 2)}`} style={estilo}
@@ -285,6 +313,9 @@ export default function MapaMentalCanvas({ raiz, titulosFontes = {}, gerando = f
               data-ia={edicao?.destacados?.has(n.id) || undefined}
               data-situacao={n.situacao}
               data-negrito={n.negrito || undefined}
+              data-italico={n.italico || undefined}
+              data-maiusculas={n.maiusculas || undefined}
+              data-aparencia={n.aparencia}
               data-lado={n.lado}
               data-descartado={n.situacao === 'descartado' || n.descartadoAcima || undefined}
               title={n.situacao === 'descartado' ? 'Descartado: não será implementado' : n.descartadoAcima ? 'Fora do projeto: um ramo acima foi descartado' : n.situacao === 'aceito' ? 'Entra no projeto' : undefined}>
@@ -304,10 +335,11 @@ export default function MapaMentalCanvas({ raiz, titulosFontes = {}, gerando = f
                   onBlur={e => { edicao.onConfirmarTexto(n.id, e.currentTarget.value); edicao.onEditar(null) }}
                 />
               ) : (
-                <span className="mm-no__texto">
+                <span className="mm-no__texto" style={marcas ? { textDecorationLine: marcas } : undefined}>
                   {n.situacao === 'aceito' && <Check size={13} strokeWidth={3} className="mm-no__aceito" aria-label="Entra no projeto" />}
                   {n.situacao === 'descartado' && <span className="sr-only">Descartado: </span>}
-                  {n.texto}
+                  {n.numero && <span className="mm-numero">{n.numero} </span>}
+                  {n.exibido}
                   {n.refs.map(r => <span key={r} className="mm-ref" title={titulosFontes[r] ? `Fonte: ${titulosFontes[r]}` : undefined}>{r}</span>)}
                   {n.naEap && <span className="mm-ref" title="Já está na EAP">EAP</span>}
                 </span>

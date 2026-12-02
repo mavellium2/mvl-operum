@@ -1498,5 +1498,6 @@ Ao substituir uma decisão, manter o texto histórico, alterar seu status e liga
 - **Justificativa:** a cópia inteira é simples de restaurar e comparar, e a árvore é pequena. O agrupamento evita uma versão por pausa. Os vínculos refletem o que já existe na EAP, que restaurar o mapa não desfaz.
 - **Alternativas consideradas:** guardar só diferenças (rejeitada: restauração mais frágil); versionar apenas quando o usuário pedir (rejeitada: o pedido é não perder modificações); estilo em coluna separada (rejeitada: não acompanharia versões nem exportação).
 - **Consequências:** o banco cresce com mapas muito editados, dentro do limite. A aprovação de uma versão não bloqueia levar o mapa à EAP.
+- **Layout e fontes:** as seis estruturas são calculadas por código próprio (`layout.ts`), sem biblioteca de diagramas, para a tela e a exportação desenharem a mesma coisa. As fontes vêm do `next/font`, servidas pelo próprio Operum, sem chamada do navegador a terceiros.
 - **Referências:** `services/mapaVersaoService.ts`, `lib/mapaMental/diferencas.ts`, `lib/mapaMental/estilo.ts`, `components/mapaMental/HistoricoVersoes.tsx`, `prisma/migrations/20261202110000_mapa_mental_versoes`.
 - **Revisar quando:** a equipe decidir que só versão aprovada pode ir à EAP; o volume de versões pesar no banco.

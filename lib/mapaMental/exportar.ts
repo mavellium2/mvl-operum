@@ -1,5 +1,5 @@
 import { calcularLayout, estiloDoNivel, estimativaPara, type MedirTexto, type NoPosicionado } from './layout'
-import { escurecer, estiloDoMapa, type Formato } from './estilo'
+import { escurecer, espessuraDaBase, estiloDoMapa, FUNDOS, naBase, type Formato } from './estilo'
 import type { NoMapa } from './markdown'
 import { arvoreParaMarkdown, semDescartados } from './edicao'
 
@@ -33,10 +33,10 @@ export const paraMarkdown = (raiz: NoMapa) => arvoreParaMarkdown(raiz)
 const xml = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 
 /** Quebra o texto em linhas que cabem na largura útil do nó. */
-function quebrar(texto: string, nivel: number, medir: MedirTexto, formato: Formato): string[] {
-  const e = estiloDoNivel(nivel, formato)
+function quebrar(texto: string, n: NoPosicionado, medir: MedirTexto, formato: Formato): string[] {
+  const e = estiloDoNivel(n.nivel, formato)
   // Pela altura, não pela largura: a largura medida já vem limitada ao máximo do nó.
-  const cabeNumaLinha = (t: string) => medir(t, nivel).h <= e.linha + e.padY
+  const cabeNumaLinha = (t: string) => medir(t, n.nivel, n.escala).h <= Math.round(e.linha * n.escala + e.padY)
   const linhas: string[] = []
   let atual = ''
   for (const palavra of texto.split(/\s+/).filter(Boolean)) {
@@ -55,40 +55,36 @@ function misturar(cor: string, comBranco: number): string {
   return `#${[n >> 16, (n >> 8) & 255, n & 255].map(v => canal(v).toString(16).padStart(2, '0')).join('')}`
 }
 
-function caixaSvg(n: NoPosicionado, linhas: string[], ox: number, oy: number, formato: Formato): string {
+function noSvg(n: NoPosicionado, linhas: string[], ox: number, oy: number, formato: Formato): string {
   const e = estiloDoNivel(n.nivel, formato)
-  if (formato === 'linhas') return linhaSvg(n, linhas, ox, oy)
-  const x = n.x + ox, y = n.y + oy
-  const altura = Math.max(n.h, linhas.length * e.linha + e.padY)
-  const topo = y - (altura - n.h) / 2
+  const linha = e.linha * n.escala
+  const a = n.aparencia
+  const base = naBase(a)
+  const x = n.x + ox
+  const altura = Math.max(n.h, linhas.length * linha + e.padY)
+  const y = n.y + oy - (altura - n.h) / 2
+  const fundo = a === 'escura' || a === 'escura-pilula' ? '#161827' : a === 'solido' || a === 'pilula' ? n.cor : a === 'suave' ? misturar(n.cor, 0.87) : a === 'contorno' ? '#ffffff' : null
+  const tinta = a === 'escura' || a === 'escura-pilula' || a === 'solido' || a === 'pilula' ? '#ffffff'
+    : a === 'suave' ? '#1f2433' : n.nivel <= 1 ? '#141726' : escurecer(n.cor)
+  const raio = a === 'pilula' || a === 'escura-pilula' ? altura / 2 : a === 'suave' ? 4 : a === 'solido' ? 8 : 10
+  const alinhamento = !base ? (n.nivel <= 1 ? 'middle' : 'start') : n.lado === 'esquerda' ? 'end' : 'start'
+  const tx = alinhamento === 'middle' ? x + n.w / 2 : alinhamento === 'end' ? x + n.w - 6 : x + (base ? 6 : e.padX / 2)
+  const inicio = base
+    ? n.y + oy + n.h - 5 - (linhas.length - 1) * linha - linha / 2
+    : y + (altura - linhas.length * linha) / 2 + linha / 2
   const descartado = n.situacao === 'descartado' || n.descartadoAcima
-  const fundo = n.nivel === 0 ? '#161827' : n.nivel === 1 ? n.cor : misturar(n.cor, 0.87)
-  const tinta = n.nivel <= 1 ? '#ffffff' : '#1f2433'
-  const raio = n.nivel === 0 ? 10 : n.nivel === 1 ? 8 : 4
-  const centro = n.nivel <= 1
-  const tx = centro ? x + n.w / 2 : x + e.padX / 2
-  const inicio = topo + (altura - linhas.length * e.linha) / 2 + e.linha / 2
-  const textos = linhas.map((l, i) => `<tspan x="${tx}" y="${inicio + i * e.linha}">${xml(l)}</tspan>`).join('')
-  return `<g${descartado ? ' opacity="0.5"' : ''}><rect x="${x}" y="${topo}" width="${n.w}" height="${altura}" rx="${raio}" fill="${fundo}"/>`
-    + `<text font-size="${e.fonte}" font-weight="${n.negrito ? 800 : n.nivel <= 1 ? 600 : 500}" fill="${tinta}" dominant-baseline="central"${centro ? ' text-anchor="middle"' : ''}${descartado ? ' text-decoration="line-through"' : ''}>${textos}</text></g>`
+  const decoracao = [n.sublinhado && 'underline', (n.riscado || descartado) && 'line-through'].filter(Boolean).join(' ')
+  const textos = linhas.map((l, i) => `<tspan x="${tx}" y="${inicio + i * linha}">${xml(l)}</tspan>`).join('')
+  const caixa = fundo
+    ? `<rect x="${x}" y="${y}" width="${n.w}" height="${altura}" rx="${raio}" fill="${fundo}"${a === 'contorno' ? ' stroke="#1f2433" stroke-width="2"' : ''}/>`
+    : base ? `<path d="M${x},${n.y + oy + n.h} H${x + n.w}" stroke="${n.cor}" stroke-width="${espessuraDaBase(formato, a)}"/>` : ''
+  const peso = n.negrito ? 800 : n.nivel === 0 || a === 'solido' || a === 'pilula' ? 600 : n.nivel === 1 ? 700 : 500
+  return `<g${descartado ? ' opacity="0.5"' : ''}>${caixa}<text font-size="${e.fonte * n.escala}" font-weight="${peso}" fill="${tinta}" dominant-baseline="central"${alinhamento === 'start' ? '' : ` text-anchor="${alinhamento}"`}${n.italico ? ' font-style="italic"' : ''}${decoracao ? ` text-decoration="${decoracao}"` : ''}>${textos}</text></g>`
 }
 
-/** Formato "linhas": texto apoiado na linha do ramo, que passa sob ele. */
-function linhaSvg(n: NoPosicionado, linhas: string[], ox: number, oy: number): string {
-  const e = estiloDoNivel(n.nivel, 'linhas')
-  const x = n.x + ox, base = n.y + oy + n.h
-  const raiz = n.nivel === 0
-  const direita = raiz || n.lado === 'esquerda'
-  const tx = direita ? x + n.w - 6 : x + 6
-  const inicio = raiz ? n.y + oy + (n.h - linhas.length * e.linha) / 2 + e.linha / 2 : base - 5 - (linhas.length - 1) * e.linha - e.linha / 2
-  const tinta = n.nivel <= 1 ? '#141726' : escurecer(n.cor)
-  const descartado = n.situacao === 'descartado' || n.descartadoAcima
-  const textos = linhas.map((l, i) => `<tspan x="${tx}" y="${inicio + i * e.linha}">${xml(l)}</tspan>`).join('')
-  return `<g${descartado ? ' opacity="0.5"' : ''}>${raiz ? '' : `<path d="M${x},${base} H${x + n.w}" stroke="${n.cor}" stroke-width="1.6"/>`}`
-    + `<text font-size="${e.fonte}" font-weight="${n.negrito ? 800 : n.nivel <= 1 ? 700 : 500}" fill="${tinta}" dominant-baseline="central"${direita ? ' text-anchor="end"' : ''}${descartado ? ' text-decoration="line-through"' : ''}>${textos}</text></g>`
-}
+const FAMILIA_PADRAO = 'Inter, Segoe UI, Helvetica, Arial, sans-serif'
 
-export function paraSvg(raiz: NoMapa, medidor?: MedirTexto): { svg: string; largura: number; altura: number } {
+export function paraSvg(raiz: NoMapa, medidor?: MedirTexto, fonte: { familia?: string; css?: string } = {}): { svg: string; largura: number; altura: number } {
   const { formato } = estiloDoMapa(raiz)
   const medir = medidor ?? estimativaPara(formato)
   const layout = calcularLayout(raiz, { medir })
@@ -96,14 +92,17 @@ export function paraSvg(raiz: NoMapa, medidor?: MedirTexto): { svg: string; larg
   const { minX, minY, maxX, maxY } = layout.limites
   const largura = Math.ceil(maxX - minX + PAD * 2), altura = Math.ceil(maxY - minY + PAD * 2)
   const ox = -minX + PAD, oy = -minY + PAD
-  const ligacoes = layout.ligacoes.map(l => `<path d="${l.d}" stroke="${l.cor}" stroke-width="${formato === 'linhas' ? 1.6 : l.nivel === 1 ? 2.5 : 1.4}" fill="none" stroke-linecap="round"/>`).join('')
+  const molduras = layout.molduras.map(m => `<rect x="${m.x}" y="${m.y}" width="${m.w}" height="${m.h}" rx="12" fill="${misturar(m.cor, 0.95)}" stroke="${misturar(m.cor, 0.7)}"/>`).join('')
+  const ligacoes = layout.ligacoes.map(l => `<path d="${l.d}" stroke="${l.cor}" stroke-width="${l.espessura}" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`).join('')
   const nos = layout.nos.map(n => {
     const marca = n.situacao === 'aceito' ? '✓ ' : ''
     const refs = n.refs.length ? ` [${n.refs.join(', ')}]` : ''
-    return caixaSvg(n, quebrar(`${marca}${n.texto}${refs}`, n.nivel, medir, formato), ox, oy, formato)
+    const texto = `${n.numero ? `${n.numero} ` : ''}${n.exibido}`
+    return noSvg(n, quebrar(`${marca}${n.maiusculas ? texto.toUpperCase() : texto}${refs}`, n, medir, formato), ox, oy, formato)
   }).join('')
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${largura}" height="${altura}" viewBox="0 0 ${largura} ${altura}" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif">`
-    + `<rect width="100%" height="100%" fill="#ffffff"/><g transform="translate(${ox} ${oy})">${ligacoes}</g>${nos}</svg>`
+  const familia = xml(fonte.familia ?? FAMILIA_PADRAO)
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${largura}" height="${altura}" viewBox="0 0 ${largura} ${altura}" font-family="${familia}">`
+    + `${fonte.css ? `<style>${fonte.css}</style>` : ''}<rect width="100%" height="100%" fill="${FUNDOS[estiloDoMapa(raiz).fundo].cor}"/><g transform="translate(${ox} ${oy})">${molduras}${ligacoes}</g>${nos}</svg>`
   return { svg, largura, altura }
 }
 
@@ -117,9 +116,15 @@ function topicoXmind(n: NoMapa): TopicoXmind {
   return { id: n.id, class: 'topic', title: `${n.texto}${refs}`, ...(rotulo ? { labels: rotulo } : {}), ...(n.filhos.length ? { children: { attached: n.filhos.map(topicoXmind) } } : {}) }
 }
 
+function estruturaXmind(raiz: NoMapa): string {
+  const { estrutura, direcao } = estiloDoMapa(raiz)
+  if (estrutura === 'logico') return direcao === 'esquerda' ? 'org.xmind.ui.logic.left' : 'org.xmind.ui.logic.right'
+  return estrutura === 'arvore' ? 'org.xmind.ui.org-chart.down' : 'org.xmind.ui.map.unbalanced'
+}
+
 export function conteudoXmind(raiz: NoMapa): Record<string, string> {
   return {
-    'content.json': JSON.stringify([{ id: `sheet-${raiz.id}`, class: 'sheet', title: raiz.texto, rootTopic: { ...topicoXmind(raiz), structureClass: 'org.xmind.ui.map.unbalanced' } }]),
+    'content.json': JSON.stringify([{ id: `sheet-${raiz.id}`, class: 'sheet', title: raiz.texto, rootTopic: { ...topicoXmind(raiz), structureClass: estruturaXmind(raiz) } }]),
     'metadata.json': JSON.stringify({ creator: { name: 'Operum' } }),
     'manifest.json': JSON.stringify({ 'file-entries': { 'content.json': {}, 'metadata.json': {} } }),
   }
