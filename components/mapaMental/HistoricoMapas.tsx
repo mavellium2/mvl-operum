@@ -1,6 +1,6 @@
 'use client'
 
-import { useSyncExternalStore } from 'react'
+import { useSyncExternalStore, type ReactNode } from 'react'
 import { BrainCircuit, PanelLeftClose, SquarePen } from 'lucide-react'
 import GlassButton from '@/components/ui/GlassButton'
 import AnimatedTrashButton from '@/components/ui/AnimatedTrashButton'
@@ -51,7 +51,7 @@ export function agruparPorData(mapas: MapaMentalResumo[], agora = new Date()): {
  * Histórico lateral dos mapas do projeto, no estilo do ChatGPT e do Gemini: Novo mapa no topo,
  * mapas por data, lixeira ao passar o mouse, e recolher (o botão de abrir fica no topo do mapa).
  */
-export default function HistoricoMapas({ mapas, atualId, bloqueado, podeCriar, onAbrir, onNovo, onExcluir, onFechar }: {
+export default function HistoricoMapas({ mapas, atualId, bloqueado, podeCriar, onAbrir, onNovo, onExcluir, onFechar, importar }: {
   mapas: MapaMentalResumo[]
   atualId: string | null
   bloqueado: boolean
@@ -60,6 +60,8 @@ export default function HistoricoMapas({ mapas, atualId, bloqueado, podeCriar, o
   onNovo: () => void
   onExcluir?: (id: string) => Promise<void>
   onFechar: () => void
+  /** Botão de importar, para quem pode criar mapas. */
+  importar?: ReactNode
 }) {
   return (
     <nav className="mm-historico" aria-label="Mapas mentais do projeto" id="mm-historico">
@@ -74,6 +76,7 @@ export default function HistoricoMapas({ mapas, atualId, bloqueado, podeCriar, o
           <SquarePen size={16} aria-hidden="true" /> Novo mapa
         </GlassButton>
       )}
+      {importar}
       <div className="mm-historico__lista">
         {mapas.length === 0 && <p className="mm-historico__vazio">Os mapas que você gerar aparecem aqui.</p>}
         {agruparPorData(mapas).map(g => (

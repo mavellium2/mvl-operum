@@ -43,3 +43,19 @@
 .hv-abrir { display: inline-flex; align-items: center; gap: 6px; padding: 4px 8px; border-radius: 8px; font-size: 13px; font-weight: 600; color: #5b3fd1; }
 .hv-abrir:hover { background: #ede9fe; }
 .hv-abrir:focus-visible { outline: 2px solid #7c5cc4; outline-offset: 2px; }
+
+/* Mapa em lista e atalhos. */
+.mm-lista { display: grid; gap: 2px; margin: 0; padding-left: 0; list-style: none; }
+.mm-lista .mm-lista { margin: 2px 0 4px; padding-left: 16px; border-left: 1px solid #e2e8f0; }
+.mm-lista__item { display: flex; align-items: baseline; gap: 8px; width: 100%; padding: 5px 8px; border-radius: 8px; text-align: left; font-size: 13.5px; color: #1f2433; background: transparent; }
+button.mm-lista__item { cursor: pointer; }
+button.mm-lista__item:hover { background: #f5f3ff; }
+button.mm-lista__item:focus-visible { outline: 2px solid #7c5cc4; outline-offset: -2px; }
+.mm-lista__item span[data-situacao='descartado'] { text-decoration: line-through; opacity: .6; }
+.mm-lista__item em { flex-shrink: 0; font-size: 11px; font-style: normal; font-weight: 600; color: #15803d; }
+.mm-lista__item em[data-situacao='descartado'] { color: #b45309; }
+.mm-lista__tema { font-size: 14px; font-weight: 700; color: #141726; }
+.mm-atalhos { display: grid; gap: 4px; margin-top: 8px; }
+.mm-atalhos div { display: flex; justify-content: space-between; gap: 12px; align-items: center; font-size: 13px; color: #1f2433; }
+.mm-atalhos kbd { padding: 2px 7px; border-radius: 6px; border: 1px solid #e2e8f0; background: #f8fafc; font-family: inherit; font-size: 12px; font-weight: 600; }
+.mm-atalhos dd { text-align: right; }

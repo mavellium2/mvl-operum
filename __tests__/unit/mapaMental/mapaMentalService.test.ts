@@ -15,7 +15,7 @@ vi.mock('@/services/mapaVersaoService', () => versoes)
 vi.mock('@/lib/prisma', () => ({ default: db }))
 vi.mock('@/services/authz', () => authz)
 import { arvoreNova } from '@/lib/mapaMental/arvore'
-import { concluirGeracao, fontesDoMapa, iniciarGeracao, listarFontes, prepararAcaoRamo, salvarMapa } from '@/services/mapaMentalService'
+import { concluirGeracao, duplicarMapa, fontesDoMapa, importarMapa, iniciarGeracao, listarFontes, prepararAcaoRamo, salvarMapa } from '@/services/mapaMentalService'
 
 const s = { userId: 'u', tenantId: 't', role: 'MEMBER' }
 const provedor = { id: 'anthropic', modelo: 'claude', async *gerarTexto() { yield '' } }
@@ -117,6 +117,29 @@ describe('mapaMentalService — edição e ações no ramo', () => {
     db.mapaMental.findFirst.mockResolvedValueOnce({ fontes: [...r.fontes, { ref: 'F3', id: 'ata:sumiu', tipo: 'ATA', titulo: 'Ata 9', hash: 'x' }, { ref: 'F4', id: 'doc:CHARTER', tipo: 'CHARTER', titulo: 'Termo de Abertura (v0.9)' }] })
     db.ata.findMany.mockResolvedValueOnce([{ id: 'a1', numero: 2, data: new Date('2026-11-10T12:00:00Z'), assuntosTratados: 'Mudou tudo', decisoesTomadas: null, observacoes: null, acoes: [] }])
     expect((await fontesDoMapa(s, 'p', 'm1')).map(f => f.situacao)).toEqual(['igual', 'alterada', 'removida', 'alterada'])
+  })
+
+  it('importa um Markdown sem citações e recusa texto sem tópicos', async () => {
+    await expect(importarMapa(s, 'p', '# Plano\n## Fase [F1]\n- Tarefa\n')).resolves.toEqual({ mapaId: 'm1' })
+    expect(db.mapaMental.create.mock.calls[0][0].data).toMatchObject({ titulo: 'Plano', situacao: 'PRONTO', provedor: 'importado', fontes: [], markdown: '# Plano\n## Fase\n### Tarefa\n' })
+    await expect(importarMapa(s, 'p', '# Só o tema')).rejects.toThrow(/não tem tópicos/)
+    expect(authz.exigirPermissao).toHaveBeenCalledWith(s, 'p', 'documentos:editar')
+  })
+
+  it('duplica com triagem e estilo, sem o vínculo com a EAP', async () => {
+    const base = arvoreNova('# R\n## A\n')
+    const arvore = { ...base, filhos: [{ ...base.filhos[0], situacao: 'aceito', eap: { noId: 'w', em: 'x' } }] }
+    db.mapaMental.findFirst.mockResolvedValueOnce({ markdown: '', arvore, titulo: 'R', provedor: 'fake', modelo: '', fontes: [], opcoes: {} })
+    await duplicarMapa(s, 'p', 'm0')
+    const dados = db.mapaMental.create.mock.calls[0][0].data
+    expect(dados.titulo).toBe('R (cópia)')
+    expect(dados.arvore.filhos[0]).toMatchObject({ situacao: 'aceito' })
+    expect(dados.arvore.filhos[0]).not.toHaveProperty('eap')
+  })
+
+  it('o idioma pedido vai para a IA', async () => {
+    const r = await iniciarGeracao(s, 'p', { fontes: [], detalhe: 'medio', estrutura: 'livre', instrucoes: 'Horta', idioma: 'en' }, provedor)
+    expect(r.pedidoIa.mensagens[0].content).toContain('Idioma do mapa: inglês.')
   })
 
   it('versão antiga dá conflito 409, sem sobrescrever; árvore inválida é recusada', async () => {

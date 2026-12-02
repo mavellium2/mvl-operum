@@ -19,6 +19,7 @@ const corpo = z.object({
   instrucoes: z.string().max(4000).optional(),
   /** Conexão de IA escolhida no seletor de modelo; vazio = padrão. */
   conexaoId: z.string().max(64).optional(),
+  idioma: z.enum(['pt-BR', 'en', 'es', 'fr', 'de', 'it']).optional(),
 })
 
 /** Evento da geração em NDJSON (uma linha JSON por evento). */

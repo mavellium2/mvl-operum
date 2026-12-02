@@ -8,11 +8,11 @@ import GlassPopover from '@/components/ui/GlassPopover'
 import OpcoesMultiplas from '@/components/ui/OpcoesMultiplas'
 import Select from '@/components/ui/Select'
 import { FieldGroup, Textarea } from '@/components/ui/Field'
-import { DETALHES, ESTRUTURAS, type Detalhe, type Estrutura } from '@/lib/mapaMental/prompt'
+import { DETALHES, ESTRUTURAS, IDIOMAS, type Detalhe, type Estrutura, type Idioma } from '@/lib/mapaMental/prompt'
 import type { FonteDisponivel } from '@/services/mapaMentalService'
 import type { OpcaoModeloIa } from '@/services/iaConfigService'
 
-export interface PedidoNovoMapa { fontes: string[]; detalhe: Detalhe; estrutura: Estrutura; instrucoes?: string; conexaoId?: string }
+export interface PedidoNovoMapa { fontes: string[]; detalhe: Detalhe; estrutura: Estrutura; instrucoes?: string; conexaoId?: string; idioma?: Idioma }
 
 const EXEMPLO_PEDIDO = `Personagem: você é um gerente de projetos experiente.
 Ação: liste as tarefas necessárias para entregar o aplicativo da horta comunitária.
@@ -42,6 +42,7 @@ export default function FormNovoMapa({ fontes, modelos = [], gerando, onGerar }:
   const [detalhe, setDetalhe] = useState<Detalhe>('medio')
   const [estrutura, setEstrutura] = useState<Estrutura>('livre')
   const [pedido, setPedido] = useState('')
+  const [idioma, setIdioma] = useState<Idioma>('pt-BR')
   const [conexaoId, setConexaoId] = useState(() => (modelos.find(m => m.padrao) ?? modelos[0])?.id ?? '')
   const [docsAberto, setDocsAberto] = useState(false)
   const botaoDocs = useRef<HTMLButtonElement>(null)
@@ -50,7 +51,7 @@ export default function FormNovoMapa({ fontes, modelos = [], gerando, onGerar }:
   const pode = !gerando && (!!pedido.trim() || selecionadas.length > 0)
   const enviar = () => {
     if (!pode) return
-    onGerar({ fontes: selecionadas, detalhe, estrutura, instrucoes: pedido.trim() || undefined, ...(conexaoId ? { conexaoId } : {}) })
+    onGerar({ fontes: selecionadas, detalhe, estrutura, instrucoes: pedido.trim() || undefined, ...(conexaoId ? { conexaoId } : {}), ...(idioma !== 'pt-BR' ? { idioma } : {}) })
   }
   const grupos = [...fontes.reduce((m, f) => m.set(f.grupo, [...(m.get(f.grupo) ?? []), f]), new Map<string, FonteDisponivel[]>())]
 
@@ -115,6 +116,11 @@ export default function FormNovoMapa({ fontes, modelos = [], gerando, onGerar }:
             <Select compact searchable={false} ariaLabel="Nível de detalhe" value={detalhe} disabled={gerando}
               onChange={v => { if (v) setDetalhe(v as Detalhe) }}
               options={(Object.keys(DETALHES) as Detalhe[]).map(v => ({ value: v, label: DETALHES[v] }))} />
+          </div>
+          <div className="mm-pilula-select" title="Idioma do mapa">
+            <Select compact searchable={false} ariaLabel="Idioma do mapa" value={idioma} disabled={gerando}
+              onChange={v => { if (v) setIdioma(v as Idioma) }}
+              options={(Object.keys(IDIOMAS) as Idioma[]).map(v => ({ value: v, label: IDIOMAS[v] }))} />
           </div>
           <span className="flex-1" />
           {modelos.length > 1 && (

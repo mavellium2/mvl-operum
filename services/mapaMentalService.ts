@@ -5,7 +5,7 @@ import prisma from '@/lib/prisma'
 import { Prisma } from '@/lib/generated/prisma'
 import { exigirPermissao, type SessaoAuthz } from '@/services/authz'
 import { htmlParaTexto, jsonParaTexto, montarTextoDasFontes } from '@/lib/mapaMental/fontesTexto'
-import { montarPromptRamo, montarPromptSistema, montarPromptSistemaMapa, montarPromptSistemaRamo, montarPromptUsuario, type AcaoRamo, type Detalhe, type Estrutura, type Idioma } from '@/lib/mapaMental/prompt'
+import { IDIOMAS, montarPromptRamo, montarPromptSistema, montarPromptSistemaMapa, montarPromptSistemaRamo, montarPromptUsuario, type AcaoRamo, type Detalhe, type Estrutura, type Idioma } from '@/lib/mapaMental/prompt'
 import { markdownParaArvore, type NoMapa } from '@/lib/mapaMental/markdown'
 import { arvoreParaMarkdown, ramoParaLista } from '@/lib/mapaMental/edicao'
 import { arvoreDoRegistro, arvoreNova, validarArvore } from '@/lib/mapaMental/arvore'
@@ -195,6 +195,44 @@ export async function fontesDoMapa(s: SessaoAuthz, projectId: string, mapaId: st
   })
 }
 
+/** Cria um mapa pronto a partir de uma árvore (importação e cópia). */
+async function criarPronto(s: SessaoAuthz, projectId: string, arvore: NoMapa, dados: { provedor: string; modelo: string; fontes: FonteUsada[]; opcoes: object }) {
+  const markdown = arvoreParaMarkdown(arvore)
+  if (markdown.length > LIMITE_MARKDOWN) throw new MapaMentalError('O mapa ficou grande demais.')
+  const mapa = await prisma.mapaMental.create({
+    data: {
+      tenantId: s.tenantId, projectId, criadoPorId: s.userId, titulo: arvore.texto.slice(0, 300), markdown,
+      arvore: arvore as unknown as object, situacao: 'PRONTO', provedor: dados.provedor, modelo: dados.modelo,
+      fontes: dados.fontes as unknown as object, opcoes: dados.opcoes,
+    },
+    select: { id: true },
+  })
+  await comHistorico(() => registrarVersao({ tenantId: s.tenantId, mapaId: mapa.id, arvore, autorId: s.userId, origem: 'original' }))
+  return { mapaId: mapa.id }
+}
+
+/** Importa um Markdown em lista ou títulos (ex.: um mapa exportado). As citações não vêm junto. */
+export async function importarMapa(s: SessaoAuthz, projectId: string, markdown: string) {
+  await exigirGeracao(s, projectId)
+  const semCitacoes = (n: NoMapa): NoMapa => ({ ...n, refs: [], filhos: n.filhos.map(semCitacoes) })
+  let arvore: NoMapa
+  try { arvore = validarArvore(semCitacoes(arvoreNova(markdown.slice(0, LIMITE_MARKDOWN), 'Mapa importado'))) }
+  catch { throw new MapaMentalError('Não foi possível ler o arquivo como mapa mental.') }
+  if (!arvore.filhos.length) throw new MapaMentalError('O arquivo não tem tópicos. Use títulos (#, ##) ou listas (- item).')
+  return criarPronto(s, projectId, arvore, { provedor: 'importado', modelo: '', fontes: [], opcoes: { detalhe: 'medio', estrutura: 'livre' } })
+}
+
+/** Cópia de um mapa: mantém estilo e triagem; não mantém o vínculo com a EAP. */
+export async function duplicarMapa(s: SessaoAuthz, projectId: string, mapaId: string) {
+  await exigirGeracao(s, projectId)
+  const m = await prisma.mapaMental.findFirst({ where: { id: mapaId, projectId, tenantId: s.tenantId, deletedAt: null } })
+  if (!m) throw new MapaMentalError('Mapa mental não encontrado.', 404)
+  const semEap = (n: NoMapa): NoMapa => { const { eap: _eap, ...resto } = n; return { ...resto, filhos: n.filhos.map(semEap) } }
+  const original = arvoreDoRegistro(m.markdown, m.arvore, m.titulo)
+  const copia = { ...semEap(original), texto: `${original.texto.slice(0, 280)} (cópia)` }
+  return criarPronto(s, projectId, copia, { provedor: m.provedor, modelo: m.modelo, fontes: m.fontes as unknown as FonteUsada[], opcoes: m.opcoes as object })
+}
+
 export async function excluirMapa(s: SessaoAuthz, projectId: string, mapaId: string) {
   await exigirGeracao(s, projectId)
   const { count } = await prisma.mapaMental.updateMany({ where: { id: mapaId, projectId, tenantId: s.tenantId, deletedAt: null }, data: { deletedAt: new Date() } })
@@ -208,6 +246,8 @@ export interface PedidoGeracao {
   instrucoes?: string
   /** Conexão de IA usada (para as ações do mapa reaproveitarem). */
   conexaoId?: string
+  /** Idioma do mapa gerado; ausente = português. */
+  idioma?: Idioma
 }
 
 /** Uma geração por usuário por vez; uma geração parada há mais de 10 min não bloqueia. */
@@ -236,7 +276,7 @@ export async function iniciarGeracao(s: SessaoAuthz, projectId: string, pedido: 
   const mapa = await prisma.mapaMental.create({
     data: {
       tenantId: s.tenantId, projectId, titulo: projeto.name.slice(0, 300), criadoPorId: s.userId,
-      fontes: usadas as unknown as object, opcoes: { detalhe: pedido.detalhe, estrutura: pedido.estrutura, instrucoes: pedido.instrucoes?.trim() || undefined, conexaoId: pedido.conexaoId || undefined },
+      fontes: usadas as unknown as object, opcoes: { detalhe: pedido.detalhe, estrutura: pedido.estrutura, instrucoes: pedido.instrucoes?.trim() || undefined, conexaoId: pedido.conexaoId || undefined, idioma: pedido.idioma },
       provedor: provedor.id, modelo: provedor.modelo,
     },
     select: { id: true },
@@ -247,7 +287,7 @@ export async function iniciarGeracao(s: SessaoAuthz, projectId: string, pedido: 
     fontes: usadas,
     pedidoIa: {
       sistema: montarPromptSistema(),
-      mensagens: [{ role: 'user' as const, content: montarPromptUsuario({ nomeProjeto: projeto.name, textoFontes: texto, detalhe: pedido.detalhe, estrutura: pedido.estrutura, instrucoes: pedido.instrucoes }) }],
+      mensagens: [{ role: 'user' as const, content: montarPromptUsuario({ nomeProjeto: projeto.name, textoFontes: texto, detalhe: pedido.detalhe, estrutura: pedido.estrutura, instrucoes: pedido.instrucoes, idioma: pedido.idioma && IDIOMAS[pedido.idioma].toLowerCase() }) }],
       temperatura: 0.3,
     },
   }

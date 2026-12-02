@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
-import { Ban, Bold, Check, CloudUpload, Network, CircleCheck, CornerDownRight, Languages, ListPlus, ListTree, MessageSquareText, Pencil, Plus, Redo2, RefreshCw, Shrink, Sparkles, Square, Trash2, TriangleAlert, Undo2, Palette } from 'lucide-react'
+import { Ban, Bold, Check, CloudUpload, Network, CircleCheck, CornerDownRight, Languages, ListPlus, ListTree, MessageSquarePlus, MessageSquareText, Pencil, Plus, Redo2, RefreshCw, Shrink, Sparkles, Square, Trash2, TriangleAlert, Undo2, Palette } from 'lucide-react'
 import GlassButton from '@/components/ui/GlassButton'
 import { useToast } from '@/components/ui/Toast'
 import { semQueda } from './semQueda'
@@ -18,6 +18,7 @@ import { LIMITE_MOTIVO } from '@/lib/mapaMental/decisoes'
 import ConfirmDialog from '@/components/ui/ConfirmDialog'
 import { Textarea } from '@/components/ui/Field'
 import ResumoTriagemPainel from './ResumoTriagemPainel'
+import { filtrarTriagem, type FiltroTriagem } from '@/lib/mapaMental/filtros'
 import FontesDoMapa from './FontesDoMapa'
 import {
   adicionarFilho, adicionarIrmao, anexarFilhos, arvoreParaMarkdown, buscar, definirDestaque, definirSituacao, definirVisual, editarTexto, idPosicional,
@@ -70,7 +71,7 @@ function carimbar(no: NoMapa, carimbos: Record<string, Decisao>): NoMapa {
   return { ...no, filhos, ...(decisao ? { decisao } : {}) }
 }
 
-export default function MapaMentalEditor({ projetoId, mapaId, arvoreInicial, versaoInicial, titulosFontes, provedor, onTituloAlterado, onRecarregar, cabecalho, telaCheia, aviso, podeLevarEap = false }: {
+export default function MapaMentalEditor({ projetoId, mapaId, arvoreInicial, versaoInicial, titulosFontes, provedor, onTituloAlterado, onRecarregar, cabecalho, telaCheia, aviso, onDuplicar, podeLevarEap = false }: {
   projetoId: string
   mapaId: string
   /** Árvore com ids estáveis, como veio do servidor. */
@@ -84,6 +85,8 @@ export default function MapaMentalEditor({ projetoId, mapaId, arvoreInicial, ver
   onRecarregar?: () => void
   /** Início da barra do topo (seletor de mapas). */
   cabecalho?: ReactNode
+  /** Cria uma cópia deste mapa e a abre. */
+  onDuplicar?: () => void
   /** Tela cheia, oferecida no menu "⋯". */
   telaCheia?: TelaCheia
   aviso?: string
@@ -114,7 +117,8 @@ export default function MapaMentalEditor({ projetoId, mapaId, arvoreInicial, ver
   const serializada = useMemo(() => JSON.stringify(arvore), [arvore])
   const [ocultarDescartados, setOcultarDescartados] = useState(false)
   const triagem = useMemo(() => resumoTriagem(arvore), [arvore])
-  const visivel = useMemo(() => (ocultarDescartados ? semDescartados(arvore) : arvore), [arvore, ocultarDescartados])
+  const [filtro, setFiltro] = useState<FiltroTriagem>('tudo')
+  const visivel = useMemo(() => filtrarTriagem(ocultarDescartados ? semDescartados(arvore) : arvore, filtro), [arvore, ocultarDescartados, filtro])
 
   /** Tópico esperando o motivo do descarte. */
   const [descartando, setDescartando] = useState<string | null>(null)
@@ -139,6 +143,16 @@ export default function MapaMentalEditor({ projetoId, mapaId, arvoreInicial, ver
     setDescartando(null)
     setCarimbos(c => semChave(c, id))
     aplicar(a => definirSituacao(a, id, 'descartado', motivo))
+  }
+  /** Motivo (opcional) de um tópico que já tem decisão. */
+  const [anotando, setAnotando] = useState<string | null>(null)
+  const confirmarAnotacao = () => {
+    const id = anotando
+    const situacao = id ? buscar(arvore, id)?.situacao : undefined
+    setAnotando(null)
+    if (!id || !situacao || !motivo.trim()) return
+    setCarimbos(c => semChave(c, id))
+    aplicar(a => definirSituacao(a, id, situacao, motivo))
   }
   const pendente = serializada !== salvo
   const salvamento: Salvamento = enviando ? 'salvando' : falha ?? (pendente ? 'pendente' : 'salvo')
@@ -352,6 +366,7 @@ export default function MapaMentalEditor({ projetoId, mapaId, arvoreInicial, ver
         {!raiz && <span className="mm-barra__divisor" aria-hidden="true" />}
         {!raiz && botaoTriagem(no, 'aceito')}
         {!raiz && botaoTriagem(no, 'descartado')}
+        {!raiz && no.situacao && botao('Anotar o motivo da decisão', MessageSquarePlus, () => { setMotivo(buscar(arvore, no.id)?.motivo ?? ''); setAnotando(no.id) })}
         {!raiz && <span className="mm-barra__divisor" aria-hidden="true" />}
         {!raiz && botao('Excluir tópico (Delete)', Trash2, () => excluir(no.id))}
       </>
@@ -380,11 +395,11 @@ export default function MapaMentalEditor({ projetoId, mapaId, arvoreInicial, ver
           </span>
         ) : aviso ? <span role="status" className="mm-topo__aviso">{aviso}</span> : null}
         <span className="flex-1" />
-        <SeloTriagem triagem={triagem} ocultar={ocultarDescartados} onOcultar={setOcultarDescartados} onResumo={() => setResumoAberto(true)} />
+        <SeloTriagem triagem={triagem} ocultar={ocultarDescartados} onOcultar={setOcultarDescartados} filtro={filtro} onFiltro={setFiltro} onResumo={() => setResumoAberto(true)} />
         <GlassButton ref={botaoFormato} variant="ghost" className="glass-button--small" aria-expanded={formato} onClick={() => setFormato(v => !v)} title="Estrutura, estilo, cores e fonte do mapa">
           <Palette size={14} aria-hidden="true" /> Formato
         </GlassButton>
-        <MenuMapa arvore={arvore} telaCheia={telaCheia} onFontes={Object.keys(titulosFontes).length ? () => setFontesAbertas([]) : undefined} onHistorico={() => setHistorico(versao.current)}
+        <MenuMapa arvore={arvore} telaCheia={telaCheia} onDuplicar={onDuplicar} onIr={setSelecionado} onFontes={Object.keys(titulosFontes).length ? () => setFontesAbertas([]) : undefined} onHistorico={() => setHistorico(versao.current)}
           historicoIndisponivel={ia || salvamento !== 'salvo' ? 'Aguarde o salvamento do mapa' : undefined} />
         {podeLevarEap && (
           <GlassButton variant="primary" className="glass-button--small mm-principal" disabled={!!ia || salvamento !== 'salvo' || !arvore.filhos.length}
@@ -401,6 +416,11 @@ export default function MapaMentalEditor({ projetoId, mapaId, arvoreInicial, ver
           onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && motivo.trim()) { e.preventDefault(); confirmarDescarte() } }} />
       </ConfirmDialog>
       {fontesAbertas && <FontesDoMapa projetoId={projetoId} mapaId={mapaId} arvore={arvore} destaque={fontesAbertas} onFechar={() => setFontesAbertas(null)} />}
+      <ConfirmDialog isOpen={anotando !== null} onClose={() => setAnotando(null)} onConfirm={confirmarAnotacao} confirmLabel="Salvar motivo" cancelAutoFocus={false}
+        confirmDisabled={!motivo.trim()} title="Motivo da decisão" message={`"${(anotando && buscar(arvore, anotando)?.texto) || ''}"`}>
+        <Textarea autoFocus aria-label="Motivo da decisão" placeholder="Por que a equipe decidiu assim?" maxLength={LIMITE_MOTIVO} rows={3} value={motivo} onChange={e => setMotivo(e.target.value)}
+          onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && motivo.trim()) { e.preventDefault(); confirmarAnotacao() } }} />
+      </ConfirmDialog>
       {historico && <HistoricoVersoes projetoId={projetoId} mapaId={mapaId} versaoMapa={historico} onFechar={() => setHistorico(null)} onRestaurado={() => { setHistorico(null); onRecarregar?.() }} />}
       {formato && <PainelFormato estilo={estiloDoMapa(arvore)} desabilitado={!!ia} onChange={parte => aplicar(a => definirVisual(a, parte))} onFechar={() => { setFormato(false); botaoFormato.current?.focus() }} />}
       {levando && <LevarParaEap projetoId={projetoId} mapaId={mapaId} onFechar={() => setLevando(false)} onLevado={() => onRecarregar?.()} />}

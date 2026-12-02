@@ -7,6 +7,14 @@ As versões até 1.6.0 foram reconstruídas retroativamente a partir do históri
 1.0.0 marca a entrada em produção na arquitetura de microsserviços, e cada marco de
 funcionalidade depois disso é uma versão MINOR.
 
+## [1.68.0] — 2026-12-02
+
+- **Mapa mental, apresentar:** **⋯ → Apresentar** mostra o mapa em tela cheia: a visão geral e depois um ramo por vez, com setas, espaço ou passador de slides. O que foi descartado não aparece.
+- **Mapa mental, importar e duplicar:** **Importar Markdown** (na lista de mapas) cria um mapa de um arquivo em títulos ou listas, como o exportado pelo Operum. **⋯ → Duplicar mapa** cria uma cópia com o estilo e a triagem, sem o vínculo com a EAP.
+- **Mapa mental, idioma:** o novo mapa permite escolher o idioma já na geração (português, inglês, espanhol, francês, alemão ou italiano).
+- **Mapa mental, lista e atalhos:** **⋯ → Ver em lista** mostra os tópicos em ordem de leitura e leva ao escolhido; **⋯ → Atalhos do teclado** lista os atalhos.
+- **Mapa mental, triagem:** no selo da análise dá para mostrar **Só o que entra** ou **Falta analisar**; tópicos com decisão ganham **Anotar o motivo**, também para os que entram.
+
 ## [1.67.1] — 2026-12-03
 
 - **Segurança, imagens:** o deploy da 1.67.0 foi barrado pelo Trivy. As imagens dos sete serviços deixam de carregar o pnpm baixado pelo corepack durante o build (e o `tar` vulnerável embutido nele), e todas as imagens atualizam o BusyBox do Alpine (CVE-2026-140044). Nenhuma exceção nova no scanner; o código da aplicação não muda.

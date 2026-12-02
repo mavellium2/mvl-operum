@@ -414,6 +414,8 @@ Fase 4 do SDD anterior. A caixa embaixo do mapa hoje só **altera** o mapa. Pass
 
 ## 16. E11 — Acabamentos
 
+> **Implementado na 1.68.0:** busca (1.67.0), recolher e expandir, idioma na geração, apresentação, importar Markdown, duplicar, visão em lista e atalhos na tela; também os filtros e o motivo opcional da E3.
+
 Busca dentro do mapa (destaca e navega), recolher ou expandir tudo e até um nível, escolher o
 **idioma** na geração (hoje português), cores e ícones por tópico, **modo apresentação** (percorre
 os ramos em tela cheia), importar Markdown (reabrir um arquivo exportado), duplicar um mapa,

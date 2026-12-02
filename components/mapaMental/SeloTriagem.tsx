@@ -5,10 +5,19 @@ import { FileText } from 'lucide-react'
 import GlassButton from '@/components/ui/GlassButton'
 import GlassPopover from '@/components/ui/GlassPopover'
 import Switch from '@/components/ui/Switch'
+import GlassSegmentedControl from '@/components/ui/GlassSegmentedControl'
+import { FILTROS, type FiltroTriagem } from '@/lib/mapaMental/filtros'
 import type { ResumoTriagem } from '@/lib/mapaMental/edicao'
 
 /** Triagem da equipe resumida num selo; o detalhe e "ocultar descartados" abrem ao clicar. */
-export default function SeloTriagem({ triagem, ocultar, onOcultar, onResumo }: { triagem: ResumoTriagem; ocultar: boolean; onOcultar: (v: boolean) => void; onResumo?: () => void }) {
+export default function SeloTriagem({ triagem, ocultar, onOcultar, filtro = 'tudo', onFiltro, onResumo }: {
+  triagem: ResumoTriagem
+  ocultar: boolean
+  onOcultar: (v: boolean) => void
+  filtro?: FiltroTriagem
+  onFiltro?: (f: FiltroTriagem) => void
+  onResumo?: () => void
+}) {
   const [aberto, setAberto] = useState(false)
   const gatilho = useRef<HTMLButtonElement>(null)
   const analisados = triagem.aceitos + triagem.descartados
@@ -35,6 +44,7 @@ export default function SeloTriagem({ triagem, ocultar, onOcultar, onResumo }: {
           <p className="text-sm font-semibold text-slate-800">{analisados} de {triagem.total} tópicos analisados</p>
           <span role="progressbar" aria-label="Tópicos analisados pela equipe" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(parte(analisados))}>{barra}</span>
           <p className="text-xs text-slate-500">{triagem.aceitos} {triagem.aceitos === 1 ? 'entra' : 'entram'} no projeto · {triagem.descartados} {triagem.descartados === 1 ? 'descartado' : 'descartados'}. Clique num tópico e use M (entra) ou D (descartar); a marca de um ramo vale para o que está abaixo.</p>
+          {onFiltro && <GlassSegmentedControl variant="compact" className="!mb-0" label="Mostrar no mapa" value={filtro} onChange={onFiltro} options={(Object.keys(FILTROS) as FiltroTriagem[]).map(v => ({ value: v, label: FILTROS[v] }))} />}
           <Switch label="Ocultar descartados" checked={ocultar} disabled={!triagem.descartados && !ocultar} onCheckedChange={onOcultar} />
           {onResumo && <GlassButton variant="ghost" className="glass-button--small" onClick={() => { setAberto(false); onResumo() }}><FileText size={14} aria-hidden="true" /> Resumo e motivos</GlassButton>}
         </div>

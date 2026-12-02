@@ -12,13 +12,15 @@ import SeloTriagem from './SeloTriagem'
 import MenuMapa from './MenuMapa'
 import HistoricoVersoes from './HistoricoVersoes'
 import ResumoTriagemPainel from './ResumoTriagemPainel'
+import ImportarMapa from './ImportarMapa'
+import { filtrarTriagem, type FiltroTriagem } from '@/lib/mapaMental/filtros'
 import FontesDoMapa from './FontesDoMapa'
 import { resumoTriagem, semDescartados } from '@/lib/mapaMental/edicao'
 import MapaMentalCanvas from './MapaMentalCanvas'
 import MapaMentalEditor from './MapaMentalEditor'
 import FormNovoMapa, { type PedidoNovoMapa } from './FormNovoMapa'
 import { markdownParaArvore, type NoMapa } from '@/lib/mapaMental/markdown'
-import { excluirMapaMentalAction, listarMapasMentaisAction, obterMapaMentalAction } from '@/app/actions/mapaMental'
+import { excluirMapaMentalAction, listarMapasMentaisAction, obterMapaMentalAction, importarMapaAction, duplicarMapaAction } from '@/app/actions/mapaMental'
 import type { FonteDisponivel, FonteUsada, MapaMentalResumo } from '@/services/mapaMentalService'
 import type { OpcaoModeloIa } from '@/services/iaConfigService'
 import type { EventoGeracao } from '@/app/api/projetos/[projetoId]/mapas-mentais/route'
@@ -138,8 +140,25 @@ export default function MapaMentalTela({ projetoId, fontes, mapasIniciais, podeG
   }
 
   // Durante a geração, o mapa vem do texto que chega; depois, da árvore gravada (com estilo e triagem).
+  const importar = async (markdown: string) => {
+    const r = await semQueda(importarMapaAction(projetoId, markdown))
+    if (!('mapaId' in r) || !r.mapaId) { toast(('error' in r && r.error) || 'Erro ao importar o mapa', 'error'); return }
+    await atualizarLista()
+    await abrir(r.mapaId)
+    toast('Mapa importado.', 'success')
+  }
+  const duplicar = async (id: string) => {
+    const r = await semQueda(duplicarMapaAction(projetoId, id))
+    if (!('mapaId' in r) || !r.mapaId) { toast(('error' in r && r.error) || 'Erro ao duplicar o mapa', 'error'); return }
+    await atualizarLista()
+    await abrir(r.mapaId)
+    toast('Cópia criada.', 'success')
+  }
+  const botaoImportar = (className: string) => podeGerar ? <ImportarMapa variant="ghost" className={className} disabled={gerando} onTexto={t => void importar(t)} onErro={m => toast(m, 'error')} /> : null
+
   const raiz = useMemo(() => aberto ? (!gerando && aberto.arvore) || markdownParaArvore(aberto.markdown, gerando ? 'Lendo as fontes…' : 'Mapa mental') : null, [aberto, gerando])
   const [ocultarDescartados, setOcultarDescartados] = useState(false)
+  const [filtro, setFiltro] = useState<FiltroTriagem>('tudo')
   const [painelLeitura, setPainelLeitura] = useState<'historico' | 'resumo' | 'fontes' | null>(null)
   const [fontesDestaque, setFontesDestaque] = useState<string[]>([])
   const titulosFontes = useMemo(() => Object.fromEntries((aberto?.fontes ?? []).map(f => [f.ref, f.titulo])), [aberto?.fontes])
@@ -208,6 +227,7 @@ export default function MapaMentalTela({ projetoId, fontes, mapasIniciais, podeG
           mapas={mapas} atualId={modo === 'mapa' ? aberto?.id ?? null : null} bloqueado={gerando} podeCriar={podeCriar}
           onAbrir={id => void abrir(id)} onNovo={novoMapa} onExcluir={podeGerar ? excluir : undefined}
           onFechar={() => setHistoricoAberto(false)}
+          importar={botaoImportar('glass-button--small mb-2 justify-start')}
         />
       )}
       <div className="mm-tela__principal">
@@ -219,6 +239,7 @@ export default function MapaMentalTela({ projetoId, fontes, mapasIniciais, podeG
               <GlassButton variant="ghost" className="glass-button--small" onClick={() => void abrir(mapas[0].id)}><ArrowLeft size={14} aria-hidden="true" /> Voltar ao mapa</GlassButton>
             )}
             <span className="flex-1" />
+            {!historicoAberto && botaoImportar('glass-button--small')}
             {botaoFoco}
           </div>
           {!provedor ? (
@@ -249,6 +270,7 @@ export default function MapaMentalTela({ projetoId, fontes, mapasIniciais, podeG
           aviso={aviso_ || undefined}
           onTituloAlterado={titulo => setMapas(ms => ms.map(m => (m.id === aberto.id ? { ...m, titulo } : m)))}
           onRecarregar={() => void abrir(aberto.id!)}
+          onDuplicar={() => void duplicar(aberto.id!)}
         />
       ) : (
         <div className="mm-editor">
@@ -263,7 +285,7 @@ export default function MapaMentalTela({ projetoId, fontes, mapasIniciais, podeG
             <span className="flex-1" />
             {gerando || !aberto?.id ? botaoFoco : (
               <>
-                <SeloTriagem triagem={resumoTriagem(raiz)} ocultar={ocultarDescartados} onOcultar={setOcultarDescartados} onResumo={() => setPainelLeitura('resumo')} />
+                <SeloTriagem triagem={resumoTriagem(raiz)} ocultar={ocultarDescartados} onOcultar={setOcultarDescartados} filtro={filtro} onFiltro={setFiltro} onResumo={() => setPainelLeitura('resumo')} />
                 <MenuMapa arvore={raiz} telaCheia={{ ativa: foco, alternar: alternarFoco }} onHistorico={() => setPainelLeitura('historico')} onFontes={aberto.fontes.length ? () => { setFontesDestaque([]); setPainelLeitura('fontes') } : undefined} />
               </>
             )}
@@ -272,7 +294,7 @@ export default function MapaMentalTela({ projetoId, fontes, mapasIniciais, podeG
           {painelLeitura === 'resumo' && <ResumoTriagemPainel arvore={raiz} onFechar={() => setPainelLeitura(null)} />}
           {painelLeitura === 'historico' && aberto?.id && <HistoricoVersoes projetoId={projetoId} mapaId={aberto.id} versaoMapa={aberto.versao ?? ''} onFechar={() => setPainelLeitura(null)} onRestaurado={() => { setPainelLeitura(null); void abrir(aberto.id!) }} />}
           <div className="mm-area">
-            <MapaMentalCanvas key={aberto?.id ?? 'gerando'} recolherGrandes buscavel={!gerando} onVerFontes={!gerando && aberto?.id ? refs => { setFontesDestaque(refs); setPainelLeitura('fontes') } : undefined} raiz={ocultarDescartados ? semDescartados(raiz) : raiz} titulosFontes={titulosFontes} gerando={gerando} className="h-full" />
+            <MapaMentalCanvas key={aberto?.id ?? 'gerando'} recolherGrandes buscavel={!gerando} onVerFontes={!gerando && aberto?.id ? refs => { setFontesDestaque(refs); setPainelLeitura('fontes') } : undefined} raiz={filtrarTriagem(ocultarDescartados ? semDescartados(raiz) : raiz, filtro)} titulosFontes={titulosFontes} gerando={gerando} className="h-full" />
           </div>
         </div>
       )}
