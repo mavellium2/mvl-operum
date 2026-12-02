@@ -7,6 +7,13 @@ As versões até 1.6.0 foram reconstruídas retroativamente a partir do históri
 1.0.0 marca a entrada em produção na arquitetura de microsserviços, e cada marco de
 funcionalidade depois disso é uma versão MINOR.
 
+## [1.66.0] — 2026-12-02
+
+- **Mapa mental, levar para a EAP:** depois da triagem, o botão **Levar para a EAP** abre uma prévia com o que será criado e os códigos: os ramos principais viram fases (cada uma com sua sprint) e as folhas viram cards em "A Fazer". Dá para levar só o que a equipe marcou como "entra" ou também o que não foi analisado, tirar itens, escolher até que nível levar (o que passar vira checklist na descrição do card), reordenar as fases novas e escolher depois de qual fase existente entram. Só acrescenta: fases de mesmo nome são mescladas, nada é apagado, levar de novo não duplica, e a prévia avisa quando itens existentes mudam de código. Quem pode editar a EAP e criar cards vê o botão; a IA não participa. Tópicos já levados mostram a etiqueta **EAP**.
+- **Mapa mental, exportar:** botão **Exportar** com imagem (PNG), PDF (pela impressão do navegador), vetor (SVG), texto (Markdown) e arquivo do **Xmind**, com a opção de incluir os descartados e as citações. Tudo é gerado no navegador.
+- **Mapa mental, identificação dos tópicos:** cada tópico passa a ter um identificador que sobrevive a edições e às ações da IA, base para o vínculo com a EAP. Mapas antigos são convertidos no primeiro salvamento.
+- **Banco:** nova coluna `MapaMental.arvore` (migration `20261202090000_mapa_mental_arvore`).
+
 ## [1.65.0] — 2026-12-01
 
 - **Mapa mental com IA (fase 1):** nova tela "Mapa mental" no menu do projeto, na experiência do Mapify. O usuário escolhe as fontes (cadastro do projeto, Termo de Abertura, Declaração do Escopo, Canvas, Lições aprendidas, riscos e atas), a estrutura ("Base para EAP", "Visão geral do projeto" ou "Livre"), o nível de detalhe (Conciso, Médio, Detalhado) e uma instrução opcional. A IA lê as fontes e o mapa aparece na tela enquanto é gerado: tema no centro, ramos coloridos dos dois lados, citação da fonte em cada item, recolher e expandir ramos, zoom e arrasto. Os mapas ficam salvos no projeto. A IA não mexe na EAP: o mapa é a base para o usuário montá-la. Só documentos aprovados entram; Avaliação de R.H. e contatos de stakeholders nunca são enviados.

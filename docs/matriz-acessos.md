@@ -74,6 +74,7 @@ do token, com as mesmas permissões. Um token sem o escopo `write` só lê.
 | Editar o realizado das próprias linhas ("Elaborado por") | `planilha:realizado-proprio` | Sim | Sim | Sim | Sim | Não |
 | Editar o realizado de todas as linhas | `planilha:realizado-todos` | Sim | Sim | Não | Não | Não |
 | Gerenciar funções e departamentos do projeto | `cadastros:gerenciar` | Sim | Sim | Não | Não | Não |
+| Levar o mapa mental para a EAP (1.66.0) | `projeto:editar`, `planilha:orcado`, `planilha:realizado-todos`, `quadro:cards` e `documentos:editar` | Sim | Sim | Não | Não | Não |
 
 Notas:
 

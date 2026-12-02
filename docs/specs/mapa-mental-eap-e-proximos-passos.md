@@ -1,6 +1,7 @@
 # SDD — Mapa mental: levar para a EAP, exportação e próximos passos
 
-> **Status:** rascunho para trabalharmos depois. Nada deste documento está implementado.
+> **Status:** E0, E1 e E2 implementados na 1.66.0 (02/12/2026, ADR-119), com D1, D2, D3 e D8
+> decididos conforme a recomendação. E3 a E11 continuam como propostas.
 > Criado em 01/12/2026, com base na conversa de revisão do Mapa mental (1.65.0).
 >
 > **Depende de:** [`mapa-mental-ia.md`](mapa-mental-ia.md), fases 1, 2 e 3 (geração, conexões de IA,
@@ -91,6 +92,11 @@ texto, citações nem marcas de triagem; testes de round-trip (árvore ↔ Markd
 ---
 
 ## 5. E1 — Levar para a EAP
+
+> **Implementado (1.66.0).** Diferenças em relação ao texto abaixo: a prévia e a aplicação são
+> *server actions* (`previaEapMapaAction`, `levarMapaParaEapAction`), não rotas REST; a ordem
+> entre fases novas é ajustada com ↑↓ (sem arrastar); o ponto "VERIFICAR" da descrição do card
+> foi resolvido (a sincronização usa `properties.description` do nó).
 
 ### 5.1 O que é
 
@@ -211,6 +217,9 @@ mesmo tempo (a segunda recebe 409), e queda no meio (a transação desfaz tudo).
 ---
 
 ## 6. E2 — Exportação
+
+> **Implementado (1.66.0).** O PDF usa a impressão do navegador ("Salvar como PDF"), com a página
+> no tamanho do mapa. A reimportação de Markdown (E11) ainda não existe.
 
 | Formato | Como | Observações |
 |---|---|---|
