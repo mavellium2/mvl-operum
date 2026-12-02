@@ -43,6 +43,9 @@ const nextConfig: NextConfig = {
     },
   },
 
+  // Leitura de PDF no servidor (fontes do mapa mental): usado como pacote do Node, sem empacotar.
+  serverExternalPackages: ['pdfjs-dist'],
+
   // Enables standalone output for Docker — copies only necessary files.
   // Required for the production Dockerfile to work correctly.
   output: "standalone",

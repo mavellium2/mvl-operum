@@ -1514,6 +1514,18 @@ Ao substituir uma decisão, manter o texto histórico, alterar seu status e liga
 - **Referências:** `lib/mapaMental/decisoes.ts`, `services/mapaMentalService.ts`, `components/mapaMental/ResumoTriagemPainel.tsx`.
 - **Revisar quando:** entrarem comentários por tópico (E7) ou for exigida a trilha completa de decisões.
 
+## ADR-122 — Texto de PDF extraído no servidor, sob demanda, com cache no storage
+
+- **Data:** 2026-12-02.
+- **Status:** implementada (1.69.0), épico E5 do SDD `docs/specs/mapa-mental-eap-e-proximos-passos.md`.
+- **Contexto:** a equipe quer gerar o mapa a partir de pesquisas em PDF e de textos soltos.
+- **Escolha:** `pdfjs-dist` (dependência já existente) no processo do app, só para os PDFs escolhidos, com limites de 20 MB, 200 páginas, 150 mil caracteres e 30 s, sem executar conteúdo nem buscar recursos externos. O texto é guardado ao lado do arquivo no storage. Texto colado fica nas opções do mapa. PDFs nunca vêm marcados.
+- **Justificativa:** não acrescenta dependência, serviço nem migration; o arquivo é imutável, então o cache não envelhece. Pesquisas podem conter dados pessoais, por isso a escolha é explícita.
+- **Alternativas consideradas:** extrair no envio (rejeitada: processaria arquivos que nunca serão usados); tabela de textos no banco (rejeitada por ora: exige migration); OCR para digitalizados (fora de escopo); links da web como fonte (adiada por risco de SSRF, D10).
+- **Consequências:** a primeira geração com um PDF grande demora mais e usa memória do app; digitalizações sem texto são recusadas. O conteúdo escolhido é enviado ao provedor de IA configurado.
+- **Referências:** `services/textoArquivoService.ts`, `lib/pdf/extrairTexto.ts`, `services/mapaMentalService.ts`.
+- **Revisar quando:** houver fila de jobs para extração, pedido de OCR ou de outros formatos (DOCX).
+
 ## ADR-124 — Imagens finais dos serviços sem o pnpm do corepack
 
 - **Data:** 2026-12-03.

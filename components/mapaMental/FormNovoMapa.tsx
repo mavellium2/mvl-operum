@@ -2,17 +2,19 @@
 
 import './mapa-mental.css'
 import { useRef, useState, type KeyboardEvent } from 'react'
-import { ArrowUp, BrainCircuit, Compass, FileText, Network, ShieldAlert, Sparkles } from 'lucide-react'
+import { ArrowUp, BrainCircuit, ClipboardPaste, Compass, FileText, Network, ShieldAlert, Sparkles, Upload } from 'lucide-react'
 import GlassButton from '@/components/ui/GlassButton'
 import GlassPopover from '@/components/ui/GlassPopover'
 import OpcoesMultiplas from '@/components/ui/OpcoesMultiplas'
 import Select from '@/components/ui/Select'
-import { FieldGroup, Textarea } from '@/components/ui/Field'
+import { FieldGroup, Input, Textarea } from '@/components/ui/Field'
+import GlassCloseButton from '@/components/ui/GlassCloseButton'
+import FormActions, { FormBody } from '@/components/ui/FormActions'
 import { DETALHES, ESTRUTURAS, IDIOMAS, type Detalhe, type Estrutura, type Idioma } from '@/lib/mapaMental/prompt'
 import type { FonteDisponivel } from '@/services/mapaMentalService'
 import type { OpcaoModeloIa } from '@/services/iaConfigService'
 
-export interface PedidoNovoMapa { fontes: string[]; detalhe: Detalhe; estrutura: Estrutura; instrucoes?: string; conexaoId?: string; idioma?: Idioma }
+export interface PedidoNovoMapa { fontes: string[]; detalhe: Detalhe; estrutura: Estrutura; instrucoes?: string; conexaoId?: string; idioma?: Idioma; textos?: { titulo: string; texto: string }[] }
 
 const EXEMPLO_PEDIDO = `Personagem: você é um gerente de projetos experiente.
 Ação: liste as tarefas necessárias para entregar o aplicativo da horta comunitária.
@@ -31,12 +33,14 @@ const SUGESTOES: { Icone: typeof Network; titulo: string; descricao: string; ped
     pedido: EXEMPLO_PEDIDO },
 ]
 
-export default function FormNovoMapa({ fontes, modelos = [], gerando, onGerar }: {
+export default function FormNovoMapa({ fontes, modelos = [], gerando, onGerar, onEnviarPdf }: {
   fontes: FonteDisponivel[]
   /** Conexões de IA da instituição: o seletor aparece quando há mais de uma. */
   modelos?: OpcaoModeloIa[]
   gerando: boolean
   onGerar: (pedido: PedidoNovoMapa) => void
+  /** Envia um PDF para Pesquisas e devolve o id da nova fonte; ausente = não pode enviar. */
+  onEnviarPdf?: (arquivo: File) => Promise<string | null>
 }) {
   const [selecionadas, setSelecionadas] = useState<string[]>([])
   const [detalhe, setDetalhe] = useState<Detalhe>('medio')
@@ -47,11 +51,24 @@ export default function FormNovoMapa({ fontes, modelos = [], gerando, onGerar }:
   const [docsAberto, setDocsAberto] = useState(false)
   const botaoDocs = useRef<HTMLButtonElement>(null)
   const campo = useRef<HTMLTextAreaElement>(null)
+  const [textos, setTextos] = useState<{ titulo: string; texto: string }[]>([])
+  const [colando, setColando] = useState(false)
+  const [rascunho, setRascunho] = useState({ titulo: '', texto: '' })
+  const botaoTexto = useRef<HTMLButtonElement>(null)
+  const arquivo = useRef<HTMLInputElement>(null)
+  const [enviandoPdf, setEnviandoPdf] = useState(false)
+  const totalColado = textos.reduce((n, t) => n + t.texto.length, 0)
+  const adicionarTexto = () => {
+    if (!rascunho.texto.trim()) return
+    setTextos(t => [...t, { titulo: rascunho.titulo.trim() || `Texto colado ${t.length + 1}`, texto: rascunho.texto.trim() }])
+    setRascunho({ titulo: '', texto: '' })
+    setColando(false)
+  }
 
-  const pode = !gerando && (!!pedido.trim() || selecionadas.length > 0)
+  const pode = !gerando && !enviandoPdf && (!!pedido.trim() || selecionadas.length > 0 || textos.length > 0)
   const enviar = () => {
     if (!pode) return
-    onGerar({ fontes: selecionadas, detalhe, estrutura, instrucoes: pedido.trim() || undefined, ...(conexaoId ? { conexaoId } : {}), ...(idioma !== 'pt-BR' ? { idioma } : {}) })
+    onGerar({ fontes: selecionadas, detalhe, estrutura, instrucoes: pedido.trim() || undefined, ...(conexaoId ? { conexaoId } : {}), ...(idioma !== 'pt-BR' ? { idioma } : {}), ...(textos.length ? { textos } : {}) })
   }
   const grupos = [...fontes.reduce((m, f) => m.set(f.grupo, [...(m.get(f.grupo) ?? []), f]), new Map<string, FonteDisponivel[]>())]
 
@@ -81,6 +98,17 @@ export default function FormNovoMapa({ fontes, modelos = [], gerando, onGerar }:
         </ul>
       </div>
 
+      {textos.length > 0 && (
+        <ul className="mm-colados" aria-label="Textos colados">
+          {textos.map((t, i) => (
+            <li key={`${i}-${t.titulo}`}>
+              <FileText size={13} aria-hidden="true" /><span>{t.titulo}</span><em>{t.texto.length.toLocaleString('pt-BR')} caracteres</em>
+              <GlassCloseButton label={`Remover "${t.titulo}"`} disabled={gerando} onClick={() => setTextos(atual => atual.filter((_, j) => j !== i))} />
+            </li>
+          ))}
+        </ul>
+      )}
+
       {/* Campo composto: a moldura, o foco e o hover vêm do FieldGroup (Field.css). */}
       <FieldGroup className="mm-composer" aria-disabled={gerando || undefined}>
         <label htmlFor="mm-pedido" className="sr-only">O que você quer mapear?</label>
@@ -100,12 +128,16 @@ export default function FormNovoMapa({ fontes, modelos = [], gerando, onGerar }:
           className="mm-composer__campo"
         />
         <div className="mm-composer__barra">
-          <GlassButton ref={botaoDocs} variant="custom" className="mm-pilula" disabled={gerando || !fontes.length}
+          <GlassButton ref={botaoDocs} variant="custom" className="mm-pilula" disabled={gerando || (!fontes.length && !onEnviarPdf)}
             aria-haspopup="dialog" aria-expanded={docsAberto} onClick={() => setDocsAberto(v => !v)}
             title={fontes.length ? 'Usar documentos do projeto como contexto' : 'O projeto ainda não tem documentos para a IA ler'}>
             <FileText size={14} aria-hidden="true" />
             Documentos
             {selecionadas.length > 0 && <span className="mm-pilula__contador">{selecionadas.length}</span>}
+          </GlassButton>
+          <GlassButton ref={botaoTexto} variant="custom" className="mm-pilula" disabled={gerando || textos.length >= 5} aria-haspopup="dialog" aria-expanded={colando} onClick={() => setColando(v => !v)} title="Usar um texto colado como fonte">
+            <ClipboardPaste size={14} aria-hidden="true" /> Colar texto
+            {textos.length > 0 && <span className="mm-pilula__contador">{textos.length}</span>}
           </GlassButton>
           <div className="mm-pilula-select" title="Como organizar o mapa">
             <Select compact searchable={false} ariaLabel="Organização do mapa" value={estrutura} disabled={gerando}
@@ -150,6 +182,42 @@ export default function FormNovoMapa({ fontes, modelos = [], gerando, onGerar }:
             valores={selecionadas.filter(id => itens.some(f => f.id === id))}
             onChange={marcadas => setSelecionadas(atual => [...atual.filter(id => !itens.some(f => f.id === id)), ...marcadas])} />
         ))}
+        {onEnviarPdf && (
+          <div className="mt-3 grid gap-1 border-t border-slate-200 pt-3">
+            <GlassButton variant="ghost" className="glass-button--small justify-self-start" disabled={enviandoPdf} onClick={() => arquivo.current?.click()}>
+              <Upload size={14} aria-hidden="true" /> {enviandoPdf ? 'Enviando o PDF…' : 'Enviar PDF'}
+            </GlassButton>
+            <p className="text-xs text-slate-500">O arquivo fica em Pesquisas. Até 20 MB, com texto (não digitalizado). O conteúdo vai para o provedor de IA.</p>
+          </div>
+        )}
+      </GlassPopover>
+
+      {/* Campo de arquivo nativo (escondido), fora do popover para o envio continuar se ele fechar. */}
+      {onEnviarPdf && <input ref={arquivo} type="file" accept="application/pdf,.pdf" className="sr-only" tabIndex={-1} aria-label="Arquivo PDF"
+        onChange={async e => {
+          const escolhido = e.target.files?.[0]
+          e.target.value = ''
+          if (!escolhido || enviandoPdf) return
+          setEnviandoPdf(true)
+          const id = await onEnviarPdf(escolhido)
+          setEnviandoPdf(false)
+          if (id) setSelecionadas(s => (s.includes(id) ? s : [...s, id]))
+        }} />}
+
+      <GlassPopover open={colando} onClose={() => setColando(false)} anchor={botaoTexto} label="Colar texto" layout="form">
+        {/* Sem <form>: este popover pertence ao formulário do novo mapa. */}
+        <div className="form-layout">
+          <FormBody>
+            <div className="grid gap-2">
+              <p className="text-xs text-slate-500">O texto vale só para este mapa; não vira documento do projeto.</p>
+              <Input aria-label="Nome do texto" placeholder="Nome (ex.: Entrevista com o cliente)" maxLength={120} value={rascunho.titulo} onChange={e => setRascunho(r => ({ ...r, titulo: e.target.value }))} />
+              <Textarea aria-label="Texto" placeholder="Cole o texto aqui…" rows={8} maxLength={Math.max(0, 100_000 - totalColado)} value={rascunho.texto} onChange={e => setRascunho(r => ({ ...r, texto: e.target.value }))} />
+            </div>
+          </FormBody>
+          <FormActions>
+            <GlassButton variant="primary" disabled={!rascunho.texto.trim()} onClick={adicionarTexto}>Adicionar texto</GlassButton>
+          </FormActions>
+        </div>
       </GlassPopover>
     </form>
   )

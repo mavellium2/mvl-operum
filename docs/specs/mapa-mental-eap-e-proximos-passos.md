@@ -46,7 +46,7 @@ confirmação explícita do usuário.
 | **E2** | **Exportação** (Markdown, PNG/SVG, PDF, Xmind) | Alto | M | — | 1.66.0 |
 | E3 | Triagem com rastro (quem, quando, motivo) | Médio-alto | P | E0 | 1.67.0 (implementado) |
 | E4 | Citações e fontes clicáveis | Médio-alto | M | E0 | 1.67.0 (implementado) |
-| E5 | Mais fontes: PDFs, arquivos, links, texto colado | Médio | G | — | 1.68.0 |
+| E5 | Mais fontes: PDFs, arquivos, links, texto colado | Médio | G | — | 1.69.0 (implementado, sem links) |
 | E6 | Versões e aprovação do mapa | Médio | M | E0 | 1.66.0 (implementado) |
 | E7 | Notas, comentários e atribuição por tópico | Médio | M | E0 | 1.69.0 |
 | E8 | MCP do mapa mental (+ fila de pedidos, opcional) | Médio (uso sem chave de API) | M | E0 | 1.69.0 |
@@ -276,6 +276,8 @@ Hoje a triagem é só uma marca. Com E0:
   sinalizada.
 
 ## 9. E5 — Mais fontes
+
+> **Implementado na 1.69.0** (ADR-122): PDFs de Pesquisas (com envio na própria tela) e texto colado. Fora: links da web (D10, adiado) e OCR.
 
 - **PDFs e arquivos do projeto** (`ArquivoProjeto`, categoria Pesquisas e uploads novos): extrair
   o texto **no servidor** (`pdfjs-dist` já é dependência) e guardar em cache (texto extraído por

@@ -1,5 +1,6 @@
 'use client'
 
+import { enviarArquivoDoProjeto } from '@/lib/enviarArquivoProjeto'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Download, Star, Upload } from 'lucide-react'
 import GlassButton from '@/components/ui/GlassButton'
@@ -35,20 +36,6 @@ export interface ArquivoDoProjeto {
 /** Envios ao mesmo tempo (o resto espera na fila, como no Drive). */
 const ENVIOS_SIMULTANEOS = 3
 
-/** Envia o arquivo direto ao storage pela URL assinada, com progresso; o sinal interrompe o envio. */
-function enviarParaStorage(url: string, arquivo: File, tipo: string, onProgresso: (p: number) => void, sinal: AbortSignal): Promise<void> {
-  return new Promise((ok, falha) => {
-    const xhr = new XMLHttpRequest()
-    xhr.open('PUT', url)
-    xhr.setRequestHeader('Content-Type', tipo)
-    xhr.upload.onprogress = e => { if (e.lengthComputable) onProgresso(Math.round((e.loaded / e.total) * 100)) }
-    xhr.onload = () => (xhr.status >= 200 && xhr.status < 300 ? ok() : falha(new Error(`Falha no envio (${xhr.status})`)))
-    xhr.onerror = () => falha(new Error('Falha de rede no envio'))
-    xhr.onabort = () => falha(new DOMException('Cancelado', 'AbortError'))
-    sinal.addEventListener('abort', () => xhr.abort(), { once: true })
-    xhr.send(arquivo)
-  })
-}
 
 /**
  * Tela de uma seção de arquivos do projeto (Fotos e Vídeos, Apresentação Final e
@@ -97,18 +84,7 @@ export default function ArquivosProjetoClient({ projetoId, categoria, iniciais }
     if (problema) { atualizar({ estado: 'erro', erro: problema }); return false }
     atualizar({ estado: 'enviando' })
     try {
-      const r = await fetchWithSession(`/api/projects/${projetoId}/arquivos/envio`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: controle.signal,
-        body: JSON.stringify({ categoria, nome: arquivo.name, tipo, tamanho: arquivo.size }),
-      })
-      if (!r.ok) throw new Error((await r.json().catch(() => ({})))?.error ?? 'Não foi possível iniciar o envio')
-      const { url, chave } = await r.json() as { url: string; chave: string }
-      await enviarParaStorage(url, arquivo, tipo, p => atualizar({ progresso: p }), controle.signal)
-      const reg = await fetchWithSession(`/api/projects/${projetoId}/arquivos`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: controle.signal,
-        body: JSON.stringify({ categoria, chave, nome: arquivo.name }),
-      })
-      if (!reg.ok) throw new Error((await reg.json().catch(() => ({})))?.error ?? 'Não foi possível registrar o arquivo')
+      await enviarArquivoDoProjeto(projetoId, categoria, arquivo, tipo, { sinal: controle.signal, aoProgredir: p => atualizar({ progresso: p }) })
       atualizar({ estado: 'concluido', progresso: 100 })
       return true
     } catch (e) {

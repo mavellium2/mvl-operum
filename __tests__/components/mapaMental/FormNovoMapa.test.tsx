@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import FormNovoMapa from '@/components/mapaMental/FormNovoMapa'
 
 const fontes = [
@@ -64,5 +64,30 @@ describe('FormNovoMapa — seletor de modelo (várias conexões de IA)', () => {
     fireEvent.change(screen.getByLabelText('O que você quer mapear?'), { target: { value: 'x' } })
     fireEvent.click(screen.getByRole('button', { name: 'Gerar mapa' }))
     expect(onGerar).toHaveBeenCalledWith(expect.objectContaining({ conexaoId: 'c1' }))
+  })
+})
+
+describe('FormNovoMapa — texto colado e PDF', () => {
+  it('o texto colado vira fonte, pode ser removido e libera a geração sem pedido', () => {
+    const onGerar = vi.fn()
+    render(<FormNovoMapa fontes={[]} gerando={false} onGerar={onGerar} />)
+    expect(screen.getByRole('button', { name: 'Gerar mapa' })).toBeDisabled()
+    fireEvent.click(screen.getByRole('button', { name: /Colar texto/ }))
+    fireEvent.change(screen.getByRole('textbox', { name: 'Texto' }), { target: { value: 'Notas da entrevista' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Adicionar texto' }))
+    expect(screen.getByRole('list', { name: 'Textos colados' })).toHaveTextContent('Texto colado 1')
+    fireEvent.click(screen.getByRole('button', { name: 'Gerar mapa' }))
+    expect(onGerar).toHaveBeenCalledWith(expect.objectContaining({ textos: [{ titulo: 'Texto colado 1', texto: 'Notas da entrevista' }] }))
+    fireEvent.click(screen.getByRole('button', { name: 'Remover "Texto colado 1"' }))
+    expect(screen.queryByRole('list', { name: 'Textos colados' })).not.toBeInTheDocument()
+  })
+
+  it('o PDF enviado já entra marcado como fonte', async () => {
+    const onGerar = vi.fn(), onEnviarPdf = vi.fn().mockResolvedValue('arquivo:novo')
+    render(<FormNovoMapa fontes={[]} gerando={false} onGerar={onGerar} onEnviarPdf={onEnviarPdf} />)
+    fireEvent.change(screen.getByLabelText('Arquivo PDF'), { target: { files: [new File(['%PDF'], 'a.pdf', { type: 'application/pdf' })] } })
+    await waitFor(() => expect(screen.getByRole('button', { name: /Documentos/ })).toHaveTextContent('1'))
+    fireEvent.click(screen.getByRole('button', { name: 'Gerar mapa' }))
+    expect(onGerar).toHaveBeenCalledWith(expect.objectContaining({ fontes: ['arquivo:novo'] }))
   })
 })

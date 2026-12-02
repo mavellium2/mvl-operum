@@ -56,6 +56,7 @@ export default function FontesDoMapa({ projetoId, mapaId, arvore, destaque = [],
                   </div>
                   {(f.situacao === 'alterada' || f.situacao === 'removida') && <span className="hv-selo" data-situacao={f.situacao === 'removida' ? 'REJECTED' : 'PENDING'}>{AVISO[f.situacao]}</span>}
                 </div>
+                {f.trecho && <details className="hv-trecho"><summary>Ver o texto colado</summary><p>{f.trecho}{f.trecho.length >= 2000 ? '…' : ''}</p></details>}
                 {endereco && <div className="hv-acoes"><Link href={endereco} target="_blank" className="hv-abrir"><ExternalLink size={13} aria-hidden="true" /> Abrir no Operum<span className="sr-only"> (nova aba): {f.titulo}</span></Link></div>}
               </li>
             )

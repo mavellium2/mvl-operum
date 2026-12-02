@@ -7,6 +7,11 @@ As versões até 1.6.0 foram reconstruídas retroativamente a partir do históri
 1.0.0 marca a entrada em produção na arquitetura de microsserviços, e cada marco de
 funcionalidade depois disso é uma versão MINOR.
 
+## [1.69.0] — 2026-12-02
+
+- **Mapa mental, PDFs como fonte:** os PDFs de **Pesquisas** aparecem em **Documentos** (nunca marcados por padrão), e **Enviar PDF** ali mesmo guarda o arquivo em Pesquisas e já o marca. O texto é lido no servidor, uma vez por arquivo. Limite de 20 MB e 200 páginas; PDF digitalizado (só imagem) ou com senha é recusado com aviso.
+- **Mapa mental, texto colado:** **Colar texto** usa até 5 textos avulsos (100 mil caracteres no total) como fonte daquele mapa, sem virar documento do projeto. Em **Fontes do mapa** dá para reler o que foi colado.
+
 ## [1.68.0] — 2026-12-02
 
 - **Mapa mental, apresentar:** **⋯ → Apresentar** mostra o mapa em tela cheia: a visão geral e depois um ramo por vez, com setas, espaço ou passador de slides. O que foi descartado não aparece.

@@ -312,3 +312,9 @@ button.mm-ref--fonte:focus-visible { outline: 2px solid #ad91d3; outline-offset:
   background: var(--ap-surface, #fff); border: 1px solid var(--ap-border, #e2e8f0); box-shadow: 0 14px 32px -20px #25395480; font-size: 13.5px; font-weight: 600; color: var(--ap-text, #1f2433); }
 .mm-apresentacao__barra span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
+/* Textos colados como fonte, acima da caixa do pedido. */
+.mm-colados { display: flex; flex-wrap: wrap; gap: 6px; width: 100%; max-width: 760px; padding: 0; list-style: none; }
+.mm-colados li { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; padding: 3px 4px 3px 10px; border-radius: 999px; font-size: 12.5px; color: var(--ap-text, #1f2433); background: var(--ap-surface, #fff); border: 1px solid var(--ap-border, #e2e8f0); }
+.mm-colados span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.mm-colados em { white-space: nowrap; font-style: normal; color: var(--ap-muted, #64748b); }
+

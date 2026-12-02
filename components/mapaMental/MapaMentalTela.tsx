@@ -12,6 +12,7 @@ import SeloTriagem from './SeloTriagem'
 import MenuMapa from './MenuMapa'
 import HistoricoVersoes from './HistoricoVersoes'
 import ResumoTriagemPainel from './ResumoTriagemPainel'
+import { enviarArquivoDoProjeto } from '@/lib/enviarArquivoProjeto'
 import ImportarMapa from './ImportarMapa'
 import { filtrarTriagem, type FiltroTriagem } from '@/lib/mapaMental/filtros'
 import FontesDoMapa from './FontesDoMapa'
@@ -140,6 +141,20 @@ export default function MapaMentalTela({ projetoId, fontes, mapasIniciais, podeG
   }
 
   // Durante a geração, o mapa vem do texto que chega; depois, da árvore gravada (com estilo e triagem).
+  const [enviadas, setEnviadas] = useState<FonteDisponivel[]>([])
+  const enviarPdf = async (arquivo: File): Promise<string | null> => {
+    if (arquivo.size > 20 * 1024 * 1024 || !/\.pdf$/i.test(arquivo.name)) { toast('Envie um PDF de até 20 MB.', 'error'); return null }
+    try {
+      const id = `arquivo:${await enviarArquivoDoProjeto(projetoId, 'PESQUISAS', arquivo, 'application/pdf')}`
+      setEnviadas(f => [...f, { id, tipo: 'ARQUIVO', grupo: 'PDFs de Pesquisas', titulo: arquivo.name, padrao: false, caracteres: 0, tamanho: arquivo.size }])
+      toast('PDF enviado para Pesquisas.', 'success')
+      return id
+    } catch (e) {
+      toast(e instanceof Error ? e.message : 'Não foi possível enviar o PDF.', 'error')
+      return null
+    }
+  }
+
   const importar = async (markdown: string) => {
     const r = await semQueda(importarMapaAction(projetoId, markdown))
     if (!('mapaId' in r) || !r.mapaId) { toast(('error' in r && r.error) || 'Erro ao importar o mapa', 'error'); return }
@@ -247,7 +262,7 @@ export default function MapaMentalTela({ projetoId, fontes, mapasIniciais, podeG
           ) : !podeGerar ? (
             <div className="grid flex-1 place-items-center"><EmptyState heading="Sem permissão para gerar mapas" subtext="Gerar mapas mentais exige a permissão de editar documentos do projeto." /></div>
           ) : (
-            <FormNovoMapa fontes={fontes} modelos={modelos} gerando={gerando} onGerar={p => void gerar(p)} />
+            <FormNovoMapa fontes={[...fontes, ...enviadas]} modelos={modelos} gerando={gerando} onGerar={p => void gerar(p)} onEnviarPdf={enviarPdf} />
           )}
         </div>
       ) : carregando || !raiz ? (

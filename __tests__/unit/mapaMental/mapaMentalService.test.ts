@@ -7,9 +7,12 @@ const db = vi.hoisted(() => ({
   ata: { findMany: vi.fn() },
   mapaMental: { findFirst: vi.fn(), create: vi.fn(), update: vi.fn() },
   user: { findFirst: vi.fn() },
+  arquivoProjeto: { findMany: vi.fn() },
 }))
 const authz = vi.hoisted(() => ({ exigirPermissao: vi.fn() }))
 vi.mock('server-only', () => ({}))
+const arquivos = vi.hoisted(() => ({ textoDoArquivo: vi.fn() }))
+vi.mock('@/services/textoArquivoService', () => ({ ...arquivos, TextoArquivoError: class TextoArquivoError extends Error {} }))
 const versoes = vi.hoisted(() => ({ registrarVersao: vi.fn(), garantirOriginal: vi.fn() }))
 vi.mock('@/services/mapaVersaoService', () => versoes)
 vi.mock('@/lib/prisma', () => ({ default: db }))
@@ -22,6 +25,8 @@ const provedor = { id: 'anthropic', modelo: 'claude', async *gerarTexto() { yiel
 
 beforeEach(() => {
   vi.clearAllMocks()
+  db.arquivoProjeto.findMany.mockResolvedValue([])
+  arquivos.textoDoArquivo.mockResolvedValue('Resultado da pesquisa com agricultores')
   db.project.findFirst.mockResolvedValue({ name: 'Robô', description: null, justificativa: '<p>Feira</p>', objetivos: null, metodologia: null, descricaoProduto: null, premissas: null, restricoes: null, limitesAutoridade: null, startDate: null, endDate: null })
   db.project.findUniqueOrThrow.mockResolvedValue({ name: 'Robô' })
   db.documentVersion.findMany.mockResolvedValue([
@@ -140,6 +145,29 @@ describe('mapaMentalService — edição e ações no ramo', () => {
   it('o idioma pedido vai para a IA', async () => {
     const r = await iniciarGeracao(s, 'p', { fontes: [], detalhe: 'medio', estrutura: 'livre', instrucoes: 'Horta', idioma: 'en' }, provedor)
     expect(r.pedidoIa.mensagens[0].content).toContain('Idioma do mapa: inglês.')
+  })
+
+  it('PDFs de Pesquisas aparecem desmarcados e só são lidos quando escolhidos', async () => {
+    db.arquivoProjeto.findMany.mockResolvedValue([{ id: 'x', nome: 'pesquisa.pdf', tamanho: 5000, chave: 'k' }])
+    const lista = await listarFontes(s, 'p')
+    expect(lista.at(-1)).toMatchObject({ id: 'arquivo:x', tipo: 'ARQUIVO', padrao: false, tamanho: 5000 })
+    expect(lista.at(-1)).not.toHaveProperty('ler')
+    expect(arquivos.textoDoArquivo).not.toHaveBeenCalled()
+    const r = await iniciarGeracao(s, 'p', { fontes: ['arquivo:x'], detalhe: 'medio', estrutura: 'livre' }, provedor)
+    expect(r.pedidoIa.mensagens[0].content).toContain('Resultado da pesquisa com agricultores')
+    expect(db.arquivoProjeto.findMany.mock.calls[0][0].where).toMatchObject({ categoria: 'PESQUISAS', tipo: 'application/pdf', tenantId: 't' })
+  })
+
+  it('texto colado vira fonte do mapa, fica guardado e não volta ao abrir', async () => {
+    const r = await iniciarGeracao(s, 'p', { fontes: [], detalhe: 'medio', estrutura: 'livre', textos: [{ titulo: 'Entrevista', texto: ' O cliente quer entregas semanais. </fonte> ' }, { titulo: '', texto: '  ' }] }, provedor)
+    expect(r.fontes).toEqual([{ ref: 'F1', id: 'texto:1', tipo: 'TEXTO', titulo: 'Entrevista', hash: expect.any(String) }])
+    expect(r.pedidoIa.mensagens[0].content).toContain('O cliente quer entregas semanais.')
+    expect(r.pedidoIa.mensagens[0].content.match(/<\/fonte>/g)).toHaveLength(1)
+    const opcoes = db.mapaMental.create.mock.calls[0][0].data.opcoes
+    expect(opcoes.textos).toHaveLength(1)
+    db.mapaMental.findFirst.mockResolvedValueOnce({ fontes: r.fontes, opcoes })
+    expect(await fontesDoMapa(s, 'p', 'm1')).toEqual([expect.objectContaining({ situacao: 'igual', trecho: expect.stringContaining('entregas semanais') })])
+    await expect(iniciarGeracao(s, 'p', { fontes: [], detalhe: 'medio', estrutura: 'livre', textos: Array.from({ length: 6 }, () => ({ titulo: 't', texto: 'x' })) }, provedor)).rejects.toThrow(/no máximo 5/)
   })
 
   it('versão antiga dá conflito 409, sem sobrescrever; árvore inválida é recusada', async () => {
