@@ -852,7 +852,33 @@ describe('PlanilhaCustosView — teclado como no Excel', () => {
     expect(celula('a1', 'horasOrcado')).toHaveFocus()
     celula('a1', 'dataRealizacao').focus()
     fireEvent.keyDown(celula('a1', 'dataRealizacao'), { key: 'Tab' })
-    expect(celula('a2', 'elaborador')).toHaveFocus()
+    expect(celula('a2', 'nome')).toHaveFocus()
+  })
+
+  it('clicar no nome edita na própria linha, sem abrir o painel; Enter confirma e desce', () => {
+    render(<ToastProvider><PlanilhaCustosView {...props} planilha={tres} canEditLinhas /></ToastProvider>)
+    fireEvent.click(screen.getByRole('button', { name: 'Renomear 1.1.1 Atividade 1' }))
+    expect(screen.queryByRole('region', { name: /Detalhes de/ })).toBeNull()
+    const campo = screen.getByRole('textbox', { name: 'Renomear 1.1.1' })
+    fireEvent.change(campo, { target: { value: 'Necessidade dos clientes' } })
+    fireEvent.keyDown(campo, { key: 'Enter' })
+    expect(screen.getByRole('button', { name: 'Renomear 1.1.1 Necessidade dos clientes' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Renomear 1.1.2 Atividade 2' })).toHaveFocus()
+  })
+
+  it('Esc na edição do nome descarta e devolve o foco ao nome', () => {
+    render(<ToastProvider><PlanilhaCustosView {...props} planilha={tres} canEditLinhas /></ToastProvider>)
+    fireEvent.click(screen.getByRole('button', { name: 'Renomear 1.1.1 Atividade 1' }))
+    const campo = screen.getByRole('textbox', { name: 'Renomear 1.1.1' })
+    fireEvent.change(campo, { target: { value: 'Outro' } })
+    fireEvent.keyDown(campo, { key: 'Escape' })
+    expect(screen.getByRole('button', { name: 'Renomear 1.1.1 Atividade 1' })).toHaveFocus()
+  })
+
+  it('sem permissão de mudar a EAP, clicar no nome continua abrindo os detalhes', () => {
+    renderizarGrade()
+    expect(screen.queryByRole('button', { name: 'Renomear 1.1.1 Atividade 1' })).toBeNull()
+    expect(celula('a1', 'nome')).toHaveTextContent('1.1.1 Atividade 1')
   })
 
   it('↓ desce e → só sai do campo com o texto todo selecionado ou o cursor no fim', () => {
