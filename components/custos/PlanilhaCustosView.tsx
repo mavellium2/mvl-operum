@@ -21,7 +21,7 @@ import Dica from '@/components/ui/Tooltip'
 import ElaboradoresSelect from './ElaboradoresSelect'
 import AcoesEmLotePlanilha from './AcoesEmLotePlanilha'
 import { CirculoSelecao } from '@/components/arquivos/ListaArquivos'
-import { CAMPO_DA_COLUNA, cursorNaBorda, focarControle, proximoControle } from '@/lib/planilhaTeclado'
+import { CAMPO_DA_COLUNA, focarControle, proximoControle } from '@/lib/planilhaTeclado'
 import ConfirmDialog from '@/components/ui/ConfirmDialog'
 import ExcluirFaseDialog from '@/components/projetos/ExcluirFaseDialog'
 import type { AtividadeDetalhe } from '@/components/custos/AtividadeDetalhesPainel'
@@ -489,9 +489,9 @@ export default function PlanilhaCustosView({
     } else if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && !ctrl && !e.altKey && !e.shiftKey) {
       ir(proximoControle(tabela, celula, e.key === 'ArrowUp' ? 'cima' : 'baixo'))
     } else if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && !ctrl && !e.altKey && !e.shiftKey) {
-      const direcao = e.key === 'ArrowLeft' ? 'esquerda' : 'direita'
-      if (input && !cursorNaBorda(input, direcao)) return
-      ir(proximoControle(tabela, celula, direcao))
+      // Dentro de um campo, ← → só movem o cursor; para trocar de célula, Tab.
+      if (input) return
+      ir(proximoControle(tabela, celula, e.key === 'ArrowLeft' ? 'esquerda' : 'direita'))
     } else if (e.key === 'F2' && input) {
       e.preventDefault()
       input.setSelectionRange(input.value.length, input.value.length)
@@ -875,7 +875,7 @@ export default function PlanilhaCustosView({
           >
             <Download className="h-4 w-4" />
           </a>
-          <Dica label="Campos com borda são editáveis. Valores calculados ficam em superfície mais discreta. Min, Horas e Dias realizados mostram o total já registrado. A edição ajusta o total da atividade sem alterar os registros de tempo do card. Clique no nome da atividade para editá-lo na linha. Teclado como no Excel: Enter desce (Shift+Enter sobe), Tab vai para a próxima célula, as setas andam entre células, Esc desfaz a célula, F2 edita sem apagar, Ctrl+D copia o valor de cima (com atividades selecionadas, copia a primeira para as outras), Ctrl+Z desfaz e Alt+↓ abre a lista de elaboradores ou o calendário." multiline>
+          <Dica label="Campos com borda são editáveis. Valores calculados ficam em superfície mais discreta. Min, Horas e Dias realizados mostram o total já registrado. A edição ajusta o total da atividade sem alterar os registros de tempo do card. Clique no nome da atividade para editá-lo na linha. Teclado como no Excel: Enter desce (Shift+Enter sobe), Tab vai para a próxima célula, ↑ ↓ mudam de linha (dentro de um campo, ← → movem o cursor), Esc desfaz a célula, F2 edita sem apagar, Ctrl+D copia o valor de cima (com atividades selecionadas, copia a primeira para as outras), Ctrl+Z desfaz e Alt+↓ abre a lista de elaboradores ou o calendário." multiline>
             <OperumButton variant="custom" type="button" aria-label="Como editar a planilha" className="planilha-help planilha-tool inline-flex items-center justify-center rounded-lg"><CircleHelp className="h-4 w-4 shrink-0" /></OperumButton>
           </Dica>
           </div>

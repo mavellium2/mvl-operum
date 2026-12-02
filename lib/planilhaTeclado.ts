@@ -52,15 +52,6 @@ export function proximoControle(tabela: HTMLElement, celula: HTMLElement, direca
   return null
 }
 
-/** Setas ← → só saem do campo com o cursor na borda do texto ou com o texto todo selecionado. */
-export function cursorNaBorda(input: HTMLInputElement, direcao: 'esquerda' | 'direita'): boolean {
-  const { selectionStart: ini, selectionEnd: fim, value } = input
-  if (ini === null || fim === null) return true
-  if (ini === 0 && fim === value.length) return true
-  if (ini !== fim) return false
-  return direcao === 'esquerda' ? ini === 0 : fim === value.length
-}
-
 export function focarControle(alvo: HTMLElement) {
   alvo.focus()
   alvo.scrollIntoView?.({ block: 'nearest', inline: 'nearest' })

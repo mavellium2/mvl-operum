@@ -881,19 +881,21 @@ describe('PlanilhaCustosView — teclado como no Excel', () => {
     expect(celula('a1', 'nome')).toHaveTextContent('1.1.1 Atividade 1')
   })
 
-  it('↓ desce e → só sai do campo com o texto todo selecionado ou o cursor no fim', () => {
+  it('↓ desce de linha; ← → dentro do campo nunca trocam de célula', () => {
     renderizarGrade()
     const min = celula('a1', 'minOrcado') as HTMLInputElement
     min.focus()
     fireEvent.keyDown(min, { key: 'ArrowDown' })
     expect(celula('a2', 'minOrcado')).toHaveFocus()
     const min2 = celula('a2', 'minOrcado') as HTMLInputElement
-    min2.setSelectionRange(0, 0)
+    for (const [pos, key] of [[0, 'ArrowLeft'], [min2.value.length, 'ArrowRight']] as const) {
+      min2.setSelectionRange(pos, pos)
+      expect(fireEvent.keyDown(min2, { key })).toBe(true)
+      expect(min2).toHaveFocus()
+    }
+    min2.select()
     fireEvent.keyDown(min2, { key: 'ArrowRight' })
     expect(min2).toHaveFocus()
-    min2.setSelectionRange(min2.value.length, min2.value.length)
-    fireEvent.keyDown(min2, { key: 'ArrowRight' })
-    expect(celula('a2', 'horasOrcado')).toHaveFocus()
   })
 
   it('Esc volta a célula ao valor de antes da edição', () => {
