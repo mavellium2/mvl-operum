@@ -881,21 +881,25 @@ describe('PlanilhaCustosView — teclado como no Excel', () => {
     expect(celula('a1', 'nome')).toHaveTextContent('1.1.1 Atividade 1')
   })
 
-  it('↓ desce de linha; ← → dentro do campo nunca trocam de célula', () => {
+  it('↓ desce de linha; ← → andam no texto e só trocam de célula com o cursor já na ponta', () => {
     renderizarGrade()
     const min = celula('a1', 'minOrcado') as HTMLInputElement
     min.focus()
     fireEvent.keyDown(min, { key: 'ArrowDown' })
     expect(celula('a2', 'minOrcado')).toHaveFocus()
-    const min2 = celula('a2', 'minOrcado') as HTMLInputElement
-    for (const [pos, key] of [[0, 'ArrowLeft'], [min2.value.length, 'ArrowRight']] as const) {
-      min2.setSelectionRange(pos, pos)
-      expect(fireEvent.keyDown(min2, { key })).toBe(true)
-      expect(min2).toHaveFocus()
-    }
-    min2.select()
-    fireEvent.keyDown(min2, { key: 'ArrowRight' })
-    expect(min2).toHaveFocus()
+    const atual = celula('a2', 'minOrcado') as HTMLInputElement
+    // Texto selecionado (como ao entrar no campo): a seta fica no campo, para ir à ponta.
+    atual.select()
+    expect(fireEvent.keyDown(atual, { key: 'ArrowRight' })).toBe(true)
+    expect(atual).toHaveFocus()
+    atual.setSelectionRange(1, 1)
+    fireEvent.keyDown(atual, { key: 'ArrowRight' })
+    expect(atual).toHaveFocus()
+    atual.setSelectionRange(atual.value.length, atual.value.length)
+    fireEvent.keyDown(atual, { key: 'ArrowRight', repeat: true })
+    expect(atual).toHaveFocus()
+    fireEvent.keyDown(atual, { key: 'ArrowRight' })
+    expect(celula('a2', 'horasOrcado')).toHaveFocus()
   })
 
   it('Esc volta a célula ao valor de antes da edição', () => {
