@@ -1,17 +1,19 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { ArrowUp, Languages, ListTree, RefreshCw, Shrink, Sparkles } from 'lucide-react'
+import { ArrowUp, Languages, ListTree, MessageCircleQuestion, RefreshCw, Shrink, Sparkles } from 'lucide-react'
 import GlassButton from '@/components/ui/GlassButton'
 import Select from '@/components/ui/Select'
 import { Input } from '@/components/ui/Field'
 import { IDIOMAS, type AcaoRamo, type Idioma } from '@/lib/mapaMental/prompt'
 
 /** Assistente embaixo do mapa: uma linha; as ações no mapa inteiro aparecem ao usar o campo. */
-export default function AssistenteMapa({ ocupado, onAcao, onPedido, pedido, onTexto }: {
+export default function AssistenteMapa({ ocupado, onAcao, onPedido, onPerguntar, pedido, onTexto }: {
   ocupado: boolean
   onAcao: (acao: AcaoRamo, extra?: { idioma?: Idioma }) => void
   onPedido: (texto: string) => void
+  /** Abre a conversa; o texto já escrito vai como pergunta. */
+  onPerguntar: () => void
   pedido: string
   onTexto: (texto: string) => void
 }) {
@@ -49,6 +51,7 @@ export default function AssistenteMapa({ ocupado, onAcao, onPedido, pedido, onTe
         <GlassButton variant="icon" className="h-9 w-9" aria-label="Ações no mapa inteiro" title="Mais conciso, detalhar, traduzir, regenerar" aria-expanded={acoes} disabled={ocupado} onClick={() => setAcoes(v => !v)}><Sparkles size={16} aria-hidden="true" /></GlassButton>
         <Input aria-label="Peça uma mudança no mapa" placeholder="Peça uma mudança no mapa…" maxLength={2000}
           value={pedido} onChange={e => onTexto(e.target.value)} onFocus={() => setAcoes(true)} disabled={ocupado} className="flex-1" />
+        <GlassButton variant="ghost" className="glass-button--small" title="Perguntar sobre o mapa, sem alterá-lo" onClick={() => { setAcoes(false); onPerguntar() }}><MessageCircleQuestion size={15} aria-hidden="true" /> Perguntar</GlassButton>
         <GlassButton type="submit" variant="primary" className="h-9 w-9 !p-0" aria-label="Enviar pedido" disabled={ocupado || !pedido.trim()}><ArrowUp size={16} aria-hidden="true" /></GlassButton>
       </div>
     </form>

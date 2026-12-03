@@ -1561,3 +1561,15 @@ Ao substituir uma decisão, manter o texto histórico, alterar seu status e liga
 - **Consequências:** renomear ou mover um tópico pelo MCP gera tópico novo; por isso a perda de anotações pede confirmação. O texto das fontes sai para o cliente que o usuário conectou.
 - **Referências:** `app/api/internal/mind-maps/`, `lib/rotaInternaMapas.ts`, `mcp-server/src/tools/mindMaps.ts`, `services/mapaMentalService.ts`.
 - **Revisar quando:** a fila de pedidos (D6) for decidida ou o limite de uso de IA for definido.
+
+## ADR-126 — Conversa do mapa por pessoa, com sugestões aplicadas no navegador
+
+- **Data:** 2026-12-03.
+- **Status:** implementada (1.72.0), épico E9 do SDD `docs/specs/mapa-mental-eap-e-proximos-passos.md`.
+- **Contexto:** a equipe quer perguntar sobre o mapa sem risco de alterá-lo e ver uma mudança antes de aceitá-la.
+- **Escolha:** conversa própria de cada pessoa em tabela separada, curta; sugestões em texto no fim da resposta, aplicadas só por clique pelo editor; pedido de mudança com prévia local. Perguntar exige `documentos:editar`.
+- **Justificativa:** a rota de perguntas não tem caminho de escrita no mapa; aplicar pelo editor reaproveita desfazer, conflito e histórico. A permissão acompanha quem já pode gastar a IA da instituição, enquanto o limite de uso não é decidido.
+- **Alternativas consideradas:** conversa compartilhada pela equipe (não escolhida: comentários por tópico já cobrem a discussão); chamada de ferramentas do provedor para sugestões (rejeitada: nem todo provedor suportado oferece); liberar perguntas para quem só visualiza (adiada até existir limite de uso).
+- **Consequências:** quem só visualiza não usa o chat. Resposta interrompida não é guardada. Um modelo que ignore o formato responde sem botões de sugestão.
+- **Referências:** `lib/mapaMental/chat.ts`, `services/mapaChatService.ts`, `components/mapaMental/ChatMapa.tsx`, `PreviaMudanca.tsx`.
+- **Revisar quando:** o limite de uso da IA for definido.

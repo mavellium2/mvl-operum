@@ -5,10 +5,7 @@ vi.mock('server-only', () => ({}))
 // Sem configuração de IA da instituição: vale a do ambiente (IA_PROVEDOR).
 vi.mock('@/lib/prisma', () => ({ default: { iaConexao: { findMany: async () => [] } } }))
 vi.mock('@/lib/dal', () => ({ verifySession: vi.fn().mockResolvedValue({ userId: 'u', tenantId: 't', role: 'ADMIN' }) }))
-vi.mock('@/services/mapaMentalService', () => {
-  class MapaMentalError extends Error { constructor(m: string, readonly status = 400) { super(m) } }
-  return { ...svc, MapaMentalError, LIMITE_MARKDOWN: 300_000 }
-})
+vi.mock('@/services/mapaMentalService', () => ({ ...svc, LIMITE_MARKDOWN: 300_000 }))
 vi.mock('@/services/authz', () => ({ SemPermissaoError: class extends Error {} }))
 import { POST } from '@/app/api/projetos/[projetoId]/mapas-mentais/[mapaId]/ramo/route'
 
@@ -34,7 +31,7 @@ describe('POST /api/projetos/:id/mapas-mentais/:mapaId/ramo', () => {
   it('valida ação e alvo; erro do serviço mantém o status', async () => {
     expect((await pedir({ markdown: '# R', alvo: '0.0', acao: 'apagar' })).status).toBe(400)
     expect((await pedir({ markdown: '# R', alvo: '1;drop', acao: 'resumir' })).status).toBe(400)
-    const { MapaMentalError } = await import('@/services/mapaMentalService')
+    const { MapaMentalError } = await import('@/services/mapaMentalErro')
     svc.prepararAcaoRamo.mockRejectedValueOnce(new MapaMentalError('O ramo escolhido não existe mais no mapa.'))
     const res = await pedir({ markdown: '# R', alvo: '0.3', acao: 'resumir' })
     expect(res.status).toBe(400)

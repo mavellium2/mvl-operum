@@ -429,6 +429,7 @@ model User {
   atasElaboradas        Ata[]         @relation("AtaElaboradoPor")
   mapasMentaisCriados   MapaMental[]  @relation("MapaMentalCriadoPor")
   comentariosDeMapa     MapaMentalComentario[] @relation("MapaMentalComentarioAutor")
+  mensagensDeMapa       MapaMentalMensagem[]   @relation("MapaMentalMensagemPessoa")
   arquivosEnviados      ArquivoProjeto[] @relation("ArquivoProjetoEnviadoPor")
   arquivosFavoritos     ArquivoProjetoFavorito[]
   atasAprovadas         Ata[]         @relation("AtaAprovadoPor")
@@ -1131,6 +1132,7 @@ model MapaMental {
   criadoPor User?   @relation("MapaMentalCriadoPor", fields: [criadoPorId], references: [id], onDelete: SetNull)
   versoes   MapaMentalVersao[]
   comentarios MapaMentalComentario[]
+  mensagens   MapaMentalMensagem[]
 
   @@index([tenantId, projectId, deletedAt, createdAt])
   @@index([criadoPorId, situacao])
@@ -1203,4 +1205,21 @@ model MapaMentalComentario {
   autor User?      @relation("MapaMentalComentarioAutor", fields: [autorId], references: [id], onDelete: SetNull)
 
   @@index([tenantId, mapaId, deletedAt])
+}
+
+/// Conversa do "Perguntar ao mapa" (E9): histórico curto, só de quem perguntou.
+model MapaMentalMensagem {
+  id        String   @id @default(cuid())
+  tenantId  String
+  mapaId    String
+  userId    String
+  /// user | assistant
+  papel     String   @db.VarChar(10)
+  texto     String   @db.Text
+  createdAt DateTime @default(now())
+
+  mapa   MapaMental @relation(fields: [mapaId], references: [id], onDelete: Cascade)
+  pessoa User       @relation("MapaMentalMensagemPessoa", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, mapaId, userId, createdAt])
 }

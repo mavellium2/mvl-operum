@@ -140,3 +140,21 @@ describe.skipIf(!testUrl)('mapa mental pelo MCP — PostgreSQL real', () => {
     await expect(atualizarMapaDeMarkdown(s, projectId, mapaId, { markdown: '# Estufa\n## Sensores', versao: mapa.versao, confirmarPerdas: true })).rejects.toMatchObject({ status: 409 })
   })
 })
+
+describe.skipIf(!testUrl)('conversa do mapa mental — PostgreSQL real', () => {
+  it('guarda a troca por pessoa, mantém o histórico curto e limpa', async () => {
+    const { conversaDoMapa, limparConversa, registrarTroca } = await import('@/services/mapaChatService')
+    const key = randomUUID()
+    const tenantId = (await prisma.tenant.create({ data: { name: key, subdomain: `chat-${key}` } })).id
+    const projectId = (await prisma.project.create({ data: { tenantId, name: 'C', departamentos: [] } })).id
+    const userId = (await prisma.user.create({ data: { tenantId, name: 'Admin', email: `${key}@chat.test`, passwordHash: 'x', role: 'admin' } })).id
+    const s = { userId, tenantId, role: 'admin' }
+    const m = await prisma.mapaMental.create({ data: { tenantId, projectId, titulo: 'C', markdown: '', arvore: arvoreNova('# C\n## A') as object, situacao: 'PRONTO', fontes: [], opcoes: {}, provedor: 'fake', modelo: '' } })
+    for (let i = 0; i < 22; i++) await registrarTroca(s, m.id, `p${i}`, `r${i}`)
+    const conversa = await conversaDoMapa(s, projectId, m.id)
+    expect(conversa).toHaveLength(40)
+    expect([conversa[0], conversa.at(-1)]).toEqual([{ papel: 'user', texto: 'p2' }, { papel: 'assistant', texto: 'r21' }])
+    await limparConversa(s, projectId, m.id)
+    expect(await conversaDoMapa(s, projectId, m.id)).toEqual([])
+  })
+})

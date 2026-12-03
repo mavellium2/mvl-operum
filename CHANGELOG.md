@@ -7,6 +7,12 @@ As versões até 1.6.0 foram reconstruídas retroativamente a partir do históri
 1.0.0 marca a entrada em produção na arquitetura de microsserviços, e cada marco de
 funcionalidade depois disso é uma versão MINOR.
 
+## [1.72.0] — 2026-12-03
+
+- **Perguntar ao mapa:** botão **Perguntar** embaixo do mapa abre uma conversa que responde com base no mapa e nas fontes, citando de onde veio. Perguntar nunca altera o mapa; cada sugestão entra só pelo **Adicionar ao mapa**, e dá para desfazer.
+- A conversa é de cada pessoa, por mapa, guarda as últimas 40 mensagens e pode ser limpa.
+- **Pedir mudança agora tem prévia:** o mapa mostra o resultado, com a lista do que entra e sai, e só muda ao clicar em **Aplicar**.
+
 ## [1.71.0] — 2026-12-03
 
 - **Mapa mental pelo MCP:** o assistente conectado ao Operum (Claude, ChatGPT etc.) lista e abre mapas, lê as fontes do projeto, cria e atualiza mapas e leva para a EAP com prévia e confirmação, sem precisar de chave de IA no Operum. Mapas gravados assim aparecem com **criado por MCP**.

@@ -161,9 +161,26 @@ describe('MapaMentalEditor — barra do assistente (mapa inteiro, como no Mapify
       const campo = screen.getByRole('textbox', { name: 'Peça uma mudança no mapa' })
       fireEvent.change(campo, { target: { value: 'separe por semestre' } })
       fireEvent.click(screen.getByRole('button', { name: 'Enviar pedido' }))
-      await waitFor(() => expect(screen.getByText('1º semestre')).toBeInTheDocument())
+      const previa = await screen.findByRole('region', { name: 'Prévia da mudança' })
       expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toMatchObject({ alvo: '0', acao: 'pedido', pedido: 'separe por semestre' })
-      await waitFor(() => expect(campo).toHaveValue(''))
+      expect(previa).toHaveTextContent('2 tópicos novos')
+      expect(screen.getByRole('button', { name: 'Desfazer (Ctrl+Z)' })).toBeDisabled()
+      fireEvent.click(screen.getByRole('button', { name: 'Aplicar' }))
+      expect(screen.getByRole('textbox', { name: 'Peça uma mudança no mapa' })).toHaveValue('')
+      expect(screen.getByRole('button', { name: 'Desfazer (Ctrl+Z)' })).toBeEnabled()
+    } finally { vi.unstubAllGlobals() }
+  })
+
+  it('descartar a prévia deixa o mapa como estava, com o pedido no campo', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(ndjson([{ t: 'texto', v: '# Robô\n## 1º semestre\n' }, { t: 'fim' }])))
+    try {
+      render(<MapaMentalEditor {...props} />)
+      fireEvent.change(screen.getByRole('textbox', { name: 'Peça uma mudança no mapa' }), { target: { value: 'separe' } })
+      fireEvent.click(screen.getByRole('button', { name: 'Enviar pedido' }))
+      fireEvent.click(await screen.findByRole('button', { name: 'Descartar' }))
+      expect(screen.queryByText('1º semestre')).not.toBeInTheDocument()
+      expect(screen.getByRole('textbox', { name: 'Peça uma mudança no mapa' })).toHaveValue('separe')
+      expect(screen.getByRole('button', { name: 'Desfazer (Ctrl+Z)' })).toBeDisabled()
     } finally { vi.unstubAllGlobals() }
   })
 })

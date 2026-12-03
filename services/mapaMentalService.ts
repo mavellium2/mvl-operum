@@ -520,6 +520,22 @@ function noPorPosicao(raiz: NoMapa, alvo: string): NoMapa[] {
   return trilha
 }
 
+/** As fontes usadas na geração do mapa, com as mesmas referências [Fn], como estão hoje. */
+export async function textoDasFontesDoMapa(s: SessaoAuthz, projectId: string, mapa: { fontes: unknown; opcoes: unknown }) {
+  const usadas = (mapa.fontes ?? []) as FonteUsada[]
+  const todas = usadas.length ? [...await carregarFontes(s, projectId), ...textosGravados(mapa.opcoes)] : []
+  const disponiveis: { ref: string; titulo: string; texto: string }[] = []
+  for (const u of usadas) {
+    const f = todas.find(x => x.id === u.id)
+    if (!f) continue
+    // Um PDF que não dá mais para ler não impede a ação no mapa.
+    const texto = f.ler ? await f.ler().catch(() => '') : f.texto
+    if (texto) disponiveis.push({ ref: u.ref, titulo: f.titulo, texto })
+  }
+  const { texto } = montarTextoDasFontes(disponiveis)
+  return { texto: texto || (usadas.length ? '(as fontes deste mapa não estão mais disponíveis)' : '') }
+}
+
 /**
  * Prepara uma ação de IA sobre um ramo (expandir, resumir, regenerar). O mapa vai como o
  * editor tem agora (inclusive sem salvar); `alvo` é o id posicional ("0.2.1") nesse Markdown.
@@ -538,17 +554,7 @@ export async function prepararAcaoRamo(s: SessaoAuthz, projectId: string, mapaId
   // Na raiz, as ações valem para o mapa inteiro e a resposta é o mapa completo (expandir na raiz cria ramos novos).
   const mapaInteiro = trilha.length === 1 && entrada.acao !== 'expandir'
 
-  const usadas = (mapa.fontes ?? []) as unknown as FonteUsada[]
-  const todas = usadas.length ? [...await carregarFontes(s, projectId), ...textosGravados(mapa.opcoes)] : []
-  const disponiveis: { ref: string; titulo: string; texto: string }[] = []
-  for (const u of usadas) {
-    const f = todas.find(x => x.id === u.id)
-    if (!f) continue
-    // Um PDF que não dá mais para ler não impede a ação no mapa.
-    const texto = f.ler ? await f.ler().catch(() => '') : f.texto
-    if (texto) disponiveis.push({ ref: u.ref, titulo: f.titulo, texto })
-  }
-  const { texto } = montarTextoDasFontes(disponiveis)
+  const { texto } = await textoDasFontesDoMapa(s, projectId, mapa)
   const opcoesMapa = mapa.opcoes as { instrucoes?: string; conexaoId?: string } | null
   const pedidoOriginal = opcoesMapa?.instrucoes
   return {
@@ -557,7 +563,7 @@ export async function prepararAcaoRamo(s: SessaoAuthz, projectId: string, mapaId
     sistema: mapaInteiro ? montarPromptSistemaMapa() : montarPromptSistemaRamo(),
     mensagens: [{ role: 'user' as const, content: montarPromptRamo({
       acao: entrada.acao, mapa: entrada.markdown, caminho: trilha.map(n => n.texto), ramo: ramoParaLista(trilha[trilha.length - 1]),
-      textoFontes: texto || (usadas.length ? '(as fontes deste mapa não estão mais disponíveis)' : ''),
+      textoFontes: texto,
       pedidoOriginal, idioma: entrada.idioma, pedido: entrada.pedido, mapaInteiro,
     }) }],
     temperatura: entrada.acao === 'regenerar' ? 0.6 : 0.3,

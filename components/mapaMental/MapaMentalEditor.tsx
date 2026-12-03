@@ -10,6 +10,11 @@ import MenuMapa, { type TelaCheia } from './MenuMapa'
 import SeloTriagem from './SeloTriagem'
 import AssistenteMapa from './AssistenteMapa'
 import LevarParaEap from './LevarParaEap'
+import ChatMapa from './ChatMapa'
+import PreviaMudanca from './PreviaMudanca'
+import { useChatMapa } from './useChatMapa'
+import { lugarDaSugestao, type Sugestao } from '@/lib/mapaMental/chat'
+import { compararArvores, semDiferencas } from '@/lib/mapaMental/diferencas'
 import HistoricoVersoes from './HistoricoVersoes'
 import PainelFormato, { CorDoTopico, TextoDoTopico } from './PainelFormato'
 import { estiloDoMapa } from '@/lib/mapaMental/estilo'
@@ -110,6 +115,18 @@ export default function MapaMentalEditor({ projetoId, mapaId, arvoreInicial, ver
   const [editando, setEditando] = useState<string | null>(null)
   const [ia, setIa] = useState<{ noId: string; acao: AcaoRamo; destacados: Set<string>; mapaInteiro: boolean } | null>(null)
   const [pedidoMudanca, setPedidoMudanca] = useState('')
+  /** Resultado de um pedido de mudança, à espera de "Aplicar" ou "Descartar". */
+  const [previa, setPrevia] = useState<{ base: NoMapa; nova: NoMapa } | null>(null)
+  const chat = useChatMapa(projetoId, mapaId)
+  const [conversa, setConversa] = useState(false)
+  const [pergunta, setPergunta] = useState('')
+  const travado = !!ia || !!previa
+  const diferencas = useMemo(() => (previa ? compararArvores(previa.base, previa.nova) : null), [previa])
+  const novosNaPrevia = useMemo(() => {
+    if (!previa) return undefined
+    const antes = ids(previa.base)
+    return new Set([...ids(previa.nova)].filter(id => !antes.has(id)))
+  }, [previa])
   const [levando, setLevando] = useState(false)
   const [formato, setFormato] = useState(false)
   const botaoFormato = useRef<HTMLButtonElement>(null)
@@ -175,6 +192,8 @@ export default function MapaMentalEditor({ projetoId, mapaId, arvoreInicial, ver
   const ultimoGrupo = useRef<string | null>(null)
   /** Aplica uma alteração sobre a árvore atual, com desfazer. */
   const aplicar = useCallback((transformar: (atual: NoMapa) => NoMapa, grupo?: string) => {
+    // Com uma prévia pendente, o mapa não muda: aplicar a prévia sobrescreveria a edição.
+    if (previa) return
     // Alterações seguidas do mesmo grupo (digitar uma nota) desfazem de uma vez.
     const continua = !!grupo && grupo === ultimoGrupo.current
     ultimoGrupo.current = grupo ?? null
@@ -182,19 +201,19 @@ export default function MapaMentalEditor({ projetoId, mapaId, arvoreInicial, ver
       const nova = transformar(e.arvore)
       return nova === e.arvore ? e : { arvore: nova, passado: continua ? e.passado : [...e.passado, e.arvore].slice(-LIMITE_HISTORICO), futuro: [] }
     })
-  }, [])
+  }, [previa])
 
   const desfazer = useCallback(() => {
-    if (ia) return
+    if (travado) return
     ultimoGrupo.current = null
     setEstado(e => e.passado.length ? { arvore: e.passado[e.passado.length - 1], passado: e.passado.slice(0, -1), futuro: [e.arvore, ...e.futuro] } : e)
-  }, [ia])
+  }, [travado])
 
   const refazer = useCallback(() => {
-    if (ia) return
+    if (travado) return
     ultimoGrupo.current = null
     setEstado(e => e.futuro.length ? { arvore: e.futuro[0], passado: [...e.passado, e.arvore].slice(-LIMITE_HISTORICO), futuro: e.futuro.slice(1) } : e)
-  }, [ia])
+  }, [travado])
 
   // Salvamento automático depois de uma pausa; edições feitas durante o envio ficam para o próximo.
   const salvar = useCallback(async (conteudo: string) => {
@@ -235,6 +254,7 @@ export default function MapaMentalEditor({ projetoId, mapaId, arvoreInicial, ver
     setSelecionado(id)
     setTopico(id)
     setFormato(false)
+    setConversa(false)
     void colab.recarregar()
   }
   /** Com o painel aberto, ele acompanha o tópico escolhido. */
@@ -259,7 +279,7 @@ export default function MapaMentalEditor({ projetoId, mapaId, arvoreInicial, ver
   }
 
   const acaoRamo = async (noId: string, acao: AcaoRamo, extra: { idioma?: Idioma; pedido?: string } = {}) => {
-    if (ia || !provedor) return
+    if (travado || !provedor) return
     const base = arvore
     const alvo = idPosicional(base, noId)
     const original = buscar(base, noId)
@@ -329,9 +349,12 @@ export default function MapaMentalEditor({ projetoId, mapaId, arvoreInicial, ver
       if (fim?.t === 'fim') {
         const final = montar(true)
         if (final === base) { setEstado(e => ({ ...e, arvore: base })); toast('A IA não devolveu tópicos para este ramo.', 'warning') }
-        else {
+        else if (acao === 'pedido') {
+          setEstado(e => ({ ...e, arvore: base }))
+          if (semDiferencas(compararArvores(base, final))) toast('A IA não propôs mudanças para este pedido.', 'warning')
+          else { setTopico(null); setFormato(false); setPrevia({ base, nova: final }) }
+        } else {
           setEstado(e => ({ arvore: final, passado: [...e.passado, base].slice(-LIMITE_HISTORICO), futuro: [] }))
-          if (acao === 'pedido') setPedidoMudanca('')
           toast(`${(mapaInteiro && ROTULO_MAPA[acao]) || ACOES_RAMO[acao]}: pronto. Use Desfazer (Ctrl+Z) para voltar.`, 'success')
         }
       } else {
@@ -348,11 +371,37 @@ export default function MapaMentalEditor({ projetoId, mapaId, arvoreInicial, ver
     }
   }
 
+  const aplicarPrevia = () => {
+    if (!previa) return
+    setEstado(e => ({ arvore: previa.nova, passado: [...e.passado, previa.base].slice(-LIMITE_HISTORICO), futuro: [] }))
+    setPrevia(null)
+    setPedidoMudanca('')
+    toast('Mudança aplicada. Use Desfazer (Ctrl+Z) para voltar.', 'success')
+  }
+
+  const abrirConversa = () => {
+    setTopico(null)
+    setFormato(false)
+    setConversa(true)
+    void chat.abrir()
+  }
+  const perguntar = (texto: string) => {
+    setPergunta('')
+    void chat.perguntar(texto, arvoreParaMarkdown(arvore)).then(ok => { if (!ok) setPergunta(atual => atual || texto) })
+  }
+  const adicionarSugestao = (sugestao: Sugestao) => {
+    const { pai: destino } = lugarDaSugestao(arvore, sugestao)
+    const novo: NoMapa = { id: novoId(), texto: sugestao.texto, refs: sugestao.refs.filter(r => titulosFontes[r]), filhos: [] }
+    aplicar(a => anexarFilhos(a, destino.id, [novo]))
+    setSelecionado(novo.id)
+  }
+
   const onTecla = (e: KeyboardEvent, no: NoPosicionado | null): boolean => {
     const mod = e.ctrlKey || e.metaKey
     if (mod && e.key.toLowerCase() === 'z') { if (e.shiftKey) refazer(); else desfazer(); return true }
     if (mod && e.key.toLowerCase() === 'y') { refazer(); return true }
     if (ia) return e.key === 'Escape' ? (cancelarIa.current?.abort(), true) : false
+    if (previa) return e.key === 'Escape' ? (setPrevia(null), true) : false
     if (!no) return false
     const marca = mod ? ({ b: 'negrito', i: 'italico', u: 'sublinhado' } as const)[e.key.toLowerCase() as 'b' | 'i' | 'u'] : undefined
     if (marca) { aplicar(a => definirDestaque(a, no.id, { [marca]: !buscar(a, no.id)?.[marca] })); return true }
@@ -374,7 +423,7 @@ export default function MapaMentalEditor({ projetoId, mapaId, arvoreInicial, ver
     const Icone = situacao === 'aceito' ? CircleCheck : Ban
     return (
       <GlassButton key={situacao} variant="icon" className={`h-8 w-8 mm-triar mm-triar--${situacao}`} aria-label={rotulo} title={marcado ? `${rotulo}: clique de novo para desmarcar` : rotulo}
-        aria-pressed={marcado} disabled={!!ia} onClick={() => triar(no.id, situacao)}>
+        aria-pressed={marcado} disabled={travado} onClick={() => triar(no.id, situacao)}>
         <Icone size={15} aria-hidden="true" />
       </GlassButton>
     )
@@ -382,7 +431,7 @@ export default function MapaMentalEditor({ projetoId, mapaId, arvoreInicial, ver
 
   const barra = (no: NoPosicionado) => {
     const raiz = no.nivel === 0
-    const bloqueado = !!ia
+    const bloqueado = travado
     const botao = (rotulo: string, Icone: typeof Plus, acao: () => void, desabilitado = bloqueado) => (
       <GlassButton key={rotulo} variant="icon" className="h-8 w-8" aria-label={rotulo} title={rotulo} disabled={desabilitado} onClick={acao}>
         <Icone size={15} aria-hidden="true" />
@@ -438,13 +487,13 @@ export default function MapaMentalEditor({ projetoId, mapaId, arvoreInicial, ver
           </GlassButton>
         )}
         <SeloTriagem triagem={triagem} ocultar={ocultarDescartados} onOcultar={setOcultarDescartados} filtro={filtro} onFiltro={setFiltro} onResumo={() => setResumoAberto(true)} />
-        <GlassButton ref={botaoFormato} variant="ghost" className="glass-button--small" aria-expanded={formato} onClick={() => { setTopico(null); setFormato(v => !v) }} title="Estrutura, estilo, cores e fonte do mapa">
+        <GlassButton ref={botaoFormato} variant="ghost" className="glass-button--small" aria-expanded={formato} disabled={!!previa} onClick={() => { setTopico(null); setConversa(false); setFormato(v => !v) }} title="Estrutura, estilo, cores e fonte do mapa">
           <Palette size={14} aria-hidden="true" /> Formato
         </GlassButton>
         <MenuMapa arvore={arvore} telaCheia={telaCheia} onDuplicar={onDuplicar} onIr={setSelecionado} onFontes={Object.keys(titulosFontes).length ? () => setFontesAbertas([]) : undefined} onHistorico={() => setHistorico(versao.current)}
-          historicoIndisponivel={ia || salvamento !== 'salvo' ? 'Aguarde o salvamento do mapa' : undefined} />
+          historicoIndisponivel={travado || salvamento !== 'salvo' ? 'Aguarde o salvamento do mapa' : undefined} />
         {podeLevarEap && (
-          <GlassButton variant="primary" className="glass-button--small mm-principal" disabled={!!ia || salvamento !== 'salvo' || !arvore.filhos.length}
+          <GlassButton variant="primary" className="glass-button--small mm-principal" disabled={travado || salvamento !== 'salvo' || !arvore.filhos.length}
             title={salvamento !== 'salvo' ? 'Aguarde o salvamento do mapa' : 'Criar na EAP o que a equipe aprovou (com prévia)'} onClick={() => setLevando(true)}>
             <Network size={14} aria-hidden="true" /> Levar para a EAP
           </GlassButton>
@@ -469,14 +518,18 @@ export default function MapaMentalEditor({ projetoId, mapaId, arvoreInicial, ver
       {topico && buscar(arvore, topico) && (
         <PainelTopico no={buscar(arvore, topico)!} colaboracao={colab.dados} podeComentar={idsSalvos.has(topico)}
           edicao={{
-            desabilitado: !!ia,
+            desabilitado: travado,
             onNota: nota => aplicar(a => definirNota(a, topico, nota), `nota:${topico}`),
             onResponsavel: r => aplicar(a => definirResponsavel(a, topico, r)),
           }}
           onComentar={(texto, mencionados) => colab.comentar(topico, texto, mencionados)} onExcluirComentario={colab.excluir} onFechar={() => setTopico(null)} />
       )}
+      {conversa && !topico && !formato && (
+        <ChatMapa chat={chat} arvore={arvore} titulosFontes={titulosFontes} bloqueado={travado} rascunho={pergunta} onRascunho={setPergunta}
+          onPerguntar={perguntar} onAdicionar={adicionarSugestao} onVerFontes={setFontesAbertas} onFechar={() => setConversa(false)} />
+      )}
       <MapaMentalCanvas
-        raiz={comCarimbos}
+        raiz={previa?.nova ?? comCarimbos}
         comentarios={colab.contagem}
         onAbrirTopico={abrirTopico}
         topicoAberto={topicoInicial}
@@ -485,25 +538,26 @@ export default function MapaMentalEditor({ projetoId, mapaId, arvoreInicial, ver
         onVerFontes={setFontesAbertas}
         titulosFontes={titulosFontes}
         className="h-full"
-        margens={formato || topico ? MARGENS_COM_PAINEL : MARGENS_EDITOR}
+        margens={formato || topico || conversa ? MARGENS_COM_PAINEL : MARGENS_EDITOR}
         edicao={{
           selecionado, onSelecionar: selecionar,
           editando, onEditar: setEditando,
           onConfirmarTexto: (id, texto) => aplicar(a => editarTexto(a, id, texto)),
           onSoltar: (id, destino) => aplicar(a => mover(a, id, destino)),
           onTecla, barra,
-          destacados: ia?.destacados,
-          bloqueado: !!ia,
+          destacados: ia?.destacados ?? novosNaPrevia,
+          bloqueado: travado,
         }}
       />
       <div className="mm-desfazer">
-        <GlassButton variant="icon" className="h-8 w-8" aria-label="Desfazer (Ctrl+Z)" title="Desfazer (Ctrl+Z)" disabled={!estado.passado.length || !!ia} onClick={desfazer}><Undo2 size={15} aria-hidden="true" /></GlassButton>
-        <GlassButton variant="icon" className="h-8 w-8" aria-label="Refazer (Ctrl+Shift+Z)" title="Refazer (Ctrl+Shift+Z)" disabled={!estado.futuro.length || !!ia} onClick={refazer}><Redo2 size={15} aria-hidden="true" /></GlassButton>
+        <GlassButton variant="icon" className="h-8 w-8" aria-label="Desfazer (Ctrl+Z)" title="Desfazer (Ctrl+Z)" disabled={!estado.passado.length || travado} onClick={desfazer}><Undo2 size={15} aria-hidden="true" /></GlassButton>
+        <GlassButton variant="icon" className="h-8 w-8" aria-label="Refazer (Ctrl+Shift+Z)" title="Refazer (Ctrl+Shift+Z)" disabled={!estado.futuro.length || travado} onClick={refazer}><Redo2 size={15} aria-hidden="true" /></GlassButton>
       </div>
-      {provedor && (
+      {previa && diferencas ? <PreviaMudanca diferencas={diferencas} onAplicar={aplicarPrevia} onDescartar={() => setPrevia(null)} /> : provedor && (
         <AssistenteMapa ocupado={!!ia} pedido={pedidoMudanca} onTexto={setPedidoMudanca}
           onAcao={(a, extra) => void acaoRamo(arvore.id, a, extra)}
-          onPedido={texto => void acaoRamo(arvore.id, 'pedido', { pedido: texto })} />
+          onPedido={texto => void acaoRamo(arvore.id, 'pedido', { pedido: texto })}
+          onPerguntar={() => { abrirConversa(); const texto = pedidoMudanca.trim(); if (texto) { setPedidoMudanca(''); perguntar(texto) } }} />
       )}
       </div>
     </div>

@@ -50,7 +50,7 @@ confirmação explícita do usuário.
 | E6 | Versões e aprovação do mapa | Médio | M | E0 | 1.66.0 (implementado) |
 | E7 | Notas, comentários e atribuição por tópico | Médio | M | E0 | 1.70.0 (implementado) |
 | E8 | MCP do mapa mental (+ fila de pedidos, opcional) | Médio (uso sem chave de API) | M | E0 | 1.71.0 (implementado, sem fila) |
-| E9 | Chat com o mapa (fase 4 do SDD anterior) | Médio | G | E4 | 1.70.0 |
+| E9 | Chat com o mapa (fase 4 do SDD anterior) | Médio | G | E4 | 1.72.0 (implementado) |
 | E10 | Qualidade e operação (E2E, desempenho, toque, custo, retentativa) | Alto (contínuo) | M | — | em paralelo |
 | E11 | Acabamentos (busca, recolher tudo, idioma, cores, apresentação) | Baixo-médio | P | — | quando sobrar |
 
@@ -369,6 +369,8 @@ limite de tamanho das fontes por chamada; toda escrita vai para a auditoria com 
 aparece na tela com o selo; atualizar com `versao` antiga retorna conflito.
 
 ## 13. E9 — Chat com o mapa
+
+> **Implementado na 1.72.0** (ADR-126). Diferença: em vez de dois modos no mesmo campo, **Perguntar** abre a conversa num painel com campo próprio.
 
 Fase 4 do SDD anterior. A caixa embaixo do mapa hoje só **altera** o mapa. Passa a ter dois modos:
 
