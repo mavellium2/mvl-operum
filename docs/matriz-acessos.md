@@ -81,6 +81,7 @@ do token, com as mesmas permissões. Um token sem o escopo `write` só lê.
 | Nota e responsável no tópico; excluir comentário de outra pessoa (1.70.0) | `documentos:editar` | Sim | Sim | Conforme `documentos:editar` | Não | Não |
 | Mapa mental pelo MCP, com escopo de escrita para gravar (1.71.0) | as mesmas da ação na tela | Sim | Conforme a permissão | Conforme a permissão | Conforme a permissão | Não |
 | Perguntar ao mapa; cada pessoa vê e limpa só a própria conversa (1.72.0) | `documentos:editar` | Sim | Sim | Conforme `documentos:editar` | Não | Não |
+| Usar página da web como fonte do mapa mental (1.73.0) | `documentos:editar` | Sim | Sim | Conforme `documentos:editar` | Não | Não |
 | Importar Markdown, duplicar mapa e enviar PDF como fonte (1.68.0 e 1.69.0) | `documentos:editar` | Sim | Sim | Conforme `documentos:editar` | Não | Não |
 
 Notas:

@@ -1436,6 +1436,10 @@ A atualização recebe o Markdown inteiro: `preservarIds` mantém id, anotaçõe
 
 O pedido de mudança do mapa não é mais aplicado direto: o editor guarda a prévia, bloqueia edições, desfazer e Levar para a EAP, e aplica ou descarta. As demais ações da IA continuam diretas, com desfazer.
 
+### Links da web como fonte do mapa (1.73.0)
+
+`POST /api/projetos/:projetoId/mapas-mentais` aceita `links` (até 5). Depois das permissões, `services/textoPaginaService.ts` lê cada página uma vez: `lib/web/baixarPagina.ts` baixa com proteção contra SSRF (só https na 443, sem credenciais, IP conferido no `lookup` da própria conexão e a cada um dos até 3 redirecionamentos, faixas privadas, de loopback, link-local e reservadas bloqueadas, `text/html`, XHTML ou texto puro, 2 MB inclusive descomprimido, 15 s, até 4 downloads simultâneos), e `lib/web/textoDaPagina.ts` extrai título e texto numa passada, até 60 mil caracteres. Falha em um link recusa o pedido antes de criar o mapa. O texto e o endereço ficam em `opcoes.textos` do mapa (fonte `LINK`), usados pelas ações e pelo chat sem nova leitura; sem migration. É a primeira saída de rede do app para um endereço escolhido pelo usuário.
+
 ### Assinatura manuscrita e ano da turma AMS
 
 Em Configurações → Assinatura (`/configuracoes/assinatura`), seção própria na navegação de configurações, `components/profile/SignatureUpload.tsx` abre sob demanda o editor cliente reutilizável `components/assinatura/SignatureEditor.tsx`. Signature Pad captura mouse/toque/caneta; PDF.js renderiza PDFs com worker local; React Image Crop seleciona a área. Imagens/PDFs são processados no navegador (entrada até 10 MB; PDF até 50 páginas; imagem até 16 milhões de pixels); o servidor continua recebendo apenas PNG/JPEG validados até 2 MB pelo fluxo existente de `uploadSignatureAction` → storage → perfil no auth-service. PDF não é armazenado nem enviado a serviço externo. Essa funcionalidade guarda a imagem da assinatura manuscrita, sem certificado digital.

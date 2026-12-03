@@ -91,3 +91,24 @@ describe('FormNovoMapa — texto colado e PDF', () => {
     expect(onGerar).toHaveBeenCalledWith(expect.objectContaining({ fontes: ['arquivo:novo'] }))
   })
 })
+
+describe('FormNovoMapa — links', () => {
+  it('o link vira fonte, ganha https quando falta e libera a geração', () => {
+    const onGerar = vi.fn()
+    render(<FormNovoMapa fontes={[]} gerando={false} onGerar={onGerar} />)
+    fireEvent.click(screen.getByRole('button', { name: /^Link/ }))
+    const campo = screen.getByRole('textbox', { name: 'Endereço da página' })
+    fireEvent.change(campo, { target: { value: 'ftp://exemplo.com' } })
+    expect(screen.getByRole('button', { name: 'Adicionar link' })).toBeDisabled()
+    fireEvent.change(campo, { target: { value: 'exemplo.com/horta' } })
+    fireEvent.keyDown(campo, { key: 'Enter' })
+    expect(screen.getByRole('list', { name: 'Links' })).toHaveTextContent('exemplo.com/horta')
+    fireEvent.click(screen.getByRole('button', { name: 'Gerar mapa' }))
+    expect(onGerar).toHaveBeenCalledWith(expect.objectContaining({ links: ['https://exemplo.com/horta'] }))
+  })
+  it('um pedido recusado volta preenchido', () => {
+    render(<FormNovoMapa fontes={[]} gerando={false} onGerar={vi.fn()} inicial={{ fontes: [], detalhe: 'medio', estrutura: 'livre', instrucoes: 'meu pedido', links: ['https://a.com/x'] }} />)
+    expect(screen.getByLabelText('O que você quer mapear?')).toHaveValue('meu pedido')
+    expect(screen.getByRole('list', { name: 'Links' })).toHaveTextContent('a.com/x')
+  })
+})

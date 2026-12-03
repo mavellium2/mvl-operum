@@ -1,5 +1,6 @@
 import 'server-only'
 import { textoDoArquivo, TextoArquivoError } from '@/services/textoArquivoService'
+import { lerPagina, PaginaError } from '@/services/textoPaginaService'
 import { createHash } from 'node:crypto'
 import type { SituacaoFonte } from '@/lib/mapaMental/fontes'
 import prisma from '@/lib/prisma'
@@ -24,10 +25,11 @@ import { avisarResponsaveis, conferirResponsaveis } from '@/services/mapaColabor
  * Nunca entram: Avaliação de R.H., Registro de Stakeholders, Capa e EAP.
  */
 
-export type TipoFonte = 'PROJETO' | 'CHARTER' | 'ESCOPO' | 'CANVAS' | 'LICOES' | 'RISCOS' | 'ATA' | 'ARQUIVO' | 'TEXTO'
+export type TipoFonte = 'PROJETO' | 'CHARTER' | 'ESCOPO' | 'CANVAS' | 'LICOES' | 'RISCOS' | 'ATA' | 'ARQUIVO' | 'TEXTO' | 'LINK'
 
 export const LIMITE_TEXTOS = 5
 export const LIMITE_TEXTO_COLADO = 100_000
+export const LIMITE_LINKS = 5
 const GRUPO_PDF = 'PDFs de Pesquisas'
 
 /** Texto avulso colado para um mapa; não vira documento do projeto. */
@@ -50,12 +52,14 @@ export interface FonteUsada {
   id: string
   tipo: TipoFonte
   titulo: string
+  /** Endereço da página (fontes por link). */
+  url?: string
   /** Resumo do texto enviado à IA, para saber se a fonte mudou depois (mapas a partir da 1.67.0). */
   hash?: string
 }
 export type FonteDoMapa = FonteUsada & { situacao: SituacaoFonte; trecho?: string }
 
-type FonteInterna = FonteDisponivel & { texto: string; ler?: () => Promise<string> }
+type FonteInterna = FonteDisponivel & { texto: string; url?: string; ler?: () => Promise<string> }
 
 const resumoDoTexto = (texto: string) => createHash('sha256').update(texto).digest('hex').slice(0, 16)
 
@@ -174,9 +178,26 @@ function textosColados(textos: TextoColado[] | undefined): (FonteInterna & { id:
   })
 }
 
+/** Páginas informadas por link: lidas uma vez, na geração; o mapa guarda o texto lido. */
+async function paginas(links: string[] | undefined): Promise<FonteInterna[]> {
+  const validos = [...new Set((links ?? []).map(l => l.trim()).filter(Boolean))]
+  if (validos.length > LIMITE_LINKS) throw new MapaMentalError(`Use no máximo ${LIMITE_LINKS} links por mapa.`)
+  const lidas: FonteInterna[] = []
+  for (const [i, link] of validos.entries()) {
+    try {
+      const p = await lerPagina(link)
+      lidas.push({ id: `link:${i + 1}`, tipo: 'LINK', grupo: 'Links', titulo: p.titulo, url: p.url, padrao: true, caracteres: p.texto.length, texto: p.texto })
+    } catch (e) {
+      if (e instanceof PaginaError) throw new MapaMentalError(e.message)
+      throw e
+    }
+  }
+  return lidas
+}
+
 export async function listarFontes(s: SessaoAuthz, projectId: string): Promise<FonteDisponivel[]> {
   await exigirLeitura(s, projectId)
-  return (await carregarFontes(s, projectId)).map(({ texto: _texto, ler: _ler, ...f }) => f)
+  return (await carregarFontes(s, projectId)).map(({ texto: _texto, ler: _ler, url: _url, ...f }) => f)
 }
 
 export interface MapaMentalResumo {
@@ -213,8 +234,8 @@ export interface MapaMentalCompleto extends MapaMentalResumo {
 
 /** Textos colados guardados nas opções do mapa, para as ações da IA continuarem a vê-los. */
 function textosGravados(opcoes: unknown): FonteInterna[] {
-  const textos = (opcoes as { textos?: { id: string; titulo: string; texto: string }[] } | null)?.textos ?? []
-  return textos.map(t => ({ id: t.id, tipo: 'TEXTO', grupo: 'Texto colado', titulo: t.titulo, padrao: true, caracteres: t.texto.length, texto: t.texto }))
+  const textos = (opcoes as { textos?: { id: string; titulo: string; texto: string; url?: string }[] } | null)?.textos ?? []
+  return textos.map(t => ({ id: t.id, tipo: t.url ? 'LINK' : 'TEXTO', grupo: t.url ? 'Links' : 'Texto colado', titulo: t.titulo, url: t.url, padrao: true, caracteres: t.texto.length, texto: t.texto }))
 }
 /** O texto colado não precisa ir junto com cada abertura do mapa. */
 function semTextos(opcoes: unknown): MapaMentalCompleto['opcoes'] {
@@ -245,7 +266,8 @@ export async function fontesDoMapa(s: SessaoAuthz, projectId: string, mapaId: st
   const atuais = usadas.length ? await carregarFontes(s, projectId) : []
   const colados = textosGravados(m.opcoes)
   return usadas.map(u => {
-    if (u.tipo === 'TEXTO') {
+    // Texto colado e página lida ficam copiados no mapa: valem como foram lidos.
+    if (u.tipo === 'TEXTO' || u.tipo === 'LINK') {
       const colado = colados.find(x => x.id === u.id)
       return { ...u, situacao: colado ? 'igual' : 'removida', ...(colado ? { trecho: colado.texto.slice(0, 2000) } : {}) }
     }
@@ -387,6 +409,8 @@ export interface PedidoGeracao {
   /** Idioma do mapa gerado; ausente = português. */
   idioma?: Idioma
   textos?: TextoColado[]
+  /** Páginas públicas usadas como fonte. */
+  links?: string[]
 }
 
 /** Uma geração por usuário por vez; uma geração parada há mais de 10 min não bloqueia. */
@@ -406,17 +430,19 @@ export async function iniciarGeracao(s: SessaoAuthz, projectId: string, pedido: 
 
   const todas = pedido.fontes.length ? await carregarFontes(s, projectId) : []
   const colados = textosColados(pedido.textos)
-  const escolhidas = [...await comTexto(pedido.fontes.map(id => todas.find(f => f.id === id)).filter((f): f is NonNullable<typeof f> => !!f)), ...colados]
+  const lidas = await paginas(pedido.links)
+  const guardadas = [...colados, ...lidas]
+  const escolhidas = [...await comTexto(pedido.fontes.map(id => todas.find(f => f.id === id)).filter((f): f is NonNullable<typeof f> => !!f)), ...guardadas]
   // Como no Mapify, o pedido escrito basta; as fontes do projeto são contexto opcional.
   if (!escolhidas.length && !pedido.instrucoes?.trim()) throw new MapaMentalError('Escreva o que você quer mapear ou escolha ao menos uma fonte do projeto.')
-  const usadas: FonteUsada[] = escolhidas.map((f, i) => ({ ref: `F${i + 1}`, id: f.id, tipo: f.tipo, titulo: f.titulo, hash: resumoDoTexto(f.texto) }))
+  const usadas: FonteUsada[] = escolhidas.map((f, i) => ({ ref: `F${i + 1}`, id: f.id, tipo: f.tipo, titulo: f.titulo, hash: resumoDoTexto(f.texto), ...(f.url ? { url: f.url } : {}) }))
   const { texto, truncado } = montarTextoDasFontes(escolhidas.map((f, i) => ({ ref: usadas[i].ref, titulo: f.titulo, texto: f.texto })))
 
   const projeto = await prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { name: true } })
   const mapa = await prisma.mapaMental.create({
     data: {
       tenantId: s.tenantId, projectId, titulo: projeto.name.slice(0, 300), criadoPorId: s.userId,
-      fontes: usadas as unknown as object, opcoes: { detalhe: pedido.detalhe, estrutura: pedido.estrutura, instrucoes: pedido.instrucoes?.trim() || undefined, conexaoId: pedido.conexaoId || undefined, idioma: pedido.idioma, ...(colados.length ? { textos: colados.map(t => ({ id: t.id, titulo: t.titulo, texto: t.texto })) } : {}) },
+      fontes: usadas as unknown as object, opcoes: { detalhe: pedido.detalhe, estrutura: pedido.estrutura, instrucoes: pedido.instrucoes?.trim() || undefined, conexaoId: pedido.conexaoId || undefined, idioma: pedido.idioma, ...(guardadas.length ? { textos: guardadas.map(t => ({ id: t.id, titulo: t.titulo, texto: t.texto, ...(t.url ? { url: t.url } : {}) })) } : {}) },
       provedor: provedor.id, modelo: provedor.modelo,
     },
     select: { id: true },

@@ -1573,3 +1573,15 @@ Ao substituir uma decisão, manter o texto histórico, alterar seu status e liga
 - **Consequências:** quem só visualiza não usa o chat. Resposta interrompida não é guardada. Um modelo que ignore o formato responde sem botões de sugestão.
 - **Referências:** `lib/mapaMental/chat.ts`, `services/mapaChatService.ts`, `components/mapaMental/ChatMapa.tsx`, `PreviaMudanca.tsx`.
 - **Revisar quando:** o limite de uso da IA for definido.
+
+## ADR-127 — Página da web lida pelo servidor, uma vez, com proteção contra SSRF
+
+- **Data:** 2026-12-03.
+- **Status:** implementada (1.73.0). Revê a recomendação D10 do SDD `docs/specs/mapa-mental-eap-e-proximos-passos.md` (adiar links), a pedido do usuário.
+- **Contexto:** a equipe quer usar páginas públicas como fonte do mapa. O app roda na rede interna, junto dos outros serviços.
+- **Escolha:** download no próprio app, com as regras já usadas no anexo por URL do mcp-server, e cópia do texto no mapa na hora da geração. Extração própria de texto, sem navegador.
+- **Justificativa:** conferir o IP na conexão resiste a DNS rebinding; guardar a cópia mantém as citações verificáveis mesmo se a página mudar.
+- **Alternativas consideradas:** continuar só com texto colado (era a recomendação D10); reler a página a cada ação (rejeitada: conteúdo mudaria sob as citações e repetiria o risco); navegador sem interface para páginas com JavaScript (rejeitada: peso e superfície de ataque).
+- **Consequências:** páginas com login ou renderizadas só no navegador não funcionam. A regra de SSRF existe em dois pacotes (app e mcp-server) e precisa ser mantida nos dois. O conteúdo da página vai para o provedor de IA como dado delimitado, sujeito às mesmas ressalvas de injeção de instruções das outras fontes.
+- **Referências:** `lib/web/baixarPagina.ts`, `lib/web/textoDaPagina.ts`, `services/textoPaginaService.ts`, `__tests__/unit/security/paginaWeb.test.ts`.
+- **Revisar quando:** for exigida lista de domínios permitidos por instituição ou leitura de páginas que dependem de JavaScript.

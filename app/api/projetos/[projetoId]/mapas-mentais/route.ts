@@ -20,6 +20,7 @@ const corpo = z.object({
   /** Conexão de IA escolhida no seletor de modelo; vazio = padrão. */
   conexaoId: z.string().max(64).optional(),
   textos: z.array(z.object({ titulo: z.string().max(120).default(''), texto: z.string().min(1).max(100_000) })).max(5).optional(),
+  links: z.array(z.string().min(1).max(2000)).max(5).optional(),
   idioma: z.enum(['pt-BR', 'en', 'es', 'fr', 'de', 'it']).optional(),
 })
 

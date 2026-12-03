@@ -2,7 +2,7 @@
 
 import './mapa-mental.css'
 import { useRef, useState, type KeyboardEvent } from 'react'
-import { ArrowUp, BrainCircuit, ClipboardPaste, Compass, FileText, Network, ShieldAlert, Sparkles, Upload } from 'lucide-react'
+import { ArrowUp, BrainCircuit, ClipboardPaste, Compass, FileText, Link2, Network, ShieldAlert, Sparkles, Upload } from 'lucide-react'
 import GlassButton from '@/components/ui/GlassButton'
 import GlassPopover from '@/components/ui/GlassPopover'
 import OpcoesMultiplas from '@/components/ui/OpcoesMultiplas'
@@ -14,7 +14,7 @@ import { DETALHES, ESTRUTURAS, IDIOMAS, type Detalhe, type Estrutura, type Idiom
 import type { FonteDisponivel } from '@/services/mapaMentalService'
 import type { OpcaoModeloIa } from '@/services/iaConfigService'
 
-export interface PedidoNovoMapa { fontes: string[]; detalhe: Detalhe; estrutura: Estrutura; instrucoes?: string; conexaoId?: string; idioma?: Idioma; textos?: { titulo: string; texto: string }[] }
+export interface PedidoNovoMapa { fontes: string[]; detalhe: Detalhe; estrutura: Estrutura; instrucoes?: string; conexaoId?: string; idioma?: Idioma; textos?: { titulo: string; texto: string }[]; links?: string[] }
 
 const EXEMPLO_PEDIDO = `Personagem: você é um gerente de projetos experiente.
 Ação: liste as tarefas necessárias para entregar o aplicativo da horta comunitária.
@@ -33,7 +33,9 @@ const SUGESTOES: { Icone: typeof Network; titulo: string; descricao: string; ped
     pedido: EXEMPLO_PEDIDO },
 ]
 
-export default function FormNovoMapa({ fontes, modelos = [], gerando, onGerar, onEnviarPdf }: {
+export default function FormNovoMapa({ fontes, modelos = [], gerando, onGerar, onEnviarPdf, inicial }: {
+  /** Pedido que não chegou a gerar: volta preenchido. */
+  inicial?: PedidoNovoMapa | null
   fontes: FonteDisponivel[]
   /** Conexões de IA da instituição: o seletor aparece quando há mais de uma. */
   modelos?: OpcaoModeloIa[]
@@ -42,16 +44,29 @@ export default function FormNovoMapa({ fontes, modelos = [], gerando, onGerar, o
   /** Envia um PDF para Pesquisas e devolve o id da nova fonte; ausente = não pode enviar. */
   onEnviarPdf?: (arquivo: File) => Promise<string | null>
 }) {
-  const [selecionadas, setSelecionadas] = useState<string[]>([])
-  const [detalhe, setDetalhe] = useState<Detalhe>('medio')
-  const [estrutura, setEstrutura] = useState<Estrutura>('livre')
-  const [pedido, setPedido] = useState('')
-  const [idioma, setIdioma] = useState<Idioma>('pt-BR')
-  const [conexaoId, setConexaoId] = useState(() => (modelos.find(m => m.padrao) ?? modelos[0])?.id ?? '')
+  const [selecionadas, setSelecionadas] = useState<string[]>(inicial?.fontes ?? [])
+  const [detalhe, setDetalhe] = useState<Detalhe>(inicial?.detalhe ?? 'medio')
+  const [estrutura, setEstrutura] = useState<Estrutura>(inicial?.estrutura ?? 'livre')
+  const [pedido, setPedido] = useState(inicial?.instrucoes ?? '')
+  const [idioma, setIdioma] = useState<Idioma>(inicial?.idioma ?? 'pt-BR')
+  const [conexaoId, setConexaoId] = useState(() => inicial?.conexaoId ?? (modelos.find(m => m.padrao) ?? modelos[0])?.id ?? '')
   const [docsAberto, setDocsAberto] = useState(false)
   const botaoDocs = useRef<HTMLButtonElement>(null)
   const campo = useRef<HTMLTextAreaElement>(null)
-  const [textos, setTextos] = useState<{ titulo: string; texto: string }[]>([])
+  const [textos, setTextos] = useState<{ titulo: string; texto: string }[]>(inicial?.textos ?? [])
+  const [links, setLinks] = useState<string[]>(inicial?.links ?? [])
+  const [ligando, setLigando] = useState(false)
+  const [link, setLink] = useState('')
+  const botaoLink = useRef<HTMLButtonElement>(null)
+  /** Sem esquema, vale https; outros esquemas o servidor recusa. */
+  const completo = /^[a-z][a-z0-9+.-]*:\/\//i.test(link.trim()) ? link.trim() : `https://${link.trim()}`
+  const linkValido = /^https:\/\/[^\s/]+\.[^\s]+$/i.test(completo)
+  const adicionarLink = () => {
+    if (!linkValido || links.length >= 5) return
+    setLinks(l => (l.includes(completo) ? l : [...l, completo]))
+    setLink('')
+    setLigando(false)
+  }
   const [colando, setColando] = useState(false)
   const [rascunho, setRascunho] = useState({ titulo: '', texto: '' })
   const botaoTexto = useRef<HTMLButtonElement>(null)
@@ -65,10 +80,10 @@ export default function FormNovoMapa({ fontes, modelos = [], gerando, onGerar, o
     setColando(false)
   }
 
-  const pode = !gerando && !enviandoPdf && (!!pedido.trim() || selecionadas.length > 0 || textos.length > 0)
+  const pode = !gerando && !enviandoPdf && (!!pedido.trim() || selecionadas.length > 0 || textos.length > 0 || links.length > 0)
   const enviar = () => {
     if (!pode) return
-    onGerar({ fontes: selecionadas, detalhe, estrutura, instrucoes: pedido.trim() || undefined, ...(conexaoId ? { conexaoId } : {}), ...(idioma !== 'pt-BR' ? { idioma } : {}), ...(textos.length ? { textos } : {}) })
+    onGerar({ fontes: selecionadas, detalhe, estrutura, instrucoes: pedido.trim() || undefined, ...(conexaoId ? { conexaoId } : {}), ...(idioma !== 'pt-BR' ? { idioma } : {}), ...(textos.length ? { textos } : {}), ...(links.length ? { links } : {}) })
   }
   const grupos = [...fontes.reduce((m, f) => m.set(f.grupo, [...(m.get(f.grupo) ?? []), f]), new Map<string, FonteDisponivel[]>())]
 
@@ -109,6 +124,17 @@ export default function FormNovoMapa({ fontes, modelos = [], gerando, onGerar, o
         </ul>
       )}
 
+      {links.length > 0 && (
+        <ul className="mm-colados" aria-label="Links">
+          {links.map(l => (
+            <li key={l}>
+              <Link2 size={13} aria-hidden="true" /><span>{l.replace(/^https:\/\//i, '')}</span>
+              <GlassCloseButton label={`Remover o link ${l}`} disabled={gerando} onClick={() => setLinks(atual => atual.filter(x => x !== l))} />
+            </li>
+          ))}
+        </ul>
+      )}
+
       {/* Campo composto: a moldura, o foco e o hover vêm do FieldGroup (Field.css). */}
       <FieldGroup className="mm-composer" aria-disabled={gerando || undefined}>
         <label htmlFor="mm-pedido" className="sr-only">O que você quer mapear?</label>
@@ -138,6 +164,10 @@ export default function FormNovoMapa({ fontes, modelos = [], gerando, onGerar, o
           <GlassButton ref={botaoTexto} variant="custom" className="mm-pilula" disabled={gerando || textos.length >= 5} aria-haspopup="dialog" aria-expanded={colando} onClick={() => setColando(v => !v)} title="Usar um texto colado como fonte">
             <ClipboardPaste size={14} aria-hidden="true" /> Colar texto
             {textos.length > 0 && <span className="mm-pilula__contador">{textos.length}</span>}
+          </GlassButton>
+          <GlassButton ref={botaoLink} variant="custom" className="mm-pilula" disabled={gerando || links.length >= 5} aria-haspopup="dialog" aria-expanded={ligando} onClick={() => setLigando(v => !v)} title="Usar uma página da web como fonte">
+            <Link2 size={14} aria-hidden="true" /> Link
+            {links.length > 0 && <span className="mm-pilula__contador">{links.length}</span>}
           </GlassButton>
           <div className="mm-pilula-select" title="Como organizar o mapa">
             <Select compact searchable={false} ariaLabel="Organização do mapa" value={estrutura} disabled={gerando}
@@ -203,6 +233,22 @@ export default function FormNovoMapa({ fontes, modelos = [], gerando, onGerar, o
           setEnviandoPdf(false)
           if (id) setSelecionadas(s => (s.includes(id) ? s : [...s, id]))
         }} />}
+
+      <GlassPopover open={ligando} onClose={() => setLigando(false)} anchor={botaoLink} label="Adicionar link" layout="form">
+        {/* Sem <form>: este popover pertence ao formulário do novo mapa. */}
+        <div className="form-layout">
+          <FormBody>
+            <div className="grid gap-2">
+              <p className="text-xs text-slate-500">O Operum lê o texto de uma página pública ao gerar. Páginas com login ou que só carregam com JavaScript não funcionam.</p>
+              <Input aria-label="Endereço da página" placeholder="https://…" inputMode="url" maxLength={2000} value={link} onChange={e => setLink(e.target.value)}
+                onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); adicionarLink() } }} />
+            </div>
+          </FormBody>
+          <FormActions>
+            <GlassButton variant="primary" disabled={!linkValido} onClick={adicionarLink}>Adicionar link</GlassButton>
+          </FormActions>
+        </div>
+      </GlassPopover>
 
       <GlassPopover open={colando} onClose={() => setColando(false)} anchor={botaoTexto} label="Colar texto" layout="form">
         {/* Sem <form>: este popover pertence ao formulário do novo mapa. */}

@@ -7,6 +7,12 @@ As versões até 1.6.0 foram reconstruídas retroativamente a partir do históri
 1.0.0 marca a entrada em produção na arquitetura de microsserviços, e cada marco de
 funcionalidade depois disso é uma versão MINOR.
 
+## [1.73.0] — 2026-12-03
+
+- **Links da web como fonte:** botão **Link** no novo mapa (até 5 páginas). O Operum lê o texto ao gerar, guarda uma cópia no mapa (com o endereço para conferir) e a IA cita a página como as outras fontes. Páginas com login, que dependem de JavaScript ou PDFs não são lidos.
+- **Segurança:** só endereços `https` públicos; a rede interna é bloqueada também em redirecionamentos, com limite de 2 MB e 15 segundos.
+- Quando o pedido de geração é recusado, o formulário volta preenchido.
+
 ## [1.72.0] — 2026-12-03
 
 - **Perguntar ao mapa:** botão **Perguntar** embaixo do mapa abre uma conversa que responde com base no mapa e nas fontes, citando de onde veio. Perguntar nunca altera o mapa; cada sugestão entra só pelo **Adicionar ao mapa**, e dá para desfazer.

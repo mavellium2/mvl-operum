@@ -80,11 +80,14 @@ export default function MapaMentalTela({ projetoId, fontes, mapasIniciais, podeG
     void abrir(inicial)
   }, [abrir, mapaInicial, mapasIniciais, modo])
 
+  /** Pedido que o servidor não aceitou, para o formulário voltar como estava. */
+  const [recusado, setRecusado] = useState<PedidoNovoMapa | null>(null)
   const gerar = async (pedido: PedidoNovoMapa) => {
     if (gerando) return
     const controle = new AbortController()
     cancelar.current = controle
     let idGerado: string | null = null
+    setRecusado(null)
     setGerando(true); setAviso(''); setModo('mapa')
     setAberto({ id: null, markdown: '', fontes: [], erro: null, situacao: 'GERANDO' })
     try {
@@ -93,7 +96,7 @@ export default function MapaMentalTela({ projetoId, fontes, mapasIniciais, podeG
       })
       if (!res.ok || !res.body) {
         const msg = ((await res.json().catch(() => null)) as { error?: string } | null)?.error ?? 'Não foi possível gerar o mapa mental.'
-        setAberto(null); setModo('novo'); toast(msg, 'error')
+        setRecusado(pedido); setAberto(null); setModo('novo'); toast(msg, 'error')
         return
       }
       const leitor = res.body.getReader()
@@ -282,7 +285,7 @@ export default function MapaMentalTela({ projetoId, fontes, mapasIniciais, podeG
           ) : !podeGerar ? (
             <div className="grid flex-1 place-items-center"><EmptyState heading="Sem permissão para gerar mapas" subtext="Gerar mapas mentais exige a permissão de editar documentos do projeto." /></div>
           ) : (
-            <FormNovoMapa fontes={[...fontes, ...enviadas]} modelos={modelos} gerando={gerando} onGerar={p => void gerar(p)} onEnviarPdf={enviarPdf} />
+            <FormNovoMapa fontes={[...fontes, ...enviadas]} modelos={modelos} gerando={gerando} onGerar={p => void gerar(p)} onEnviarPdf={enviarPdf} inicial={recusado} />
           )}
         </div>
       ) : carregando || !raiz ? (
