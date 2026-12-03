@@ -44,8 +44,8 @@ confirmação explícita do usuário.
 | **E0** | **IDs estáveis de tópico** (pré-requisito técnico) | Alto (habilita E1, E3, E4, E6, E7) | M | — | 1.66.0 |
 | **E1** | **Levar para a EAP** (inclui ordem e mescla) | **Muito alto** | G | E0 | 1.66.0 |
 | **E2** | **Exportação** (Markdown, PNG/SVG, PDF, Xmind) | Alto | M | — | 1.66.0 |
-| E3 | Triagem com rastro (quem, quando, motivo) | Médio-alto | P | E0 | 1.67.0 |
-| E4 | Citações e fontes clicáveis | Médio-alto | M | E0 | 1.67.0 |
+| E3 | Triagem com rastro (quem, quando, motivo) | Médio-alto | P | E0 | 1.67.0 (implementado) |
+| E4 | Citações e fontes clicáveis | Médio-alto | M | E0 | 1.67.0 (implementado) |
 | E5 | Mais fontes: PDFs, arquivos, links, texto colado | Médio | G | — | 1.68.0 |
 | E6 | Versões e aprovação do mapa | Médio | M | E0 | 1.66.0 (implementado) |
 | E7 | Notas, comentários e atribuição por tópico | Médio | M | E0 | 1.69.0 |
@@ -241,6 +241,9 @@ mesmo tempo (a segunda recebe 409), e queda no meio (a transação desfaz tudo).
 
 ## 7. E3 — Triagem com rastro
 
+> **Implementado na 1.67.0** (ADR-121): motivo ao descartar, autor e data, resumo por ramo exportável. Pendente: filtros "só aprovados" e "não analisados" (há "ocultar descartados") e motivo opcional ao aceitar na tela.
+> Também na 1.67.0: busca no mapa (E11), pinça no toque (E10) e histórico para quem só visualiza.
+
 Hoje a triagem é só uma marca. Com E0:
 
 - Por tópico: `situacao`, `decididoPorId`, `decididoEm` e **motivo** (texto curto, obrigatório ao
@@ -255,6 +258,8 @@ Hoje a triagem é só uma marca. Com E0:
 - **Aceite:** descartar exige motivo; o resumo bate com a árvore; a exportação inclui os motivos.
 
 ## 8. E4 — Citações e fontes clicáveis
+
+> **Implementado na 1.67.0** (D9, opção 3): ícone no tópico, painel de fontes com contagem, link e aviso de fonte alterada ou removida. Pendente: trecho exato citado (v2).
 
 - O "F1" deixa de ser opaco. Opções (**D9**, recomendada a 3):
   1. etiqueta com **nome curto** do documento ("Termo", "Ata 3");

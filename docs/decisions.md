@@ -1501,3 +1501,15 @@ Ao substituir uma decisão, manter o texto histórico, alterar seu status e liga
 - **Layout e fontes:** as seis estruturas são calculadas por código próprio (`layout.ts`), sem biblioteca de diagramas, para a tela e a exportação desenharem a mesma coisa. As fontes vêm do `next/font`, servidas pelo próprio Operum, sem chamada do navegador a terceiros.
 - **Referências:** `services/mapaVersaoService.ts`, `lib/mapaMental/diferencas.ts`, `lib/mapaMental/estilo.ts`, `components/mapaMental/HistoricoVersoes.tsx`, `prisma/migrations/20261202110000_mapa_mental_versoes`.
 - **Revisar quando:** a equipe decidir que só versão aprovada pode ir à EAP; o volume de versões pesar no banco.
+
+## ADR-121 — Autoria da triagem carimbada pelo servidor dentro da árvore do mapa
+
+- **Data:** 2026-12-02.
+- **Status:** implementada (1.67.0), épico E3 do SDD `docs/specs/mapa-mental-eap-e-proximos-passos.md`.
+- **Contexto:** a equipe usa a triagem para decidir o que entra no projeto e precisa saber quem decidiu e por quê. O mapa é salvo inteiro pelo navegador.
+- **Escolha:** `motivo` e `decisao` ficam no próprio tópico (árvore JSON). O servidor compara com o gravado e carimba autor e hora das decisões novas; o motivo é obrigatório na tela ao descartar.
+- **Justificativa:** acompanha o tópico em histórico, restauração e ações da IA sem tabela nova. Carimbar no servidor impede atribuir decisão a outra pessoa.
+- **Alternativas consideradas:** tabela `MapaMentalTopicoMeta` (rejeitada por ora: duplicaria o versionamento); confiar no autor enviado pelo navegador (rejeitada: forjável).
+- **Consequências:** o motivo obrigatório é regra da tela; marcas anteriores ficam sem autor. Não há registro separado de cada mudança de ideia além das versões do mapa.
+- **Referências:** `lib/mapaMental/decisoes.ts`, `services/mapaMentalService.ts`, `components/mapaMental/ResumoTriagemPainel.tsx`.
+- **Revisar quando:** entrarem comentários por tópico (E7) ou for exigida a trilha completa de decisões.

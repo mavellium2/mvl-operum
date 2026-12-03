@@ -2,8 +2,11 @@
 
 import './mapa-mental.css'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
-import { Check, Minus } from 'lucide-react'
+import { Check, FileText, Minus } from 'lucide-react'
 import ControleZoom from './ControleZoom'
+import BuscaMapa from './BuscaMapa'
+import { buscarTexto } from '@/lib/mapaMental/busca'
+import { quandoDecidiu } from '@/lib/mapaMental/relatorioTriagem'
 import GlassButton from '@/components/ui/GlassButton'
 import { Input } from '@/components/ui/Field'
 import { buscar, caminho } from '@/lib/mapaMental/edicao'
@@ -44,7 +47,24 @@ interface Margens { topo: number; base: number; direita?: number }
 /** Área coberta pelo que fica sobre o mapa (assistente, painel), descontada ao ajustar à tela. */
 const MARGENS_PADRAO: Margens = { topo: 24, base: 24 }
 
-export default function MapaMentalCanvas({ raiz, titulosFontes = {}, gerando = false, className = '', edicao, margens = MARGENS_PADRAO, recolherGrandes = false }: {
+/** Dica do tópico: a decisão, o motivo e quem decidiu. */
+function dicaDaTriagem(n: NoPosicionado): string | undefined {
+  const base = n.situacao === 'descartado' ? 'Descartado: não será implementado' : n.descartadoAcima ? 'Fora do projeto: um ramo acima foi descartado' : n.situacao === 'aceito' ? 'Entra no projeto' : undefined
+  if (!base || !n.situacao) return base
+  return [base, n.motivo && `Motivo: ${n.motivo}`, n.decisao && `${n.decisao.por} em ${quandoDecidiu(n.decisao)}`].filter(Boolean).join('\n')
+}
+
+/** Citação das fontes: um ícone discreto; o nome aparece ao passar o mouse e o clique abre as fontes. */
+function Citacao({ refs, titulos, onVer }: { refs: string[]; titulos: Record<string, string>; onVer?: (refs: string[]) => void }) {
+  const nomes = refs.map(r => titulos[r] ?? r).join(', ')
+  const rotulo = `${refs.length > 1 ? 'Fontes' : 'Fonte'}: ${nomes}`
+  const conteudo = <><FileText size={10} aria-hidden="true" />{refs.length > 1 && refs.length}</>
+  return onVer
+    ? <GlassButton variant="custom" className="mm-ref mm-ref--fonte" aria-label={rotulo} title={rotulo} onClick={() => onVer(refs)}>{conteudo}</GlassButton>
+    : <span className="mm-ref mm-ref--fonte" role="img" aria-label={rotulo} title={rotulo}>{conteudo}</span>
+}
+
+export default function MapaMentalCanvas({ raiz, titulosFontes = {}, gerando = false, className = '', edicao, margens = MARGENS_PADRAO, recolherGrandes = false, buscavel = false, onVerFontes }: {
   raiz: NoMapa
   /** "F1" → título da fonte, para a etiqueta de citação. */
   titulosFontes?: Record<string, string>
@@ -55,6 +75,10 @@ export default function MapaMentalCanvas({ raiz, titulosFontes = {}, gerando = f
   margens?: Margens
   /** Ao abrir um mapa grande demais para ler, recolhe o 3º nível. */
   recolherGrandes?: boolean
+  /** Mostra a busca dentro do mapa (Ctrl+F). */
+  buscavel?: boolean
+  /** Clique no ícone de fontes de um tópico; sem isto, o ícone só informa. */
+  onVerFontes?: (refs: string[]) => void
 }) {
   const [recolhidos, setRecolhidos] = useState<Set<string>>(() => new Set())
   const { formato, fonte, estrutura, fundo } = estiloDoMapa(raiz)
@@ -185,6 +209,50 @@ export default function MapaMentalCanvas({ raiz, titulosFontes = {}, gerando = f
     const acima = alvos.split('|').flatMap(id => caminho(raiz, id).slice(0, -1).map(n => n.id)).filter(id => recolhidos.has(id))
     if (acima.length) setRecolhidos(new Set([...recolhidos].filter(id => !acima.includes(id))))
   }
+  // ── Busca no mapa ──
+  const [busca, setBusca] = useState<{ aberta: boolean; termo: string; indice: number }>({ aberta: false, termo: '', indice: 0 })
+  const achados = useMemo(() => (busca.aberta ? buscarTexto(raiz, busca.termo) : []), [raiz, busca.aberta, busca.termo])
+  const indiceBusca = achados.length ? Math.min(busca.indice, achados.length - 1) : 0
+  const atualBusca = achados[indiceBusca] ?? null
+  /** Resultado a trazer para o centro assim que estiver desenhado. */
+  const [centrar, setCentrar] = useState<string | null>(null)
+  const mostrarResultado = (id: string | undefined) => {
+    if (!id) return
+    mexeu.current = true
+    const acima = new Set(caminho(raiz, id).slice(0, -1).map(n => n.id))
+    setRecolhidos(atual => ([...atual].some(r => acima.has(r)) ? new Set([...atual].filter(r => !acima.has(r))) : atual))
+    setCentrar(id)
+  }
+  useLayoutEffect(() => {
+    const el = viewport.current
+    const n = centrar ? layout.nos.find(m => m.id === centrar) : null
+    if (!el || !n) return
+    setVista(v => {
+      const z = Math.max(v.z, 0.9)
+      return { z, x: el.clientWidth / 2 - (n.x + ox + n.w / 2) * z, y: el.clientHeight / 2 - (n.y + oy + n.h / 2) * z }
+    })
+    setCentrar(null)
+  }, [centrar, layout, ox, oy])
+  const abrirBusca = () => setBusca(b => ({ ...b, aberta: true }))
+  const fecharBusca = () => { setBusca({ aberta: false, termo: '', indice: 0 }); viewport.current?.focus() }
+  const irNaBusca = (passo: 1 | -1) => {
+    if (!achados.length) return
+    const i = (indiceBusca + passo + achados.length) % achados.length
+    setBusca(b => ({ ...b, indice: i }))
+    mostrarResultado(achados[i])
+  }
+  const mudarTermo = (termo: string) => { setBusca(b => ({ ...b, termo, indice: 0 })); mostrarResultado(buscarTexto(raiz, termo)[0]) }
+
+  // ── Zoom com pinça (dois dedos) ──
+  const dedos = useRef(new Map<number, { x: number; y: number }>())
+  const pinca = useRef<{ distancia: number; x: number; y: number; vista: { x: number; y: number; z: number } } | null>(null)
+  const medirDedos = (el: HTMLElement) => {
+    const [a, b] = [...dedos.current.values()]
+    const r = el.getBoundingClientRect()
+    return { distancia: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)), x: (a.x + b.x) / 2 - r.left, y: (a.y + b.y) / 2 - r.top }
+  }
+  const soltarDedo = (id: number) => { dedos.current.delete(id); if (dedos.current.size < 2) pinca.current = null }
+
   const contarDescendentes = (id: string) => {
     const no = buscar(raiz, id)
     let total = 0
@@ -268,6 +336,7 @@ export default function MapaMentalCanvas({ raiz, titulosFontes = {}, gerando = f
       onKeyDown={e => {
         // Teclas em painéis abertos sobre o mapa ou em botões da barra não são atalhos do mapa.
         if (!e.currentTarget.contains(e.target as Node)) return
+        if (buscavel && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f') { e.preventDefault(); abrirBusca(); return }
         if (e.target !== e.currentTarget && (e.target as HTMLElement).closest('button') && (e.key === 'Enter' || e.key === ' ' || e.key === 'Tab')) return
         if (edicao && (e.target as HTMLElement).tagName === 'INPUT') return
         if (edicao && edicao.onTecla(e, selecionado)) { e.preventDefault(); return }
@@ -295,6 +364,16 @@ export default function MapaMentalCanvas({ raiz, titulosFontes = {}, gerando = f
       onPointerDown={e => {
         const alvo = e.target as HTMLElement
         if (!e.currentTarget.contains(alvo)) return
+        if (e.pointerType === 'touch') {
+          dedos.current.set(e.pointerId, { x: e.clientX, y: e.clientY })
+          if (dedos.current.size === 2) {
+            // Segundo dedo: vira pinça; o arraste do primeiro é abandonado.
+            arraste.current = null; arrasteNo.current = null; setFantasma(null); setArrastando(false)
+            mexeu.current = true
+            pinca.current = { ...medirDedos(e.currentTarget), vista }
+            return
+          }
+        }
         if (e.button !== 0 || alvo.closest('button, input, .mm-barra')) return
         const noEl = edicao ? alvo.closest<HTMLElement>('[data-no-id]') : null
         if (noEl && edicao) {
@@ -312,6 +391,14 @@ export default function MapaMentalCanvas({ raiz, titulosFontes = {}, gerando = f
         setArrastando(true)
       }}
       onPointerMove={e => {
+        if (dedos.current.has(e.pointerId)) dedos.current.set(e.pointerId, { x: e.clientX, y: e.clientY })
+        const p = pinca.current
+        if (p && dedos.current.size === 2) {
+          const agora = medirDedos(e.currentTarget)
+          const z = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, p.vista.z * (agora.distancia / p.distancia)))
+          setVista({ z, x: agora.x - (p.x - p.vista.x) * (z / p.vista.z), y: agora.y - (p.y - p.vista.y) * (z / p.vista.z) })
+          return
+        }
         const d = arrasteNo.current
         if (d && d.id === e.pointerId) {
           if (!d.ativo && Math.hypot(e.clientX - d.x, e.clientY - d.y) < MOVER_MIN) return
@@ -326,6 +413,7 @@ export default function MapaMentalCanvas({ raiz, titulosFontes = {}, gerando = f
         setVista(v => ({ ...v, x: a.vx + e.clientX - a.x, y: a.vy + e.clientY - a.y }))
       }}
       onPointerUp={e => {
+        soltarDedo(e.pointerId)
         const d = arrasteNo.current
         if (d && d.id === e.pointerId) {
           arrasteNo.current = null
@@ -336,7 +424,7 @@ export default function MapaMentalCanvas({ raiz, titulosFontes = {}, gerando = f
         }
         if (arraste.current?.id === e.pointerId) { arraste.current = null; setArrastando(false) }
       }}
-      onPointerCancel={() => { arraste.current = null; arrasteNo.current = null; setFantasma(null); setArrastando(false) }}
+      onPointerCancel={e => { soltarDedo(e.pointerId); arraste.current = null; arrasteNo.current = null; setFantasma(null); setArrastando(false) }}
       onDoubleClick={e => {
         const noId = (e.target as HTMLElement).closest<HTMLElement>('[data-no-id]')?.dataset.noId
         if (edicao && noId && !edicao.bloqueado) edicao.onEditar(noId)
@@ -367,6 +455,8 @@ export default function MapaMentalCanvas({ raiz, titulosFontes = {}, gerando = f
               data-arrastado={fantasma?.noId === n.id || undefined}
               data-ia={edicao?.destacados?.has(n.id) || undefined}
               data-situacao={n.situacao}
+              data-achado={achados.includes(n.id) || undefined}
+              data-achado-atual={atualBusca === n.id || undefined}
               data-negrito={n.negrito || undefined}
               data-italico={n.italico || undefined}
               data-maiusculas={n.maiusculas || undefined}
@@ -374,7 +464,7 @@ export default function MapaMentalCanvas({ raiz, titulosFontes = {}, gerando = f
               data-lado={n.lado}
               data-bola={n.temFilhos && n.nivel > 0 ? n.lado : undefined}
               data-descartado={n.situacao === 'descartado' || n.descartadoAcima || undefined}
-              title={n.situacao === 'descartado' ? 'Descartado: não será implementado' : n.descartadoAcima ? 'Fora do projeto: um ramo acima foi descartado' : n.situacao === 'aceito' ? 'Entra no projeto' : undefined}>
+              title={dicaDaTriagem(n)}>
               {edicao?.editando === n.id ? (
                 <Input
                   autoFocus
@@ -396,7 +486,7 @@ export default function MapaMentalCanvas({ raiz, titulosFontes = {}, gerando = f
                   {n.situacao === 'descartado' && <span className="sr-only">Descartado: </span>}
                   {n.numero && <span className="mm-numero">{n.numero} </span>}
                   {n.exibido}
-                  {n.refs.map(r => <span key={r} className="mm-ref" title={titulosFontes[r] ? `Fonte: ${titulosFontes[r]}` : undefined}>{r}</span>)}
+                  {n.refs.length > 0 && <Citacao refs={n.refs} titulos={titulosFontes} onVer={onVerFontes} />}
                   {n.naEap && <span className="mm-ref" title="Já está na EAP">EAP</span>}
                 </span>
               )}
@@ -426,6 +516,7 @@ export default function MapaMentalCanvas({ raiz, titulosFontes = {}, gerando = f
           {porId.get(fantasma.noId)?.texto}
         </div>
       )}
+      {buscavel && <BuscaMapa aberta={busca.aberta} termo={busca.termo} indice={indiceBusca} total={achados.length} onAbrir={abrirBusca} onFechar={fecharBusca} onTermo={mudarTermo} onIr={irNaBusca} />}
       <ControleZoom zoom={vista.z} onExpandir={recolhidos.size ? () => redefinirRecolhidos([]) : undefined} onRecolher={!recolhidos.size && doTerceiroNivel().length ? () => redefinirRecolhidos(doTerceiroNivel()) : undefined} direita={margens.direita} onFator={zoomEm} onZoom={z => zoomEm(z / vista.z)} onAjustar={() => { mexeu.current = false; ajustar() }} />
     </div>
   )

@@ -116,7 +116,14 @@ describe('MapaMentalEditor — triagem da equipe', () => {
       expect(screen.getByRole('button', { name: 'Entra no projeto (M)' })).toHaveAttribute('aria-pressed', 'true')
       fireEvent.pointerDown(no('Riscos'), { button: 0, pointerId: 1 })
       fireEvent.click(screen.getByRole('button', { name: 'Descartar: não será implementado (D)' }))
+      // Descartar pede o motivo antes de marcar.
+      expect(no('Riscos')).not.toHaveAttribute('data-descartado')
+      const confirmar = screen.getByRole('button', { name: 'Descartar' })
+      expect(confirmar).toBeDisabled()
+      fireEvent.change(screen.getByRole('textbox', { name: 'Motivo do descarte' }), { target: { value: 'Fora do prazo' } })
+      fireEvent.click(confirmar)
       expect(no('Riscos')).toHaveAttribute('data-descartado', 'true')
+      expect(no('Riscos').title).toContain('Motivo: Fora do prazo')
       expect(selo).toHaveAccessibleName('Análise da equipe: 2 de 3 tópicos')
       await act(async () => { await vi.advanceTimersByTimeAsync(1300) })
       expect(salvoComoTexto()).toBe('# Robô\n## Entregas\n### [x] Motor\n## [-] Riscos\n')
@@ -238,6 +245,63 @@ describe('MapaMentalEditor — seleção e falhas', () => {
       expect(screen.getByText('Salvo')).toBeInTheDocument()
       expect(salvoComoTexto()).not.toContain('Motor')
     } finally { vi.useRealTimers() }
+  })
+})
+
+describe('MapaMentalEditor — busca, motivo e rastro', () => {
+  it('Ctrl+F acha sem acento, abre o ramo recolhido e anda entre os resultados', () => {
+    render(<MapaMentalEditor {...props} arvoreInicial={arvoreNova('# Horta\n## Irrigação\n### Bomba\n## Colheita\n### Irrigar de novo\n')} />)
+    fireEvent.click(screen.getByRole('button', { name: /Recolher o ramo "Colheita"/ }))
+    expect(screen.queryByText('Irrigar de novo')).not.toBeInTheDocument()
+    fireEvent.keyDown(mapa(), { key: 'f', ctrlKey: true })
+    const campo = screen.getByRole('textbox', { name: 'Buscar no mapa' })
+    fireEvent.change(campo, { target: { value: 'irriga' } })
+    expect(screen.getByText('1 de 2')).toBeInTheDocument()
+    expect(no('Irrigação')).toHaveAttribute('data-achado-atual', 'true')
+    fireEvent.keyDown(campo, { key: 'Enter' })
+    expect(no('Irrigar de novo')).toHaveAttribute('data-achado-atual', 'true')
+    fireEvent.change(campo, { target: { value: 'zzz' } })
+    expect(screen.getByText('Nada encontrado')).toBeInTheDocument()
+    fireEvent.keyDown(campo, { key: 'Escape' })
+    expect(screen.queryByRole('textbox', { name: 'Buscar no mapa' })).not.toBeInTheDocument()
+  })
+
+  it('o carimbo do servidor aparece na dica e no resumo por ramo', async () => {
+    vi.useFakeTimers()
+    const id = props.arvoreInicial.filhos[1].id
+    acoes.salvarMapaMentalAction.mockResolvedValue({ success: true, versao: 'v2', titulo: 'Robô', decisoes: { [id]: { porId: 'u', por: 'Ana', em: '2026-12-02T15:00:00.000Z' } } })
+    try {
+      render(<MapaMentalEditor {...props} />)
+      fireEvent.pointerDown(no('Riscos'), { button: 0, pointerId: 1 })
+      fireEvent.keyDown(mapa(), { key: 'd' })
+      const campo = screen.getByRole('textbox', { name: 'Motivo do descarte' })
+      fireEvent.change(campo, { target: { value: 'Sem verba' } })
+      fireEvent.keyDown(campo, { key: 'Enter' })
+      await act(async () => { await vi.advanceTimersByTimeAsync(1300) })
+      expect(no('Riscos').title).toContain('Ana em')
+      fireEvent.click(screen.getByRole('button', { name: /Análise da equipe/ }))
+      fireEvent.click(screen.getByRole('button', { name: /Resumo e motivos/ }))
+      const lista = screen.getByRole('list', { name: 'Triagem por ramo' })
+      expect(lista).toHaveTextContent('Sem verba')
+      expect(lista).toHaveTextContent('Ana ·')
+      // O carimbo é só para mostrar: não gera novo salvamento.
+      await act(async () => { await vi.advanceTimersByTimeAsync(3000) })
+      expect(acoes.salvarMapaMentalAction).toHaveBeenCalledTimes(1)
+    } finally { vi.useRealTimers() }
+  })
+
+  it('pinça com dois dedos muda o zoom', () => {
+    render(<MapaMentalEditor {...props} />)
+    mapa().setPointerCapture = vi.fn()
+    const zoom = () => screen.getByRole('button', { name: /^Zoom:/ }).getAttribute('aria-label')
+    expect(zoom()).toBe('Zoom: 100%')
+    fireEvent.pointerDown(mapa(), { pointerType: 'touch', pointerId: 1, button: 0, clientX: 100, clientY: 100 })
+    fireEvent.pointerDown(mapa(), { pointerType: 'touch', pointerId: 2, button: 0, clientX: 200, clientY: 100 })
+    fireEvent.pointerMove(mapa(), { pointerType: 'touch', pointerId: 2, clientX: 250, clientY: 100 })
+    expect(zoom()).toBe('Zoom: 150%')
+    fireEvent.pointerUp(mapa(), { pointerType: 'touch', pointerId: 2 })
+    fireEvent.pointerUp(mapa(), { pointerType: 'touch', pointerId: 1 })
+    expect(zoom()).toBe('Zoom: 150%')
   })
 })
 

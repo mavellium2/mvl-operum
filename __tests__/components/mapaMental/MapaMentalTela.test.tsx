@@ -59,3 +59,15 @@ describe('MapaMentalTela', () => {
     expect(screen.getByRole('button', { name: /Voltar ao mapa/ })).toBeInTheDocument()
   })
 })
+
+describe('MapaMentalTela — quem só visualiza', () => {
+  it('tem histórico, análise e busca, sem edição', async () => {
+    render(<MapaMentalTela projetoId="p" fontes={[]} mapasIniciais={mapas} podeGerar={false} provedor={null} />)
+    await waitFor(() => expect(screen.getByText('Massa')).toBeInTheDocument())
+    expect(screen.getByRole('button', { name: /Análise da equipe/ })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Buscar no mapa' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Mais opções do mapa' }))
+    expect(screen.getByRole('button', { name: 'Histórico de versões' })).toBeEnabled()
+    expect(screen.queryByRole('button', { name: /Levar para a EAP/ })).not.toBeInTheDocument()
+  })
+})

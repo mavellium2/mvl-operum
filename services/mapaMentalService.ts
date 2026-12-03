@@ -1,4 +1,6 @@
 import 'server-only'
+import { createHash } from 'node:crypto'
+import type { SituacaoFonte } from '@/lib/mapaMental/fontes'
 import prisma from '@/lib/prisma'
 import { Prisma } from '@/lib/generated/prisma'
 import { exigirPermissao, type SessaoAuthz } from '@/services/authz'
@@ -7,6 +9,8 @@ import { montarPromptRamo, montarPromptSistema, montarPromptSistemaMapa, montarP
 import { markdownParaArvore, type NoMapa } from '@/lib/mapaMental/markdown'
 import { arvoreParaMarkdown, ramoParaLista } from '@/lib/mapaMental/edicao'
 import { arvoreDoRegistro, arvoreNova, validarArvore } from '@/lib/mapaMental/arvore'
+import { carimbarDecisoes, temTriagem } from '@/lib/mapaMental/decisoes'
+import type { Decisao } from '@/lib/mapaMental/markdown'
 import { garantirOriginal, registrarVersao } from '@/services/mapaVersaoService'
 import type { ProvedorIa } from '@/lib/ia/tipos'
 
@@ -28,7 +32,17 @@ export interface FonteDisponivel {
   padrao: boolean
 }
 
-export interface FonteUsada { ref: string; id: string; tipo: TipoFonte; titulo: string }
+export interface FonteUsada {
+  ref: string
+  id: string
+  tipo: TipoFonte
+  titulo: string
+  /** Resumo do texto enviado à IA, para saber se a fonte mudou depois (mapas a partir da 1.67.0). */
+  hash?: string
+}
+export type FonteDoMapa = FonteUsada & { situacao: SituacaoFonte }
+
+const resumoDoTexto = (texto: string) => createHash('sha256').update(texto).digest('hex').slice(0, 16)
 
 const DOCUMENTOS: { tipo: Exclude<TipoFonte, 'PROJETO' | 'ATA' | 'RISCOS'>; titulo: string }[] = [
   { tipo: 'CHARTER', titulo: 'Termo de Abertura' },
@@ -166,6 +180,21 @@ export async function obterMapa(s: SessaoAuthz, projectId: string, mapaId: strin
   }
 }
 
+/** As fontes do mapa, comparadas com o que existe hoje no projeto. */
+export async function fontesDoMapa(s: SessaoAuthz, projectId: string, mapaId: string): Promise<FonteDoMapa[]> {
+  await exigirLeitura(s, projectId)
+  const m = await prisma.mapaMental.findFirst({ where: { id: mapaId, projectId, tenantId: s.tenantId, deletedAt: null }, select: { fontes: true } })
+  if (!m) throw new MapaMentalError('Mapa mental não encontrado.', 404)
+  const usadas = (m.fontes ?? []) as unknown as FonteUsada[]
+  const atuais = usadas.length ? await carregarFontes(s, projectId) : []
+  return usadas.map(u => {
+    const f = atuais.find(x => x.id === u.id)
+    // Sem o resumo (mapas antigos), só o título denuncia uma versão nova do documento.
+    const situacao: SituacaoFonte = !f ? 'removida' : u.hash ? (resumoDoTexto(f.texto) === u.hash ? 'igual' : 'alterada') : f.titulo === u.titulo ? 'desconhecida' : 'alterada'
+    return { ...u, situacao }
+  })
+}
+
 export async function excluirMapa(s: SessaoAuthz, projectId: string, mapaId: string) {
   await exigirGeracao(s, projectId)
   const { count } = await prisma.mapaMental.updateMany({ where: { id: mapaId, projectId, tenantId: s.tenantId, deletedAt: null }, data: { deletedAt: new Date() } })
@@ -200,7 +229,7 @@ export async function iniciarGeracao(s: SessaoAuthz, projectId: string, pedido: 
   const escolhidas = pedido.fontes.map(id => todas.find(f => f.id === id)).filter((f): f is NonNullable<typeof f> => !!f)
   // Como no Mapify, o pedido escrito basta; as fontes do projeto são contexto opcional.
   if (!escolhidas.length && !pedido.instrucoes?.trim()) throw new MapaMentalError('Escreva o que você quer mapear ou escolha ao menos uma fonte do projeto.')
-  const usadas: FonteUsada[] = escolhidas.map((f, i) => ({ ref: `F${i + 1}`, id: f.id, tipo: f.tipo, titulo: f.titulo }))
+  const usadas: FonteUsada[] = escolhidas.map((f, i) => ({ ref: `F${i + 1}`, id: f.id, tipo: f.tipo, titulo: f.titulo, hash: resumoDoTexto(f.texto) }))
   const { texto, truncado } = montarTextoDasFontes(escolhidas.map((f, i) => ({ ref: usadas[i].ref, titulo: f.titulo, texto: f.texto })))
 
   const projeto = await prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { name: true } })
@@ -256,7 +285,7 @@ export const LIMITE_MARKDOWN = 300_000
  * Grava a edição do mapa. `versao` é o updatedAt lido; se outra pessoa salvou depois,
  * responde 409 para o editor recarregar em vez de sobrescrever.
  */
-export async function salvarMapa(s: SessaoAuthz, projectId: string, mapaId: string, arvore: unknown, versao: string): Promise<{ versao: string; titulo: string }> {
+export async function salvarMapa(s: SessaoAuthz, projectId: string, mapaId: string, arvore: unknown, versao: string): Promise<{ versao: string; titulo: string; decisoes: Record<string, Decisao> }> {
   await exigirGeracao(s, projectId)
   const lido = new Date(versao)
   if (Number.isNaN(lido.getTime())) throw new MapaMentalError('Versão do mapa inválida.')
@@ -264,6 +293,17 @@ export async function salvarMapa(s: SessaoAuthz, projectId: string, mapaId: stri
   try { raiz = validarArvore(arvore) } catch (e) {
     throw new MapaMentalError(e instanceof Error && !('issues' in e) ? e.message : 'O conteúdo do mapa é inválido.')
   }
+  // Triagem com rastro: quem decidiu é quem está salvando, comparado com o que já estava gravado.
+  let decisoes: Record<string, Decisao> = {}
+  if (temTriagem(raiz)) {
+    const [gravado, autor] = await Promise.all([
+      prisma.mapaMental.findFirst({ where: { id: mapaId, projectId, tenantId: s.tenantId, deletedAt: null }, select: { arvore: true, markdown: true, titulo: true } }),
+      prisma.user.findFirst({ where: { id: s.userId, tenantId: s.tenantId }, select: { name: true } }),
+    ])
+    const carimbo = carimbarDecisoes(gravado ? arvoreDoRegistro(gravado.markdown, gravado.arvore, gravado.titulo) : null, raiz, { porId: s.userId, por: autor?.name ?? 'Usuário', em: new Date().toISOString() })
+    raiz = carimbo.arvore
+    decisoes = carimbo.novas
+  } else raiz = carimbarDecisoes(null, raiz, { porId: s.userId, por: '', em: '' }).arvore
   const markdown = arvoreParaMarkdown(raiz)
   if (markdown.length > LIMITE_MARKDOWN) throw new MapaMentalError('O mapa ficou grande demais para salvar.')
   const titulo = raiz.texto.slice(0, 300)
@@ -280,7 +320,7 @@ export async function salvarMapa(s: SessaoAuthz, projectId: string, mapaId: stri
   }
   await comHistorico(() => registrarVersao({ tenantId: s.tenantId, mapaId, arvore: raiz, autorId: s.userId, origem: 'edicao' }))
   const salvo = await prisma.mapaMental.findUniqueOrThrow({ where: { id: mapaId }, select: { updatedAt: true } })
-  return { versao: salvo.updatedAt.toISOString(), titulo }
+  return { versao: salvo.updatedAt.toISOString(), titulo, decisoes }
 }
 
 function noPorPosicao(raiz: NoMapa, alvo: string): NoMapa[] {

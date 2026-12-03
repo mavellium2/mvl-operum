@@ -6,6 +6,7 @@ const db = vi.hoisted(() => ({
   risco: { findMany: vi.fn() },
   ata: { findMany: vi.fn() },
   mapaMental: { findFirst: vi.fn(), create: vi.fn(), update: vi.fn() },
+  user: { findFirst: vi.fn() },
 }))
 const authz = vi.hoisted(() => ({ exigirPermissao: vi.fn() }))
 vi.mock('server-only', () => ({}))
@@ -14,7 +15,7 @@ vi.mock('@/services/mapaVersaoService', () => versoes)
 vi.mock('@/lib/prisma', () => ({ default: db }))
 vi.mock('@/services/authz', () => authz)
 import { arvoreNova } from '@/lib/mapaMental/arvore'
-import { concluirGeracao, iniciarGeracao, listarFontes, prepararAcaoRamo, salvarMapa } from '@/services/mapaMentalService'
+import { concluirGeracao, fontesDoMapa, iniciarGeracao, listarFontes, prepararAcaoRamo, salvarMapa } from '@/services/mapaMentalService'
 
 const s = { userId: 'u', tenantId: 't', role: 'MEMBER' }
 const provedor = { id: 'anthropic', modelo: 'claude', async *gerarTexto() { yield '' } }
@@ -52,8 +53,8 @@ describe('mapaMentalService', () => {
     const r = await iniciarGeracao(s, 'p', { fontes: ['doc:CHARTER', 'ata:a1', 'inexistente'], detalhe: 'medio', estrutura: 'eap' }, provedor)
     expect(authz.exigirPermissao).toHaveBeenCalledWith(s, 'p', 'documentos:editar')
     expect(r.fontes).toEqual([
-      { ref: 'F1', id: 'doc:CHARTER', tipo: 'CHARTER', titulo: 'Termo de Abertura (v1.0)' },
-      { ref: 'F2', id: 'ata:a1', tipo: 'ATA', titulo: 'Ata 2 – 10/11/2026' },
+      { ref: 'F1', id: 'doc:CHARTER', tipo: 'CHARTER', titulo: 'Termo de Abertura (v1.0)', hash: expect.any(String) },
+      { ref: 'F2', id: 'ata:a1', tipo: 'ATA', titulo: 'Ata 2 – 10/11/2026', hash: expect.any(String) },
     ])
     const prompt = r.pedidoIa.mensagens[0].content
     expect(prompt).toContain('<fonte ref="F1" titulo="Termo de Abertura (v1.0)">\nObjetivos: Construir o robô')
@@ -87,12 +88,35 @@ describe('mapaMentalService — edição e ações no ramo', () => {
     Object.assign(db.mapaMental, { updateMany: vi.fn().mockResolvedValue({ count: 1 }), findUniqueOrThrow: vi.fn().mockResolvedValue({ updatedAt: new Date('2026-12-01T12:05:00Z') }) })
     const arvore = arvoreNova('# Robô\n## A\n')
     const r = await salvarMapa(s, 'p', 'm1', arvore, versao)
-    expect(r).toEqual({ versao: '2026-12-01T12:05:00.000Z', titulo: 'Robô' })
+    expect(r).toEqual({ versao: '2026-12-01T12:05:00.000Z', titulo: 'Robô', decisoes: {} })
     expect(db.mapaMental.updateMany).toHaveBeenCalledWith({ where: expect.objectContaining({ id: 'm1', updatedAt: new Date(versao), situacao: { not: 'GERANDO' } }), data: { markdown: '# Robô\n## A\n', arvore, titulo: 'Robô' } })
     expect(authz.exigirPermissao).toHaveBeenCalledWith(s, 'p', 'documentos:editar')
     // Guarda o estado anterior de mapas sem histórico e registra a modificação.
     expect(versoes.garantirOriginal).toHaveBeenCalledWith('t', 'p', 'm1')
     expect(versoes.registrarVersao).toHaveBeenCalledWith(expect.objectContaining({ origem: 'edicao', autorId: 'u' }))
+  })
+
+  it('carimba quem decidiu a triagem, ignorando o carimbo vindo do navegador', async () => {
+    const base = arvoreNova('# R\n## A\n## B\n')
+    const antigo = { porId: 'x', por: 'Bia', em: '2026-11-01T00:00:00.000Z' }
+    const gravada = { ...base, filhos: [{ ...base.filhos[0], situacao: 'aceito' as const, decisao: antigo }, base.filhos[1]] }
+    Object.assign(db.mapaMental, { updateMany: vi.fn().mockResolvedValue({ count: 1 }), findUniqueOrThrow: vi.fn().mockResolvedValue({ updatedAt: new Date('2026-12-02T00:00:00Z') }) })
+    db.mapaMental.findFirst.mockResolvedValueOnce({ arvore: gravada, markdown: '', titulo: 'R' })
+    db.user.findFirst.mockResolvedValue({ name: 'Ana' })
+    const falso = { porId: 'z', por: 'Outra pessoa', em: '2000-01-01T00:00:00.000Z' }
+    const enviada = { ...base, filhos: [{ ...gravada.filhos[0], decisao: falso }, { ...base.filhos[1], situacao: 'descartado' as const, motivo: 'Sem verba', decisao: falso }] }
+    const r = await salvarMapa(s, 'p', 'm1', enviada, '2026-12-01T00:00:00.000Z')
+    const salvos = (db.mapaMental as unknown as { updateMany: { mock: { calls: [{ data: { arvore: typeof enviada } }][] } } }).updateMany.mock.calls[0][0].data.arvore.filhos
+    expect(salvos[0].decisao).toEqual(antigo)
+    expect(salvos[1]).toMatchObject({ motivo: 'Sem verba', decisao: { porId: 'u', por: 'Ana' } })
+    expect(Object.keys(r.decisoes)).toEqual([base.filhos[1].id])
+  })
+
+  it('fontes do mapa: iguais, alteradas ou removidas desde a geração', async () => {
+    const r = await iniciarGeracao(s, 'p', { fontes: ['doc:CHARTER', 'ata:a1'], detalhe: 'medio', estrutura: 'eap' }, provedor)
+    db.mapaMental.findFirst.mockResolvedValueOnce({ fontes: [...r.fontes, { ref: 'F3', id: 'ata:sumiu', tipo: 'ATA', titulo: 'Ata 9', hash: 'x' }, { ref: 'F4', id: 'doc:CHARTER', tipo: 'CHARTER', titulo: 'Termo de Abertura (v0.9)' }] })
+    db.ata.findMany.mockResolvedValueOnce([{ id: 'a1', numero: 2, data: new Date('2026-11-10T12:00:00Z'), assuntosTratados: 'Mudou tudo', decisoesTomadas: null, observacoes: null, acoes: [] }])
+    expect((await fontesDoMapa(s, 'p', 'm1')).map(f => f.situacao)).toEqual(['igual', 'alterada', 'removida', 'alterada'])
   })
 
   it('versão antiga dá conflito 409, sem sobrescrever; árvore inválida é recusada', async () => {

@@ -9,6 +9,9 @@ import type { Tamanho, VisualGravado } from './estilo'
 
 export type SituacaoTopico = 'aceito' | 'descartado'
 
+/** Quem decidiu a triagem e quando (carimbado pelo servidor). */
+export interface Decisao { porId: string; por: string; em: string }
+
 export interface NoMapa {
   id: string
   texto: string
@@ -16,6 +19,9 @@ export interface NoMapa {
   refs: string[]
   filhos: NoMapa[]
   situacao?: SituacaoTopico
+  /** Por que entra ou não (obrigatório na tela ao descartar). */
+  motivo?: string
+  decisao?: Decisao
   /** Tópico já levado para a EAP: nó criado e quando. */
   eap?: { noId: string; em: string }
   /** Cor do tópico (e do que está abaixo), no lugar da cor da paleta. */
