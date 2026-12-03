@@ -87,12 +87,20 @@ const ids = (filhos: Escolhido[]): string[] => filhos.flatMap(f => [f.no.id, ...
 function checklist(filhos: Escolhido[]): string {
   const linhas: string[] = []
   const visitar = (f: Escolhido, recuo: string) => {
-    linhas.push(`${recuo}- [ ] ${f.no.texto}`)
+    linhas.push(`${recuo}- [ ] ${f.no.texto}${f.no.nota ? ` (${emUmaLinha(f.no.nota)})` : ''}`)
     // Checklist já dobrado mais abaixo não existe aqui: o corte é feito num único nível.
     f.filhos.forEach(g => visitar(g, `${recuo}  `))
   }
   filhos.forEach(f => visitar(f, ''))
   const texto = `Checklist (do mapa mental):\n${linhas.join('\n')}`
+  return texto.length > LIMITE_DESCRICAO ? `${texto.slice(0, LIMITE_DESCRICAO - 2)}\n…` : texto
+}
+
+const emUmaLinha = (texto: string) => texto.replace(/\s+/g, ' ').trim()
+
+/** Descrição do item novo: a nota do tópico seguida do checklist dos níveis dobrados. */
+function descricaoDoItem(e: Escolhido): string {
+  const texto = [e.no.nota?.trim(), e.checklist].filter(Boolean).join('\n\n')
   return texto.length > LIMITE_DESCRICAO ? `${texto.slice(0, LIMITE_DESCRICAO - 2)}\n…` : texto
 }
 
@@ -138,11 +146,12 @@ export function montarPlanoEap(mapa: NoMapa, eap: NoEap[], opcoes: OpcoesEap): P
     const base = { mapaId: e.no.id, titulo: tituloDoNo(e.no.texto), nivel: existente ? nivelDe(existente) : nivel, estrutura: e.estrutura, codigo: existente?.code ?? '', filhos }
     if (existente) {
       resumo.existentes++
+      if (e.no.nota) avisos.push(`"${e.no.texto}" já existe como ${existente.code}: a nota do tópico não é gravada sobre um item existente.`)
       if (e.checklist) avisos.push(`"${e.no.texto}" já existe como ${existente.code}: o checklist não é gravado sobre um item existente.`)
       return { ...base, acao: 'existente', eapId: existente.id, ...(vinculado ? { jaLevado: true } : {}), checklist: '' }
     }
     const acao: AcaoEap = nivel === 2 ? 'fase' : filhos.length ? 'item' : 'card'
-    novos[e.no.id] = { titulo: base.titulo, descricao: e.checklist, dobrados: e.dobrados }
+    novos[e.no.id] = { titulo: base.titulo, descricao: descricaoDoItem(e), dobrados: e.dobrados }
     resumo.criacoes++
     if (acao === 'fase') resumo.fases++
     else if (acao === 'card') resumo.cards++

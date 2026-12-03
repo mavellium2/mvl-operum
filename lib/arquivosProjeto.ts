@@ -196,3 +196,7 @@ export function nomeRenomeado(atual: string, novo: string): string | null {
   const final = ext && !extensao(limpo) ? `${limpo}${ext}` : limpo
   return final.slice(0, 255)
 }
+
+/** Texto extraído de um arquivo (para a IA), guardado ao lado do original no storage. */
+export const chaveDoTexto = (chave: string) => `${chave}.texto-v1.txt`
+

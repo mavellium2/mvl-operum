@@ -20,6 +20,7 @@ import { getCardPlanilhaAction, getCardMovementsAction } from '@/app/actions/spr
 import CardPriority from './CardPriority'
 import CardDescription from './CardDescription'
 import CardTimer from './CardTimer'
+import { ListaMencoes, useMencoes } from '@/components/ui/Mencoes'
 import UserAvatar from '@/components/user/UserAvatar'
 import ColorPicker from './ColorPicker'
 import { TagSelector } from '../tag/TagSelector'
@@ -316,28 +317,8 @@ export default function CardModal({
   const [buscaComentariosAberta, setBuscaComentariosAberta] = useState(false)
   const [buscaComentarios, setBuscaComentarios] = useState('')
   const commentInput = useRef<HTMLTextAreaElement>(null)
-  const mentionListId = useId()
-  const [mentionCursor, setMentionCursor] = useState<number | null>(null)
-  const [mentionIndex, setMentionIndex] = useState(0)
   const [selectedMentions, setSelectedMentions] = useState<string[]>([])
-  const mentionMatch = mentionCursor === null ? null : /(?:^|\s)@([^@\n]{0,60})$/.exec(commentText.slice(0, mentionCursor))
-  const normalizarNome = (value: string) => value.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase()
-  const mentionOptions = mentionMatch
-    ? mentionUsers.filter(person => normalizarNome(person.name).includes(normalizarNome(mentionMatch[1]))).slice(0, 8)
-    : []
-  function inserirMencao(person: { id: string; name: string }) {
-    if (!mentionMatch || mentionCursor === null) return
-    const inicio = mentionCursor - mentionMatch[1].length - 1
-    const texto = `@${person.name} `
-    setSelectedMentions(ids => ids.includes(person.id) ? ids : [...ids, person.id])
-    setCommentText(commentText.slice(0, inicio) + texto + commentText.slice(mentionCursor))
-    setMentionCursor(null)
-    requestAnimationFrame(() => {
-      commentInput.current?.focus()
-      commentInput.current?.setSelectionRange(inicio + texto.length, inicio + texto.length)
-      setMentionCursor(null)
-    })
-  }
+  const mencoes = useMencoes({ texto: commentText, onTexto: setCommentText, pessoas: mentionUsers, campo: commentInput, onMencionar: id => setSelectedMentions(ids => ids.includes(id) ? ids : [...ids, id]) })
   const [isCommenting, setIsCommenting] = useState(false)
 
   const [showManualForm, setShowManualForm] = useState(false)
@@ -651,55 +632,19 @@ export default function CardModal({
         setCommentError(erro)
         setCommentFiles(current => [...current, ...validos])
       }} />
-      {mentionOptions.length > 0 && (
-        <ul id={mentionListId} role="listbox" aria-label="Pessoas do projeto" className="atividade-comentario-mencoes">
-          {mentionOptions.map((person, index) => (
-            <li key={person.id} id={`${mentionListId}-${index}`} role="option" aria-label={person.name} aria-selected={index === mentionIndex}
-              onMouseDown={event => event.preventDefault()} onClick={() => inserirMencao(person)}>
-              <UserAvatar name={person.name} size="xs" />{person.name}
-            </li>
-          ))}
-        </ul>
-      )}
+      <ListaMencoes {...mencoes.lista} className="atividade-comentario-mencoes" />
       <div className="atividade-comentario-compositor">
         <OperumTextarea
           ref={commentInput}
           rows={1}
-          aria-autocomplete="list"
-          aria-controls={mentionOptions.length ? mentionListId : undefined}
-          aria-activedescendant={mentionOptions[mentionIndex] ? `${mentionListId}-${mentionIndex}` : undefined}
+          {...mencoes.campoProps}
           disabled={sendingComment}
           aria-label="Escreva um comentário"
           placeholder="Escreva um comentário…"
           value={commentText}
-          onChange={event => {
-            setCommentText(event.target.value)
-            setMentionCursor(event.target.selectionStart)
-            setMentionIndex(0)
-          }}
-          onSelect={event => setMentionCursor(event.currentTarget.selectionStart)}
-          onBlur={() => setMentionCursor(null)}
           onKeyDown={event => {
             if (event.nativeEvent.isComposing) return
-            if (mentionOptions.length > 0) {
-              if (event.key === 'Escape') {
-                event.preventDefault()
-                event.stopPropagation()
-                setMentionCursor(null)
-                return
-              }
-              if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-                event.preventDefault()
-                const direction = event.key === 'ArrowDown' ? 1 : -1
-                setMentionIndex(index => (index + direction + mentionOptions.length) % mentionOptions.length)
-                return
-              }
-              if (event.key === 'Enter' && !event.shiftKey) {
-                event.preventDefault()
-                inserirMencao(mentionOptions[mentionIndex] ?? mentionOptions[0])
-                return
-              }
-            }
+            if (mencoes.tecla(event)) return
             if (event.key !== 'Enter' || event.shiftKey) return
             event.preventDefault()
             void handleCommentSubmit()

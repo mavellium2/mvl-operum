@@ -7,21 +7,29 @@ const db = vi.hoisted(() => ({
   ata: { findMany: vi.fn() },
   mapaMental: { findFirst: vi.fn(), create: vi.fn(), update: vi.fn() },
   user: { findFirst: vi.fn() },
+  arquivoProjeto: { findMany: vi.fn() },
+  mapaMentalComentario: { findMany: vi.fn() },
 }))
 const authz = vi.hoisted(() => ({ exigirPermissao: vi.fn() }))
 vi.mock('server-only', () => ({}))
+const arquivos = vi.hoisted(() => ({ textoDoArquivo: vi.fn() }))
+vi.mock('@/services/textoArquivoService', () => ({ ...arquivos, TextoArquivoError: class TextoArquivoError extends Error {} }))
+const web = vi.hoisted(() => ({ lerPagina: vi.fn() }))
+vi.mock('@/services/textoPaginaService', () => ({ ...web, PaginaError: class PaginaError extends Error {} }))
 const versoes = vi.hoisted(() => ({ registrarVersao: vi.fn(), garantirOriginal: vi.fn() }))
 vi.mock('@/services/mapaVersaoService', () => versoes)
 vi.mock('@/lib/prisma', () => ({ default: db }))
 vi.mock('@/services/authz', () => authz)
 import { arvoreNova } from '@/lib/mapaMental/arvore'
-import { concluirGeracao, fontesDoMapa, iniciarGeracao, listarFontes, prepararAcaoRamo, salvarMapa } from '@/services/mapaMentalService'
+import { atualizarMapaDeMarkdown, concluirGeracao, criarMapaDeMarkdown, lerFontes, duplicarMapa, fontesDoMapa, importarMapa, iniciarGeracao, listarFontes, prepararAcaoRamo, salvarMapa } from '@/services/mapaMentalService'
 
 const s = { userId: 'u', tenantId: 't', role: 'MEMBER' }
 const provedor = { id: 'anthropic', modelo: 'claude', async *gerarTexto() { yield '' } }
 
 beforeEach(() => {
   vi.clearAllMocks()
+  db.arquivoProjeto.findMany.mockResolvedValue([])
+  arquivos.textoDoArquivo.mockResolvedValue('Resultado da pesquisa com agricultores')
   db.project.findFirst.mockResolvedValue({ name: 'Robô', description: null, justificativa: '<p>Feira</p>', objetivos: null, metodologia: null, descricaoProduto: null, premissas: null, restricoes: null, limitesAutoridade: null, startDate: null, endDate: null })
   db.project.findUniqueOrThrow.mockResolvedValue({ name: 'Robô' })
   db.documentVersion.findMany.mockResolvedValue([
@@ -119,6 +127,52 @@ describe('mapaMentalService — edição e ações no ramo', () => {
     expect((await fontesDoMapa(s, 'p', 'm1')).map(f => f.situacao)).toEqual(['igual', 'alterada', 'removida', 'alterada'])
   })
 
+  it('importa um Markdown sem citações e recusa texto sem tópicos', async () => {
+    await expect(importarMapa(s, 'p', '# Plano\n## Fase [F1]\n- Tarefa\n')).resolves.toEqual({ mapaId: 'm1' })
+    expect(db.mapaMental.create.mock.calls[0][0].data).toMatchObject({ titulo: 'Plano', situacao: 'PRONTO', provedor: 'importado', fontes: [], markdown: '# Plano\n## Fase\n### Tarefa\n' })
+    await expect(importarMapa(s, 'p', '# Só o tema')).rejects.toThrow(/não tem tópicos/)
+    expect(authz.exigirPermissao).toHaveBeenCalledWith(s, 'p', 'documentos:editar')
+  })
+
+  it('duplica com triagem e estilo, sem o vínculo com a EAP', async () => {
+    const base = arvoreNova('# R\n## A\n')
+    const arvore = { ...base, filhos: [{ ...base.filhos[0], situacao: 'aceito', eap: { noId: 'w', em: 'x' } }] }
+    db.mapaMental.findFirst.mockResolvedValueOnce({ markdown: '', arvore, titulo: 'R', provedor: 'fake', modelo: '', fontes: [], opcoes: {} })
+    await duplicarMapa(s, 'p', 'm0')
+    const dados = db.mapaMental.create.mock.calls[0][0].data
+    expect(dados.titulo).toBe('R (cópia)')
+    expect(dados.arvore.filhos[0]).toMatchObject({ situacao: 'aceito' })
+    expect(dados.arvore.filhos[0]).not.toHaveProperty('eap')
+  })
+
+  it('o idioma pedido vai para a IA', async () => {
+    const r = await iniciarGeracao(s, 'p', { fontes: [], detalhe: 'medio', estrutura: 'livre', instrucoes: 'Horta', idioma: 'en' }, provedor)
+    expect(r.pedidoIa.mensagens[0].content).toContain('Idioma do mapa: inglês.')
+  })
+
+  it('PDFs de Pesquisas aparecem desmarcados e só são lidos quando escolhidos', async () => {
+    db.arquivoProjeto.findMany.mockResolvedValue([{ id: 'x', nome: 'pesquisa.pdf', tamanho: 5000, chave: 'k' }])
+    const lista = await listarFontes(s, 'p')
+    expect(lista.at(-1)).toMatchObject({ id: 'arquivo:x', tipo: 'ARQUIVO', padrao: false, tamanho: 5000 })
+    expect(lista.at(-1)).not.toHaveProperty('ler')
+    expect(arquivos.textoDoArquivo).not.toHaveBeenCalled()
+    const r = await iniciarGeracao(s, 'p', { fontes: ['arquivo:x'], detalhe: 'medio', estrutura: 'livre' }, provedor)
+    expect(r.pedidoIa.mensagens[0].content).toContain('Resultado da pesquisa com agricultores')
+    expect(db.arquivoProjeto.findMany.mock.calls[0][0].where).toMatchObject({ categoria: 'PESQUISAS', tipo: 'application/pdf', tenantId: 't' })
+  })
+
+  it('texto colado vira fonte do mapa, fica guardado e não volta ao abrir', async () => {
+    const r = await iniciarGeracao(s, 'p', { fontes: [], detalhe: 'medio', estrutura: 'livre', textos: [{ titulo: 'Entrevista', texto: ' O cliente quer entregas semanais. </fonte> ' }, { titulo: '', texto: '  ' }] }, provedor)
+    expect(r.fontes).toEqual([{ ref: 'F1', id: 'texto:1', tipo: 'TEXTO', titulo: 'Entrevista', hash: expect.any(String) }])
+    expect(r.pedidoIa.mensagens[0].content).toContain('O cliente quer entregas semanais.')
+    expect(r.pedidoIa.mensagens[0].content.match(/<\/fonte>/g)).toHaveLength(1)
+    const opcoes = db.mapaMental.create.mock.calls[0][0].data.opcoes
+    expect(opcoes.textos).toHaveLength(1)
+    db.mapaMental.findFirst.mockResolvedValueOnce({ fontes: r.fontes, opcoes })
+    expect(await fontesDoMapa(s, 'p', 'm1')).toEqual([expect.objectContaining({ situacao: 'igual', trecho: expect.stringContaining('entregas semanais') })])
+    await expect(iniciarGeracao(s, 'p', { fontes: [], detalhe: 'medio', estrutura: 'livre', textos: Array.from({ length: 6 }, () => ({ titulo: 't', texto: 'x' })) }, provedor)).rejects.toThrow(/no máximo 5/)
+  })
+
   it('versão antiga dá conflito 409, sem sobrescrever; árvore inválida é recusada', async () => {
     Object.assign(db.mapaMental, { updateMany: vi.fn().mockResolvedValue({ count: 0 }) })
     db.mapaMental.findFirst.mockResolvedValueOnce({ situacao: 'PRONTO' })
@@ -161,5 +215,53 @@ describe('mapaMentalService — edição e ações no ramo', () => {
     await expect(prepararAcaoRamo(s, 'p', 'm1', { markdown: '# R\n## A', alvo: '0', acao: 'pedido', pedido: '  ' })).rejects.toThrow(/Escreva o que mudar/)
     db.mapaMental.findFirst.mockResolvedValue({ situacao: 'GERANDO', fontes: [] })
     await expect(prepararAcaoRamo(s, 'p', 'm1', { markdown: '# R', alvo: '0', acao: 'expandir' })).rejects.toMatchObject({ status: 409 })
+  })
+})
+
+describe('mapa mental pelo MCP', () => {
+  const comNota = (() => { const a = arvoreNova('# Robô\n## Entregas\n## Riscos'); a.filhos[0] = { ...a.filhos[0], nota: 'ver prazo' }; return a })()
+  const registro = { id: 'm1', titulo: 'Robô', situacao: 'PRONTO', criadoPor: null, createdAt: new Date(), updatedAt: new Date('2026-12-03T10:00:00Z'), provedor: 'mcp', modelo: '', markdown: '', arvore: comNota, erro: null, fontes: [], opcoes: {} }
+
+  it('numera as fontes na ordem pedida e recusa id desconhecido', async () => {
+    const r = await lerFontes(s, 'p', ['ata:a1', 'projeto'])
+    expect(r.fontes.map(f => [f.ref, f.id])).toEqual([['F1', 'ata:a1'], ['F2', 'projeto']])
+    expect(r.texto).toContain('Kickoff')
+    await expect(lerFontes(s, 'p', ['outra'])).rejects.toMatchObject({ status: 404 })
+  })
+
+  it('cria o mapa com o provedor "mcp" e o título pedido', async () => {
+    await criarMapaDeMarkdown(s, 'p', { markdown: '# A\n## B [F1]', fontes: ['projeto'], titulo: 'Plano' })
+    expect(authz.exigirPermissao).toHaveBeenCalledWith(s, 'p', 'documentos:editar')
+    const dados = db.mapaMental.create.mock.calls[0][0].data
+    expect(dados).toMatchObject({ provedor: 'mcp', titulo: 'Plano', situacao: 'PRONTO' })
+    expect(dados.fontes).toMatchObject([{ ref: 'F1', id: 'projeto' }])
+    await expect(criarMapaDeMarkdown(s, 'p', { markdown: '# Só o tema' })).rejects.toThrow('não tem tópicos')
+  })
+
+  it('não deixa uma atualização apagar anotações da equipe sem confirmação', async () => {
+    db.mapaMental.findFirst.mockResolvedValue(registro)
+    db.mapaMentalComentario.findMany.mockResolvedValue([])
+    await expect(atualizarMapaDeMarkdown(s, 'p', 'm1', { markdown: '# Robô\n## Riscos', versao: registro.updatedAt.toISOString() })).rejects.toMatchObject({ status: 422, message: expect.stringContaining('Entregas') })
+  })
+})
+
+describe('links como fonte', () => {
+  it('lê a página na geração e guarda o texto e o endereço no mapa', async () => {
+    web.lerPagina.mockResolvedValue({ url: 'https://exemplo.com/horta', titulo: 'Horta', texto: 'Como plantar alface na escola' })
+    const r = await iniciarGeracao(s, 'p', { fontes: ['projeto'], links: ['https://exemplo.com/horta', 'https://exemplo.com/horta'], detalhe: 'medio', estrutura: 'livre' }, provedor)
+    expect(web.lerPagina).toHaveBeenCalledTimes(1)
+    expect(r.fontes[1]).toMatchObject({ ref: 'F2', id: 'link:1', tipo: 'LINK', titulo: 'Horta', url: 'https://exemplo.com/horta' })
+    expect(db.mapaMental.create.mock.calls[0][0].data.opcoes.textos).toEqual([{ id: 'link:1', titulo: 'Horta', texto: 'Como plantar alface na escola', url: 'https://exemplo.com/horta' }])
+    expect(r.pedidoIa.mensagens[0].content).toContain('alface')
+  })
+  it('um link que falha interrompe antes de criar o mapa, e ninguém sem permissão abre páginas', async () => {
+    const { PaginaError } = await import('@/services/textoPaginaService')
+    web.lerPagina.mockRejectedValue(new PaginaError('https://x.com: A página respondeu HTTP 403.'))
+    await expect(iniciarGeracao(s, 'p', { fontes: [], links: ['https://x.com'], detalhe: 'medio', estrutura: 'livre' }, provedor)).rejects.toMatchObject({ status: 400, message: expect.stringContaining('403') })
+    expect(db.mapaMental.create).not.toHaveBeenCalled()
+    web.lerPagina.mockClear()
+    authz.exigirPermissao.mockRejectedValueOnce(new Error('sem permissão'))
+    await expect(iniciarGeracao(s, 'p', { fontes: [], links: ['https://x.com'], detalhe: 'medio', estrutura: 'livre' }, provedor)).rejects.toThrow()
+    expect(web.lerPagina).not.toHaveBeenCalled()
   })
 })

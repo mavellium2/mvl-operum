@@ -7,6 +7,48 @@ As versões até 1.6.0 foram reconstruídas retroativamente a partir do históri
 1.0.0 marca a entrada em produção na arquitetura de microsserviços, e cada marco de
 funcionalidade depois disso é uma versão MINOR.
 
+## [1.73.0] — 2026-12-03
+
+- **Links da web como fonte:** botão **Link** no novo mapa (até 5 páginas). O Operum lê o texto ao gerar, guarda uma cópia no mapa (com o endereço para conferir) e a IA cita a página como as outras fontes. Páginas com login, que dependem de JavaScript ou PDFs não são lidos.
+- **Segurança:** só endereços `https` públicos; a rede interna é bloqueada também em redirecionamentos, com limite de 2 MB e 15 segundos.
+- Quando o pedido de geração é recusado, o formulário volta preenchido.
+
+## [1.72.0] — 2026-12-03
+
+- **Perguntar ao mapa:** botão **Perguntar** embaixo do mapa abre uma conversa que responde com base no mapa e nas fontes, citando de onde veio. Perguntar nunca altera o mapa; cada sugestão entra só pelo **Adicionar ao mapa**, e dá para desfazer.
+- A conversa é de cada pessoa, por mapa, guarda as últimas 40 mensagens e pode ser limpa.
+- **Pedir mudança agora tem prévia:** o mapa mostra o resultado, com a lista do que entra e sai, e só muda ao clicar em **Aplicar**.
+
+## [1.71.0] — 2026-12-03
+
+- **Mapa mental pelo MCP:** o assistente conectado ao Operum (Claude, ChatGPT etc.) lista e abre mapas, lê as fontes do projeto, cria e atualiza mapas e leva para a EAP com prévia e confirmação, sem precisar de chave de IA no Operum. Mapas gravados assim aparecem com **criado por MCP**.
+- Atualizar um mapa pelo MCP recusa versão antiga e não apaga notas, comentários, responsáveis, motivos ou vínculos com a EAP sem confirmação.
+- Valem as mesmas permissões e exclusões da tela (Avaliação de R.H., Stakeholders, Capa e EAP nunca são fontes).
+
+## [1.70.0] — 2026-12-02
+
+- **Mapa mental, nota por tópico:** na barra do tópico (ou tecla **N**) abre um painel com uma nota curta, salva sozinha. A nota aparece como ícone no tópico, entra na busca e no histórico, e vai para a descrição do item criado ao levar para a EAP.
+- **Mapa mental, comentários:** cada tópico tem comentários, com **@menção** de membros do projeto. Quem é mencionado recebe notificação, e o responsável pelo tópico é avisado de comentários novos; o link leva direto ao tópico. Quem só pode ver o mapa também comenta. O autor, ou quem edita o mapa, pode excluir.
+- **Mapa mental, responsável:** dá para atribuir um membro do projeto à análise de um tópico (com notificação) e filtrar **Meus tópicos**.
+- **Atualização do banco:** aplicar a migration `20261202130000_mapa_mental_comentarios`.
+
+## [1.69.0] — 2026-12-02
+
+- **Mapa mental, PDFs como fonte:** os PDFs de **Pesquisas** aparecem em **Documentos** (nunca marcados por padrão), e **Enviar PDF** ali mesmo guarda o arquivo em Pesquisas e já o marca. O texto é lido no servidor, uma vez por arquivo. Limite de 20 MB e 200 páginas; PDF digitalizado (só imagem) ou com senha é recusado com aviso.
+- **Mapa mental, texto colado:** **Colar texto** usa até 5 textos avulsos (100 mil caracteres no total) como fonte daquele mapa, sem virar documento do projeto. Em **Fontes do mapa** dá para reler o que foi colado.
+
+## [1.68.0] — 2026-12-02
+
+- **Mapa mental, apresentar:** **⋯ → Apresentar** mostra o mapa em tela cheia: a visão geral e depois um ramo por vez, com setas, espaço ou passador de slides. O que foi descartado não aparece.
+- **Mapa mental, importar e duplicar:** **Importar Markdown** (na lista de mapas) cria um mapa de um arquivo em títulos ou listas, como o exportado pelo Operum. **⋯ → Duplicar mapa** cria uma cópia com o estilo e a triagem, sem o vínculo com a EAP.
+- **Mapa mental, idioma:** o novo mapa permite escolher o idioma já na geração (português, inglês, espanhol, francês, alemão ou italiano).
+- **Mapa mental, lista e atalhos:** **⋯ → Ver em lista** mostra os tópicos em ordem de leitura e leva ao escolhido; **⋯ → Atalhos do teclado** lista os atalhos.
+- **Mapa mental, triagem:** no selo da análise dá para mostrar **Só o que entra** ou **Falta analisar**; tópicos com decisão ganham **Anotar o motivo**, também para os que entram.
+
+## [1.67.1] — 2026-12-03
+
+- **Segurança, imagens:** o deploy da 1.67.0 foi barrado pelo Trivy. As imagens dos sete serviços deixam de carregar o pnpm baixado pelo corepack durante o build (e o `tar` vulnerável embutido nele), e todas as imagens atualizam o BusyBox do Alpine (CVE-2026-140044). Nenhuma exceção nova no scanner; o código da aplicação não muda.
+
 ## [1.67.0] — 2026-12-02
 
 - **Mapa mental, fontes clicáveis:** as etiquetas "F1" viraram um ícone discreto no tópico, com o nome do documento ao passar o mouse. O clique (ou **Fontes do mapa**, no menu **⋯**) abre a lista das fontes, com quantos tópicos citam cada uma, o link para abrir no Operum e o aviso quando um documento **mudou ou saiu** desde a geração. Mapas gerados antes desta versão só detectam documento removido ou com versão nova no nome.

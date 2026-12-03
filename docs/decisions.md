@@ -1513,3 +1513,75 @@ Ao substituir uma decisão, manter o texto histórico, alterar seu status e liga
 - **Consequências:** o motivo obrigatório é regra da tela; marcas anteriores ficam sem autor. Não há registro separado de cada mudança de ideia além das versões do mapa.
 - **Referências:** `lib/mapaMental/decisoes.ts`, `services/mapaMentalService.ts`, `components/mapaMental/ResumoTriagemPainel.tsx`.
 - **Revisar quando:** entrarem comentários por tópico (E7) ou for exigida a trilha completa de decisões.
+
+## ADR-122 — Texto de PDF extraído no servidor, sob demanda, com cache no storage
+
+- **Data:** 2026-12-02.
+- **Status:** implementada (1.69.0), épico E5 do SDD `docs/specs/mapa-mental-eap-e-proximos-passos.md`.
+- **Contexto:** a equipe quer gerar o mapa a partir de pesquisas em PDF e de textos soltos.
+- **Escolha:** `pdfjs-dist` (dependência já existente) no processo do app, só para os PDFs escolhidos, com limites de 20 MB, 200 páginas, 150 mil caracteres e 30 s, sem executar conteúdo nem buscar recursos externos. O texto é guardado ao lado do arquivo no storage. Texto colado fica nas opções do mapa. PDFs nunca vêm marcados.
+- **Justificativa:** não acrescenta dependência, serviço nem migration; o arquivo é imutável, então o cache não envelhece. Pesquisas podem conter dados pessoais, por isso a escolha é explícita.
+- **Alternativas consideradas:** extrair no envio (rejeitada: processaria arquivos que nunca serão usados); tabela de textos no banco (rejeitada por ora: exige migration); OCR para digitalizados (fora de escopo); links da web como fonte (adiada por risco de SSRF, D10).
+- **Consequências:** a primeira geração com um PDF grande demora mais e usa memória do app; digitalizações sem texto são recusadas. O conteúdo escolhido é enviado ao provedor de IA configurado.
+- **Referências:** `services/textoArquivoService.ts`, `lib/pdf/extrairTexto.ts`, `services/mapaMentalService.ts`.
+- **Revisar quando:** houver fila de jobs para extração, pedido de OCR ou de outros formatos (DOCX).
+
+## ADR-123 — Nota e responsável na árvore do mapa; comentários em tabela própria
+
+- **Data:** 2026-12-02.
+- **Status:** implementada (1.70.0), épico E7 do SDD `docs/specs/mapa-mental-eap-e-proximos-passos.md`.
+- **Contexto:** a equipe precisa anotar, distribuir e discutir tópicos do mapa.
+- **Escolha:** nota e responsável como campos do nó na árvore canônica; comentários em `MapaMentalComentario`, ligados ao id estável do tópico. Comentar exige só ler o mapa; atribuir exige editá-lo, e o servidor confere o membro. O campo de menção dos cards virou componente compartilhado.
+- **Justificativa:** nota e responsável são conteúdo do mapa e herdam salvamento, versões e conflito de edição sem código novo. Comentário é conversa: não deve sumir ao desfazer ou restaurar, e quem não edita o mapa precisa participar. O `Comment` dos cards exige um card e pertence ao serviço de sprints.
+- **Alternativas consideradas:** generalizar `Comment` (rejeitada: tornaria `cardId` opcional num modelo de outro serviço); comentários dentro da árvore (rejeitada: exigiria permissão de edição e geraria conflitos de versão); tabela própria para nota e responsável (rejeitada: duplicaria o histórico).
+- **Consequências:** exige migration. Um tópico excluído, ou reescrito pela IA com outro texto, deixa seus comentários sem lugar na tela (continuam no banco). Comentários não são atualizados em tempo real: recarregam ao abrir o mapa, o painel e depois de comentar.
+- **Referências:** `lib/mapaMental/colaboracao.ts`, `services/mapaColaboracaoService.ts`, `components/mapaMental/PainelTopico.tsx`, `components/ui/Mencoes.tsx`.
+- **Revisar quando:** houver pedido de resposta em sequência, edição de comentário, atualização em tempo real ou comentários no MCP (E8).
+
+## ADR-124 — Imagens finais dos serviços sem o pnpm do corepack
+
+- **Data:** 2026-12-03.
+- **Status:** implementada (1.67.1).
+- **Contexto:** o deploy da 1.67.0 falhou no Trivy. O estágio final dos sete serviços roda `pnpm install`, e o corepack deixava em `/root/.cache/node/corepack` o pnpm 12.26.0 com um `tar` 7.5.24 vulnerável. O Alpine da imagem base também trazia um BusyBox com correção já publicada.
+- **Escolha:** remover o cache do corepack na mesma camada do install e atualizar `busybox`, `busybox-binsh` e `ssl_client` junto de `libcrypto3` e `libssl3`.
+- **Justificativa:** nenhum entrypoint, comando ou healthcheck usa pnpm em runtime. Remover elimina a classe de alertas das dependências embutidas no gerenciador, como já era feito com o npm.
+- **Alternativas consideradas:** exceção no `.trivyignore` (rejeitada: há como tirar o arquivo da imagem); trocar a versão do pnpm (não resolve enquanto ele embutir um `tar` afetado).
+- **Consequências:** não há `pnpm` utilizável dentro dos contêineres dos serviços. Os `package.json` dos serviços seguem sem `packageManager`, então o build das imagens usa o pnpm mais recente do corepack, diferente do CI; fixar a versão é pendência.
+- **Referências:** `*/Dockerfile`, `.github/workflows/services-validation.yml`.
+- **Revisar quando:** algum processo precisar de pnpm em runtime ou o `packageManager` dos serviços for fixado.
+
+## ADR-125 — Mapa mental pelo MCP através de rotas internas do app
+
+- **Data:** 2026-12-03.
+- **Status:** implementada (1.71.0), épico E8 do SDD `docs/specs/mapa-mental-eap-e-proximos-passos.md`.
+- **Contexto:** o MCP fala só com o api-gateway, e o mapa mental (documentos, fontes, EAP) vive no app, com acesso direto ao banco.
+- **Escolha:** rotas internas no app, repassadas pelo gateway, reutilizando os serviços da tela. O assistente envia Markdown; o servidor reconcilia com a árvore gravada. Selo "criado por MCP" (D5); sem fila de pedidos (D6).
+- **Justificativa:** permissões, exclusões de fontes, conflito de versão e histórico ficam com uma única implementação. É o mesmo caminho do orçamento e dos custos de tarefa.
+- **Alternativas consideradas:** MCP acessar o banco (rejeitada: o MCP só fala com o gateway); mover o mapa para um microsserviço (rejeitada: duplicaria o domínio de documentos); enviar a árvore JSON pelo MCP (rejeitada: grande e fácil de corromper).
+- **Consequências:** renomear ou mover um tópico pelo MCP gera tópico novo; por isso a perda de anotações pede confirmação. O texto das fontes sai para o cliente que o usuário conectou.
+- **Referências:** `app/api/internal/mind-maps/`, `lib/rotaInternaMapas.ts`, `mcp-server/src/tools/mindMaps.ts`, `services/mapaMentalService.ts`.
+- **Revisar quando:** a fila de pedidos (D6) for decidida ou o limite de uso de IA for definido.
+
+## ADR-126 — Conversa do mapa por pessoa, com sugestões aplicadas no navegador
+
+- **Data:** 2026-12-03.
+- **Status:** implementada (1.72.0), épico E9 do SDD `docs/specs/mapa-mental-eap-e-proximos-passos.md`.
+- **Contexto:** a equipe quer perguntar sobre o mapa sem risco de alterá-lo e ver uma mudança antes de aceitá-la.
+- **Escolha:** conversa própria de cada pessoa em tabela separada, curta; sugestões em texto no fim da resposta, aplicadas só por clique pelo editor; pedido de mudança com prévia local. Perguntar exige `documentos:editar`.
+- **Justificativa:** a rota de perguntas não tem caminho de escrita no mapa; aplicar pelo editor reaproveita desfazer, conflito e histórico. A permissão acompanha quem já pode gastar a IA da instituição, enquanto o limite de uso não é decidido.
+- **Alternativas consideradas:** conversa compartilhada pela equipe (não escolhida: comentários por tópico já cobrem a discussão); chamada de ferramentas do provedor para sugestões (rejeitada: nem todo provedor suportado oferece); liberar perguntas para quem só visualiza (adiada até existir limite de uso).
+- **Consequências:** quem só visualiza não usa o chat. Resposta interrompida não é guardada. Um modelo que ignore o formato responde sem botões de sugestão.
+- **Referências:** `lib/mapaMental/chat.ts`, `services/mapaChatService.ts`, `components/mapaMental/ChatMapa.tsx`, `PreviaMudanca.tsx`.
+- **Revisar quando:** o limite de uso da IA for definido.
+
+## ADR-127 — Página da web lida pelo servidor, uma vez, com proteção contra SSRF
+
+- **Data:** 2026-12-03.
+- **Status:** implementada (1.73.0). Revê a recomendação D10 do SDD `docs/specs/mapa-mental-eap-e-proximos-passos.md` (adiar links), a pedido do usuário.
+- **Contexto:** a equipe quer usar páginas públicas como fonte do mapa. O app roda na rede interna, junto dos outros serviços.
+- **Escolha:** download no próprio app, com as regras já usadas no anexo por URL do mcp-server, e cópia do texto no mapa na hora da geração. Extração própria de texto, sem navegador.
+- **Justificativa:** conferir o IP na conexão resiste a DNS rebinding; guardar a cópia mantém as citações verificáveis mesmo se a página mudar.
+- **Alternativas consideradas:** continuar só com texto colado (era a recomendação D10); reler a página a cada ação (rejeitada: conteúdo mudaria sob as citações e repetiria o risco); navegador sem interface para páginas com JavaScript (rejeitada: peso e superfície de ataque).
+- **Consequências:** páginas com login ou renderizadas só no navegador não funcionam. A regra de SSRF existe em dois pacotes (app e mcp-server) e precisa ser mantida nos dois. O conteúdo da página vai para o provedor de IA como dado delimitado, sujeito às mesmas ressalvas de injeção de instruções das outras fontes.
+- **Referências:** `lib/web/baixarPagina.ts`, `lib/web/textoDaPagina.ts`, `services/textoPaginaService.ts`, `__tests__/unit/security/paginaWeb.test.ts`.
+- **Revisar quando:** for exigida lista de domínios permitidos por instituição ou leitura de páginas que dependem de JavaScript.

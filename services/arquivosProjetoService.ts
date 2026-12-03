@@ -5,7 +5,7 @@ import { getSignedUrl } from '@aws-sdk/s3-request-presigner'
 import prisma from '@/lib/prisma'
 import { assinador, BUCKET, s3 } from '@/lib/minio'
 import { motivoSvgInseguro } from '@/lib/svgSeguro'
-import { erroDoArquivo, nomeRenomeado, SECOES_ARQUIVOS, SVG, type CategoriaArquivoProjeto } from '@/lib/arquivosProjeto'
+import { chaveDoTexto, erroDoArquivo, nomeRenomeado, SECOES_ARQUIVOS, SVG, type CategoriaArquivoProjeto } from '@/lib/arquivosProjeto'
 import { exigirPermissao, type SessaoAuthz } from './authz'
 import { registrarAcao } from './auditoriaService'
 
@@ -209,5 +209,6 @@ export async function excluirArquivo(s: SessaoAuthz, projetoId: string, id: stri
   await prisma.arquivoProjeto.update({ where: { id }, data: { deletedAt: new Date() } })
   await s3.send(new DeleteObjectCommand({ Bucket: BUCKET, Key: arquivo.chave })).catch(() => {})
   await s3.send(new DeleteObjectCommand({ Bucket: BUCKET, Key: chaveDaPrevia(arquivo.chave) })).catch(() => {})
+  await s3.send(new DeleteObjectCommand({ Bucket: BUCKET, Key: chaveDoTexto(arquivo.chave) })).catch(() => {})
   await registrarAcao({ tenantId: s.tenantId, userId: s.userId, action: 'ARQUIVO_PROJETO_EXCLUIR', entity: 'ArquivoProjeto', entityId: id, details: { projetoId, categoria: arquivo.categoria, nome: arquivo.nome } })
 }

@@ -2,7 +2,8 @@
 
 import './mapa-mental.css'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
-import { Check, FileText, Minus } from 'lucide-react'
+import { Check, FileText, MessageSquare, Minus, StickyNote } from 'lucide-react'
+import { iniciais } from '@/lib/mapaMental/colaboracao'
 import ControleZoom from './ControleZoom'
 import BuscaMapa from './BuscaMapa'
 import { buscarTexto } from '@/lib/mapaMental/busca'
@@ -64,7 +65,25 @@ function Citacao({ refs, titulos, onVer }: { refs: string[]; titulos: Record<str
     : <span className="mm-ref mm-ref--fonte" role="img" aria-label={rotulo} title={rotulo}>{conteudo}</span>
 }
 
-export default function MapaMentalCanvas({ raiz, titulosFontes = {}, gerando = false, className = '', edicao, margens = MARGENS_PADRAO, recolherGrandes = false, buscavel = false, onVerFontes }: {
+/** Nota, comentários e responsável do tópico, numa etiqueta que abre o painel. */
+function Equipe({ no, onAbrir }: { no: NoPosicionado; onAbrir?: (id: string) => void }) {
+  if (!no.nota && !no.comentarios && !no.responsavel) return null
+  const rotulo = [no.nota && `Nota: ${no.nota.slice(0, 200)}`, no.comentarios && `${no.comentarios} ${no.comentarios === 1 ? 'comentário' : 'comentários'}`, no.responsavel && `Responsável: ${no.responsavel.nome}`].filter(Boolean).join('\n')
+  const conteudo = (
+    <>
+      {no.nota && <StickyNote size={10} aria-hidden="true" />}
+      {no.comentarios > 0 && <><MessageSquare size={10} aria-hidden="true" />{no.comentarios}</>}
+      {no.responsavel && <i aria-hidden="true">{iniciais(no.responsavel.nome)}</i>}
+    </>
+  )
+  return onAbrir
+    ? <GlassButton variant="custom" className="mm-ref mm-equipe" aria-label={rotulo} title={rotulo} onClick={() => onAbrir(no.id)}>{conteudo}</GlassButton>
+    : <span className="mm-ref mm-equipe" role="img" aria-label={rotulo} title={rotulo}>{conteudo}</span>
+}
+
+const SEM_COMENTARIOS: Record<string, number> = {}
+
+export default function MapaMentalCanvas({ raiz, titulosFontes = {}, gerando = false, className = '', edicao, margens = MARGENS_PADRAO, recolherGrandes = false, buscavel = false, onVerFontes, comentarios = SEM_COMENTARIOS, onAbrirTopico, topicoAberto }: {
   raiz: NoMapa
   /** "F1" → título da fonte, para a etiqueta de citação. */
   titulosFontes?: Record<string, string>
@@ -79,6 +98,12 @@ export default function MapaMentalCanvas({ raiz, titulosFontes = {}, gerando = f
   buscavel?: boolean
   /** Clique no ícone de fontes de um tópico; sem isto, o ícone só informa. */
   onVerFontes?: (refs: string[]) => void
+  /** Quantos comentários há em cada tópico. */
+  comentarios?: Record<string, number>
+  /** Abre o painel do tópico (etiqueta da equipe e, na leitura, clique no tópico). */
+  onAbrirTopico?: (id: string) => void
+  /** Tópico a deixar visível na abertura (ex.: veio de uma notificação). */
+  topicoAberto?: string | null
 }) {
   const [recolhidos, setRecolhidos] = useState<Set<string>>(() => new Set())
   const { formato, fonte, estrutura, fundo } = estiloDoMapa(raiz)
@@ -93,11 +118,11 @@ export default function MapaMentalCanvas({ raiz, titulosFontes = {}, gerando = f
   }, [fonte])
   // eslint-disable-next-line react-hooks/exhaustive-deps -- fonteCarregada invalida o cache de medidas
   const medir = useMemo(() => criarMedidor(formato, fonte), [formato, fonte, fonteCarregada])
-  const layout = useMemo(() => calcularLayout(raiz, { medir, recolhidos }), [raiz, medir, recolhidos])
+  const layout = useMemo(() => calcularLayout(raiz, { medir, recolhidos, comentarios }), [raiz, medir, recolhidos, comentarios])
   const viewport = useRef<HTMLDivElement>(null)
   const [vista, setVista] = useState({ x: 0, y: 0, z: 1 })
   const mexeu = useRef(false)
-  const arraste = useRef<{ id: number; x: number; y: number; vx: number; vy: number } | null>(null)
+  const arraste = useRef<{ id: number; x: number; y: number; vx: number; vy: number; noId?: string } | null>(null)
   const [arrastando, setArrastando] = useState(false)
   const arrasteNo = useRef<{ id: number; noId: string; x: number; y: number; ativo: boolean } | null>(null)
   const [fantasma, setFantasma] = useState<{ noId: string; x: number; y: number; alvo: string | null } | null>(null)
@@ -127,7 +152,10 @@ export default function MapaMentalCanvas({ raiz, titulosFontes = {}, gerando = f
     if (!recolherGrandes || gerando || decidiuRecolher.current || !el?.clientWidth || !el.clientHeight) return
     decidiuRecolher.current = true
     const util = Math.max(120, el.clientHeight - margens.topo - margens.base)
-    if (Math.min(el.clientWidth / largura, util / altura) < ZOOM_LEGIVEL) setRecolhidos(new Set(doTerceiroNivel()))
+    if (Math.min(el.clientWidth / largura, util / altura) >= ZOOM_LEGIVEL) return
+    const alvo = topicoAberto ?? edicao?.selecionado
+    const acima = new Set(alvo ? caminho(raiz, alvo).map(n => n.id) : [])
+    setRecolhidos(new Set(doTerceiroNivel().filter(id => !acima.has(id))))
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Trocar a estrutura ou o estilo muda o tamanho do mapa: enquadra de novo.
@@ -386,7 +414,9 @@ export default function MapaMentalCanvas({ raiz, titulosFontes = {}, gerando = f
         }
         // Qualquer área vazia (inclusive entre os tópicos) tira a seleção e fecha a barra do tópico.
         edicao?.onSelecionar(null)
-        arraste.current = { id: e.pointerId, x: e.clientX, y: e.clientY, vx: vista.x, vy: vista.y }
+        // Na leitura, um clique sem arrastar sobre o tópico abre o painel dele.
+        const tocado = !edicao && onAbrirTopico ? alvo.closest<HTMLElement>('[data-no-id]')?.dataset.noId : undefined
+        arraste.current = { id: e.pointerId, x: e.clientX, y: e.clientY, vx: vista.x, vy: vista.y, noId: tocado }
         e.currentTarget.setPointerCapture(e.pointerId)
         setArrastando(true)
       }}
@@ -422,7 +452,11 @@ export default function MapaMentalCanvas({ raiz, titulosFontes = {}, gerando = f
           if (alvo) edicao?.onSoltar(d.noId, alvo)
           return
         }
-        if (arraste.current?.id === e.pointerId) { arraste.current = null; setArrastando(false) }
+        const a = arraste.current
+        if (a?.id === e.pointerId) {
+          arraste.current = null; setArrastando(false)
+          if (a.noId && Math.hypot(e.clientX - a.x, e.clientY - a.y) < MOVER_MIN) onAbrirTopico?.(a.noId)
+        }
       }}
       onPointerCancel={e => { soltarDedo(e.pointerId); arraste.current = null; arrasteNo.current = null; setFantasma(null); setArrastando(false) }}
       onDoubleClick={e => {
@@ -488,6 +522,7 @@ export default function MapaMentalCanvas({ raiz, titulosFontes = {}, gerando = f
                   {n.exibido}
                   {n.refs.length > 0 && <Citacao refs={n.refs} titulos={titulosFontes} onVer={onVerFontes} />}
                   {n.naEap && <span className="mm-ref" title="Já está na EAP">EAP</span>}
+                  <Equipe no={n} onAbrir={onAbrirTopico} />
                 </span>
               )}
               {n.temFilhos && n.nivel > 0 && (

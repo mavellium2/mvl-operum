@@ -2,7 +2,7 @@
 # corepack is bundled with Node 18+; no npm install -g pnpm needed.
 FROM node:22-alpine AS base
 RUN for attempt in 1 2 3; do \
-      if apk update && apk upgrade --no-cache libcrypto3 libssl3 && apk add --no-cache libc6-compat; then exit 0; fi; \
+      if apk update && apk upgrade --no-cache libcrypto3 libssl3 busybox busybox-binsh ssl_client && apk add --no-cache libc6-compat; then exit 0; fi; \
       sleep 2; \
     done; exit 1
 ENV PNPM_HOME="/pnpm"
@@ -16,7 +16,7 @@ RUN corepack enable
 # test -f at the end makes the build fail loudly if the download was skipped.
 FROM node:22-alpine AS engine-dl
 RUN for attempt in 1 2 3; do \
-      if apk update && apk upgrade --no-cache libcrypto3 libssl3; then exit 0; fi; \
+      if apk update && apk upgrade --no-cache libcrypto3 libssl3 busybox busybox-binsh ssl_client; then exit 0; fi; \
       sleep 2; \
     done; exit 1
 RUN npm install -g prisma@7.7.0 \
@@ -61,7 +61,7 @@ RUN pnpm build
 # pnpm, so corepack is not needed here.
 FROM node:22-alpine AS runner
 RUN for attempt in 1 2 3; do \
-      if apk update && apk upgrade --no-cache libcrypto3 libssl3 && apk add --no-cache libc6-compat; then exit 0; fi; \
+      if apk update && apk upgrade --no-cache libcrypto3 libssl3 busybox busybox-binsh ssl_client && apk add --no-cache libc6-compat; then exit 0; fi; \
       sleep 2; \
     done; exit 1
 WORKDIR /app

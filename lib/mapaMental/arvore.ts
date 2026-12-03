@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { markdownParaArvore, type NoMapa } from './markdown'
 import { comIdsEstaveis, formatacaoDoTopico } from './edicao'
 import { LIMITE_MOTIVO } from './decisoes'
+import { LIMITE_NOTA } from './colaboracao'
 import { ESTRUTURAS, FONTES, FORMATOS, FUNDOS, PALETAS } from './estilo'
 
 /**
@@ -22,6 +23,8 @@ const noSchema: z.ZodType<NoMapa> = z.lazy(() => z.object({
   situacao: z.enum(['aceito', 'descartado']).optional(),
   motivo: z.string().max(LIMITE_MOTIVO).optional(),
   decisao: z.object({ porId: z.string().max(64), por: z.string().max(200), em: z.string().max(40) }).optional(),
+  nota: z.string().max(LIMITE_NOTA).optional(),
+  responsavel: z.object({ id: z.string().min(1).max(64), nome: z.string().max(200) }).optional(),
   eap: z.object({ noId: z.string().max(64), em: z.string().max(40) }).optional(),
   cor: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
   negrito: z.boolean().optional(),
@@ -110,6 +113,8 @@ export function preservarIds(antiga: NoMapa, nova: NoMapa): NoMapa {
     // Motivo e autoria valem enquanto a decisão for a mesma.
     ...(situacao && situacao === antiga.situacao ? { ...(antiga.motivo ? { motivo: antiga.motivo } : {}), ...(antiga.decisao ? { decisao: antiga.decisao } : {}) } : {}),
     ...(antiga.eap ? { eap: antiga.eap } : {}),
+    ...(antiga.nota ? { nota: antiga.nota } : {}),
+    ...(antiga.responsavel ? { responsavel: antiga.responsavel } : {}),
     // A IA só devolve texto: o estilo escolhido pela equipe continua.
     ...formatacaoDoTopico(antiga),
     ...(antiga.visual ? { visual: antiga.visual } : {}),

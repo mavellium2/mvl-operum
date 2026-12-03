@@ -46,11 +46,11 @@ confirmação explícita do usuário.
 | **E2** | **Exportação** (Markdown, PNG/SVG, PDF, Xmind) | Alto | M | — | 1.66.0 |
 | E3 | Triagem com rastro (quem, quando, motivo) | Médio-alto | P | E0 | 1.67.0 (implementado) |
 | E4 | Citações e fontes clicáveis | Médio-alto | M | E0 | 1.67.0 (implementado) |
-| E5 | Mais fontes: PDFs, arquivos, links, texto colado | Médio | G | — | 1.68.0 |
+| E5 | Mais fontes: PDFs, arquivos, links, texto colado | Médio | G | — | 1.69.0; links na 1.73.0 (implementado) |
 | E6 | Versões e aprovação do mapa | Médio | M | E0 | 1.66.0 (implementado) |
-| E7 | Notas, comentários e atribuição por tópico | Médio | M | E0 | 1.69.0 |
-| E8 | MCP do mapa mental (+ fila de pedidos, opcional) | Médio (uso sem chave de API) | M | E0 | 1.69.0 |
-| E9 | Chat com o mapa (fase 4 do SDD anterior) | Médio | G | E4 | 1.70.0 |
+| E7 | Notas, comentários e atribuição por tópico | Médio | M | E0 | 1.70.0 (implementado) |
+| E8 | MCP do mapa mental (+ fila de pedidos, opcional) | Médio (uso sem chave de API) | M | E0 | 1.71.0 (implementado, sem fila) |
+| E9 | Chat com o mapa (fase 4 do SDD anterior) | Médio | G | E4 | 1.72.0 (implementado) |
 | E10 | Qualidade e operação (E2E, desempenho, toque, custo, retentativa) | Alto (contínuo) | M | — | em paralelo |
 | E11 | Acabamentos (busca, recolher tudo, idioma, cores, apresentação) | Baixo-médio | P | — | quando sobrar |
 
@@ -277,6 +277,8 @@ Hoje a triagem é só uma marca. Com E0:
 
 ## 9. E5 — Mais fontes
 
+> **Implementado na 1.69.0** (ADR-122): PDFs de Pesquisas (com envio na própria tela) e texto colado. Links da web entraram na 1.73.0 (ADR-127). Fora: OCR.
+
 - **PDFs e arquivos do projeto** (`ArquivoProjeto`, categoria Pesquisas e uploads novos): extrair
   o texto **no servidor** (`pdfjs-dist` já é dependência) e guardar em cache (texto extraído por
   arquivo e versão). Limites: tamanho do arquivo e do texto por fonte; PDFs escaneados sem texto
@@ -310,6 +312,8 @@ Hoje a triagem é só uma marca. Com E0:
 
 ## 11. E7 — Notas, comentários e atribuição por tópico
 
+> **Implementado na 1.70.0** (ADR-123): comentários em tabela própria.
+
 - **Nota** curta por tópico (aparece como um ícone no tópico; edição no painel de ações).
 - **Comentários** por tópico, com menção de membros do projeto, reaproveitando o padrão do
   `Comment` dos cards (**VERIFICAR** se dá para generalizar o modelo ou se é melhor uma tabela
@@ -319,6 +323,8 @@ Hoje a triagem é só uma marca. Com E0:
 - **Aceite:** comentar e mencionar notifica; a nota sobrevive a regenerar o ramo (id estável).
 
 ## 12. E8 — MCP do mapa mental (e fila de pedidos)
+
+> **Implementado na 1.71.0** (ADR-125): as ferramentas abaixo, com `project_id` junto de `mapa_id`. A fila de pedidos (D6) não foi feita.
 
 **Objetivo:** usar o Mapa mental pelo cliente MCP do usuário (Claude Desktop, Claude Code, ChatGPT),
 com a assinatura dele e **sem chave de API** no Operum.
@@ -363,6 +369,8 @@ limite de tamanho das fontes por chamada; toda escrita vai para a auditoria com 
 aparece na tela com o selo; atualizar com `versao` antiga retorna conflito.
 
 ## 13. E9 — Chat com o mapa
+
+> **Implementado na 1.72.0** (ADR-126). Diferença: em vez de dois modos no mesmo campo, **Perguntar** abre a conversa num painel com campo próprio.
 
 Fase 4 do SDD anterior. A caixa embaixo do mapa hoje só **altera** o mapa. Passa a ter dois modos:
 
@@ -413,6 +421,8 @@ Fase 4 do SDD anterior. A caixa embaixo do mapa hoje só **altera** o mapa. Pass
 - **Observabilidade.** Métricas de geração (duração, falhas por provedor, trocas de reserva).
 
 ## 16. E11 — Acabamentos
+
+> **Implementado na 1.68.0:** busca (1.67.0), recolher e expandir, idioma na geração, apresentação, importar Markdown, duplicar, visão em lista e atalhos na tela; também os filtros e o motivo opcional da E3.
 
 Busca dentro do mapa (destaca e navega), recolher ou expandir tudo e até um nível, escolher o
 **idioma** na geração (hoje português), cores e ícones por tópico, **modo apresentação** (percorre

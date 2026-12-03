@@ -1,7 +1,7 @@
 # ── Base: Node 22 Alpine + pnpm via corepack ──────────────────────────────────
 FROM node:22-alpine AS base
 RUN for attempt in 1 2 3; do \
-      if apk update && apk upgrade --no-cache libcrypto3 libssl3 && apk add --no-cache libc6-compat; then exit 0; fi; \
+      if apk update && apk upgrade --no-cache libcrypto3 libssl3 busybox busybox-binsh ssl_client && apk add --no-cache libc6-compat; then exit 0; fi; \
       sleep 2; \
     done; exit 1
 ENV PNPM_HOME="/pnpm"
@@ -11,7 +11,7 @@ RUN corepack enable
 # ── Stage: Download Prisma schema-engine ──────────────────────────────────────
 FROM node:22-alpine AS engine-dl
 RUN for attempt in 1 2 3; do \
-      if apk update && apk upgrade --no-cache libcrypto3 libssl3; then exit 0; fi; \
+      if apk update && apk upgrade --no-cache libcrypto3 libssl3 busybox busybox-binsh ssl_client; then exit 0; fi; \
       sleep 2; \
     done; exit 1
 RUN npm install -g prisma@7.7.0 \
@@ -52,10 +52,13 @@ RUN addgroup --system --gid 1001 nodejs \
 # Install production deps fresh in runner — avoids broken pnpm symlinks from COPY.
 # pnpm-lock.yaml is removed after install so Trivy doesn't scan it for false positives.
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml pnpm.yaml ./
+# O pnpm baixado pelo corepack só serve para este install; em runtime roda apenas
+# node/prisma. Removido para não levar à imagem as dependências embutidas nele.
 RUN pnpm install --frozen-lockfile --prod --ignore-scripts --shamefully-hoist \
  && rm -f pnpm-lock.yaml pnpm-workspace.yaml pnpm.yaml \
  && chown -R nestjs:nodejs /pnpm \
- && chmod -R 750 /pnpm
+ && chmod -R 750 /pnpm \
+ && rm -rf /root/.cache/node/corepack
 
 # Built code + generated Prisma client — owned by nestjs, not root.
 COPY --from=builder --chown=nestjs:nodejs /app/dist ./dist

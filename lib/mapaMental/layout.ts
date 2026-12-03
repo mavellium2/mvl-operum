@@ -1,4 +1,4 @@
-import type { Decisao, NoMapa, SituacaoTopico } from './markdown'
+import type { Decisao, NoMapa, Responsavel, SituacaoTopico } from './markdown'
 import { aparenciaDoNivel, ESCALAS, estiloDoMapa, FORMATOS, naBase, PALETAS, type Aparencia, type EstiloMapa, type Formato, type Traco } from './estilo'
 import { semNumeracao } from './numeracao'
 
@@ -39,6 +39,10 @@ export interface NoPosicionado {
   situacao?: SituacaoTopico
   motivo?: string
   decisao?: Decisao
+  nota?: string
+  responsavel?: Responsavel
+  /** Comentários do tópico. */
+  comentarios: number
   /** Já foi levado para a EAP. */
   naEap?: boolean
   /** Algum ramo acima foi descartado. */
@@ -78,13 +82,16 @@ export function estiloDoNivel(nivel: number, formato: Formato = 'blocos') {
  * O que ocupa a linha do tópico: a numeração, o texto, a marca ✓, o ícone de fontes e a etiqueta EAP.
  * Sem as etiquetas na conta, o tópico crescia no navegador e a ligação e a bolinha desencontravam.
  */
-export function textoParaMedir(no: Pick<NoMapa, 'texto' | 'refs' | 'situacao' | 'eap' | 'negrito' | 'maiusculas'>, numero?: string): string {
+export function textoParaMedir(no: Pick<NoMapa, 'texto' | 'refs' | 'situacao' | 'eap' | 'negrito' | 'maiusculas' | 'nota' | 'responsavel'>, numero?: string, comentarios = 0): string {
   const marca = `${no.situacao === 'aceito' ? '✓✓ ' : ''}${no.negrito ? ' ' : ''}`
   // As citações são um ícone só (com o número, quando há mais de uma).
   const citacao = no.refs.length ? [no.refs.length > 1 ? String(no.refs.length) : ''] : []
   const etiquetas = [...citacao, ...(no.eap ? ['EAP'] : [])].map(r => ` ${r}  `).join('')
+  // Nota, comentários e responsável formam uma etiqueta só.
+  const equipe = `${no.nota ? ' ' : ''}${comentarios ? ` ${comentarios}` : ''}${no.responsavel ? '  ' : ''}`
+  const marcasDaEquipe = equipe ? ` ${equipe} ` : ''
   const texto = numero ? `${numero} ${semNumeracao(no.texto)}` : no.texto
-  return `${marca}${no.maiusculas ? texto.toUpperCase() : texto}${etiquetas}`
+  return `${marca}${no.maiusculas ? texto.toUpperCase() : texto}${etiquetas}${marcasDaEquipe}`
 }
 
 /** Estimativa sem DOM (servidor e testes): largura média de caractere ≈ 0,56 × fonte. */
@@ -115,13 +122,13 @@ export function numerar(raiz: NoMapa): Map<string, string> {
 
 interface Caixa { no: NoMapa; nivel: number; numero?: string; medida: Medida; filhos: Caixa[]; altura: number; recolhido: boolean }
 
-function montarCaixas(raiz: NoMapa, estilo: EstiloMapa, medir: MedirTexto, recolhidos: ReadonlySet<string>, gapY: (nivel: number) => number): Caixa {
+function montarCaixas(raiz: NoMapa, estilo: EstiloMapa, medir: MedirTexto, recolhidos: ReadonlySet<string>, gapY: (nivel: number) => number, comentarios: Record<string, number>): Caixa {
   const numeros = estilo.numeracao ? numerar(raiz) : null
   const larguras: number[] = []
   const criar = (no: NoMapa, nivel: number): Caixa => {
     const recolhido = recolhidos.has(no.id) && no.filhos.length > 0
     const numero = numeros?.get(no.id)
-    const medida = { ...medir(textoParaMedir(no, numero), nivel, no.tamanho ? ESCALAS[no.tamanho] : 1) }
+    const medida = { ...medir(textoParaMedir(no, numero, comentarios[no.id]), nivel, no.tamanho ? ESCALAS[no.tamanho] : 1) }
     if (nivel > 0 && no.filhos.length) medida.w += FOLGA_BOLA
     larguras[nivel] = Math.max(larguras[nivel] ?? 0, medida.w)
     return { no, nivel, numero, medida, filhos: recolhido ? [] : no.filhos.map(f => criar(f, nivel + 1)), altura: 0, recolhido }
@@ -184,7 +191,7 @@ const GAP_LISTA = 8
 const alturaEmLista = (c: Caixa): number => c.medida.h + c.filhos.reduce((s, f) => s + GAP_LISTA + alturaEmLista(f), 0)
 const larguraEmLista = (c: Caixa): number => Math.max(c.medida.w, ...c.filhos.map(f => RECUO + larguraEmLista(f)))
 
-export function calcularLayout(raiz: NoMapa, opcoes: { medir?: MedirTexto; recolhidos?: ReadonlySet<string> } = {}): LayoutMapa {
+export function calcularLayout(raiz: NoMapa, opcoes: { medir?: MedirTexto; recolhidos?: ReadonlySet<string>; comentarios?: Record<string, number> } = {}): LayoutMapa {
   const estilo = estiloDoMapa(raiz)
   const { formato, estrutura, paleta } = estilo
   const definicao = FORMATOS[formato]
@@ -193,7 +200,7 @@ export function calcularLayout(raiz: NoMapa, opcoes: { medir?: MedirTexto; recol
   const gapX = (nivel: number) => (nivel === 1 ? (semCaixa(1) ? 90 : 96) : semCaixa(nivel) ? 46 : 24)
   const gapY = (nivel: number) => (nivel === 1 ? (semCaixa(1) ? 28 : 18) : semCaixa(nivel) ? 8 : 4)
   const medir = opcoes.medir ?? estimativaPara(formato)
-  const arvore = montarCaixas(raiz, estilo, medir, opcoes.recolhidos ?? new Set(), gapY)
+  const arvore = montarCaixas(raiz, estilo, medir, opcoes.recolhidos ?? new Set(), gapY, opcoes.comentarios ?? {})
   const nos: NoPosicionado[] = []
   const ligacoes: Ligacao[] = []
   const molduras: Moldura[] = []
@@ -205,7 +212,7 @@ export function calcularLayout(raiz: NoMapa, opcoes: { medir?: MedirTexto; recol
       nivel: caixa.nivel, lado, aparencia: aparenciaDoNivel(formato, caixa.nivel), cor, x, y, w: caixa.medida.w, h: caixa.medida.h,
       temFilhos: n.filhos.length > 0, recolhido: caixa.recolhido, negrito: n.negrito, italico: n.italico, sublinhado: n.sublinhado,
       riscado: n.riscado, maiusculas: n.maiusculas, escala: n.tamanho ? ESCALAS[n.tamanho] : 1, situacao: pai ? n.situacao : undefined, motivo: n.motivo, decisao: n.decisao,
-      descartadoAcima: !!pai && (pai.descartadoAcima || pai.situacao === 'descartado'), naEap: !!pai && !!n.eap,
+      descartadoAcima: !!pai && (pai.descartadoAcima || pai.situacao === 'descartado'), naEap: !!pai && !!n.eap, nota: n.nota, responsavel: n.responsavel, comentarios: opcoes.comentarios?.[n.id] ?? 0,
     }
     nos.push(no)
     return no

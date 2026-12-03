@@ -5,7 +5,7 @@ export const criarFake: FabricaProvedorIa = config => ({
   id: config.provedor,
   modelo: config.modelo || 'exemplo',
   async *gerarTexto(pedido) {
-    const texto = `# Mapa de exemplo
+    const texto = pedido.sistema.includes('SUGESTÕES:') ? 'Resposta de exemplo: o mapa ainda não detalha a divulgação.\n\nSUGESTÕES:\n- Riscos :: Falta de orçamento\n- :: Divulgação\n' : `# Mapa de exemplo
 ## Entregas [F1]
 ### Planejamento
 - Termo de Abertura aprovado

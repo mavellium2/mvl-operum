@@ -93,6 +93,7 @@ Toda tool aceita `tenant_id` (omitido = tenant do token padrão) e responde JSON
 | Comentários | `operum_list_comments`, `operum_create_comment`, `operum_update_comment`, `operum_delete_comment` |
 | Histórico | `operum_get_activity` |
 | Migração | `operum_export_project`, `operum_import_project`, `operum_copy_project` |
+| Mapa mental | `operum_list_mapas_mentais`, `operum_get_mapa_mental`, `operum_get_fontes_do_projeto`, `operum_create_mapa_mental`, `operum_update_mapa_mental`, `operum_preview_levar_para_eap`, `operum_levar_para_eap` (esta exige `confirm: true`) |
 
 Segurança das escritas:
 

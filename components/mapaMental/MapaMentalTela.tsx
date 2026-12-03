@@ -1,7 +1,10 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowLeft, Maximize2, Minimize2, PanelLeftOpen, Square, SquarePen } from 'lucide-react'
+import { ArrowLeft, Maximize2, Minimize2, PanelLeftOpen, Square, SquarePen, UserRound } from 'lucide-react'
+import PainelTopico from './PainelTopico'
+import { useColaboracao } from './useColaboracao'
+import { filtrarMeus, temResponsavel } from '@/lib/mapaMental/colaboracao'
 import GlassButton from '@/components/ui/GlassButton'
 import EmptyState from '@/components/ui/EmptyState'
 import HistoricoMapas, { useHistoricoAberto } from './HistoricoMapas'
@@ -12,13 +15,16 @@ import SeloTriagem from './SeloTriagem'
 import MenuMapa from './MenuMapa'
 import HistoricoVersoes from './HistoricoVersoes'
 import ResumoTriagemPainel from './ResumoTriagemPainel'
+import { enviarArquivoDoProjeto } from '@/lib/enviarArquivoProjeto'
+import ImportarMapa from './ImportarMapa'
+import { filtrarTriagem, type FiltroTriagem } from '@/lib/mapaMental/filtros'
 import FontesDoMapa from './FontesDoMapa'
-import { resumoTriagem, semDescartados } from '@/lib/mapaMental/edicao'
+import { buscar, resumoTriagem, semDescartados } from '@/lib/mapaMental/edicao'
 import MapaMentalCanvas from './MapaMentalCanvas'
 import MapaMentalEditor from './MapaMentalEditor'
 import FormNovoMapa, { type PedidoNovoMapa } from './FormNovoMapa'
 import { markdownParaArvore, type NoMapa } from '@/lib/mapaMental/markdown'
-import { excluirMapaMentalAction, listarMapasMentaisAction, obterMapaMentalAction } from '@/app/actions/mapaMental'
+import { excluirMapaMentalAction, listarMapasMentaisAction, obterMapaMentalAction, importarMapaAction, duplicarMapaAction } from '@/app/actions/mapaMental'
 import type { FonteDisponivel, FonteUsada, MapaMentalResumo } from '@/services/mapaMentalService'
 import type { OpcaoModeloIa } from '@/services/iaConfigService'
 import type { EventoGeracao } from '@/app/api/projetos/[projetoId]/mapas-mentais/route'
@@ -26,7 +32,7 @@ import type { EventoGeracao } from '@/app/api/projetos/[projetoId]/mapas-mentais
 
 interface Aberto { id: string | null; markdown: string; fontes: FonteUsada[]; erro: string | null; situacao: MapaMentalResumo['situacao']; versao?: string; arvore?: NoMapa }
 
-export default function MapaMentalTela({ projetoId, fontes, mapasIniciais, podeGerar, provedor, modelos = [], podeLevarEap = false }: {
+export default function MapaMentalTela({ projetoId, fontes, mapasIniciais, podeGerar, provedor, modelos = [], podeLevarEap = false, mapaInicial, topicoInicial }: {
   projetoId: string
   fontes: FonteDisponivel[]
   mapasIniciais: MapaMentalResumo[]
@@ -36,10 +42,13 @@ export default function MapaMentalTela({ projetoId, fontes, mapasIniciais, podeG
   /** Conexões de IA para o seletor de modelo (a padrão primeiro). */
   modelos?: OpcaoModeloIa[]
   podeLevarEap?: boolean
+  /** Mapa e tópico vindos do endereço (link de uma notificação). */
+  mapaInicial?: string
+  topicoInicial?: string
 }) {
   const { toast } = useToast()
   const [mapas, setMapas] = useState(mapasIniciais)
-  const [modo, setModo] = useState<'novo' | 'mapa'>(mapasIniciais.length && mapasIniciais[0].situacao !== 'GERANDO' ? 'mapa' : 'novo')
+  const [modo, setModo] = useState<'novo' | 'mapa'>(mapaInicial || (mapasIniciais.length && mapasIniciais[0].situacao !== 'GERANDO') ? 'mapa' : 'novo')
   const [aberto, setAberto] = useState<Aberto | null>(null)
   const [carregando, setCarregando] = useState(false)
   const [gerando, setGerando] = useState(false)
@@ -65,16 +74,20 @@ export default function MapaMentalTela({ projetoId, fontes, mapasIniciais, podeG
   // Abre o mapa mais recente ao entrar na tela.
   const abriuInicial = useRef(false)
   useEffect(() => {
-    if (abriuInicial.current || modo !== 'mapa' || !mapasIniciais[0]) return
+    const inicial = mapaInicial ?? mapasIniciais[0]?.id
+    if (abriuInicial.current || modo !== 'mapa' || !inicial) return
     abriuInicial.current = true
-    void abrir(mapasIniciais[0].id)
-  }, [abrir, mapasIniciais, modo])
+    void abrir(inicial)
+  }, [abrir, mapaInicial, mapasIniciais, modo])
 
+  /** Pedido que o servidor não aceitou, para o formulário voltar como estava. */
+  const [recusado, setRecusado] = useState<PedidoNovoMapa | null>(null)
   const gerar = async (pedido: PedidoNovoMapa) => {
     if (gerando) return
     const controle = new AbortController()
     cancelar.current = controle
     let idGerado: string | null = null
+    setRecusado(null)
     setGerando(true); setAviso(''); setModo('mapa')
     setAberto({ id: null, markdown: '', fontes: [], erro: null, situacao: 'GERANDO' })
     try {
@@ -83,7 +96,7 @@ export default function MapaMentalTela({ projetoId, fontes, mapasIniciais, podeG
       })
       if (!res.ok || !res.body) {
         const msg = ((await res.json().catch(() => null)) as { error?: string } | null)?.error ?? 'Não foi possível gerar o mapa mental.'
-        setAberto(null); setModo('novo'); toast(msg, 'error')
+        setRecusado(pedido); setAberto(null); setModo('novo'); toast(msg, 'error')
         return
       }
       const leitor = res.body.getReader()
@@ -138,8 +151,39 @@ export default function MapaMentalTela({ projetoId, fontes, mapasIniciais, podeG
   }
 
   // Durante a geração, o mapa vem do texto que chega; depois, da árvore gravada (com estilo e triagem).
+  const [enviadas, setEnviadas] = useState<FonteDisponivel[]>([])
+  const enviarPdf = async (arquivo: File): Promise<string | null> => {
+    if (arquivo.size > 20 * 1024 * 1024 || !/\.pdf$/i.test(arquivo.name)) { toast('Envie um PDF de até 20 MB.', 'error'); return null }
+    try {
+      const id = `arquivo:${await enviarArquivoDoProjeto(projetoId, 'PESQUISAS', arquivo, 'application/pdf')}`
+      setEnviadas(f => [...f, { id, tipo: 'ARQUIVO', grupo: 'PDFs de Pesquisas', titulo: arquivo.name, padrao: false, caracteres: 0, tamanho: arquivo.size }])
+      toast('PDF enviado para Pesquisas.', 'success')
+      return id
+    } catch (e) {
+      toast(e instanceof Error ? e.message : 'Não foi possível enviar o PDF.', 'error')
+      return null
+    }
+  }
+
+  const importar = async (markdown: string) => {
+    const r = await semQueda(importarMapaAction(projetoId, markdown))
+    if (!('mapaId' in r) || !r.mapaId) { toast(('error' in r && r.error) || 'Erro ao importar o mapa', 'error'); return }
+    await atualizarLista()
+    await abrir(r.mapaId)
+    toast('Mapa importado.', 'success')
+  }
+  const duplicar = async (id: string) => {
+    const r = await semQueda(duplicarMapaAction(projetoId, id))
+    if (!('mapaId' in r) || !r.mapaId) { toast(('error' in r && r.error) || 'Erro ao duplicar o mapa', 'error'); return }
+    await atualizarLista()
+    await abrir(r.mapaId)
+    toast('Cópia criada.', 'success')
+  }
+  const botaoImportar = (className: string) => podeGerar ? <ImportarMapa variant="ghost" className={className} disabled={gerando} onTexto={t => void importar(t)} onErro={m => toast(m, 'error')} /> : null
+
   const raiz = useMemo(() => aberto ? (!gerando && aberto.arvore) || markdownParaArvore(aberto.markdown, gerando ? 'Lendo as fontes…' : 'Mapa mental') : null, [aberto, gerando])
   const [ocultarDescartados, setOcultarDescartados] = useState(false)
+  const [filtro, setFiltro] = useState<FiltroTriagem>('tudo')
   const [painelLeitura, setPainelLeitura] = useState<'historico' | 'resumo' | 'fontes' | null>(null)
   const [fontesDestaque, setFontesDestaque] = useState<string[]>([])
   const titulosFontes = useMemo(() => Object.fromEntries((aberto?.fontes ?? []).map(f => [f.ref, f.titulo])), [aberto?.fontes])
@@ -162,6 +206,19 @@ export default function MapaMentalTela({ projetoId, fontes, mapasIniciais, podeG
     if (foco) { setFoco(false); if (document.fullscreenElement) void document.exitFullscreen().catch(() => {}) }
     else { setFoco(true); void document.documentElement.requestFullscreen?.().catch(() => {}) }
   }
+
+  const editando = modo === 'mapa' && !carregando && !gerando && podeGerar && !!aberto?.id && !!aberto.versao && !!aberto.arvore
+  // Na leitura (sem edição), a pessoa vê notas e responsáveis e pode comentar; o editor tem o próprio painel.
+  const colab = useColaboracao(projetoId, modo === 'mapa' && !gerando && !editando ? aberto?.id ?? null : null)
+  const [topicoLeitura, setTopicoLeitura] = useState<string | null>(topicoInicial ?? null)
+  const [soMeus, setSoMeus] = useState(false)
+  const usuarioId = colab.dados?.usuarioId
+  const visivelLeitura = useMemo(() => {
+    if (!raiz) return null
+    const triada = filtrarTriagem(ocultarDescartados ? semDescartados(raiz) : raiz, filtro)
+    return soMeus && usuarioId ? filtrarMeus(triada, usuarioId) : triada
+  }, [raiz, ocultarDescartados, filtro, soMeus, usuarioId])
+  const noLeitura = raiz && topicoLeitura && !gerando ? buscar(raiz, topicoLeitura) : null
 
   // O mapa precisa de largura: o menu do Operum fica recolhido enquanto esta tela está aberta.
   useMenuRecolhidoNaTela()
@@ -208,6 +265,7 @@ export default function MapaMentalTela({ projetoId, fontes, mapasIniciais, podeG
           mapas={mapas} atualId={modo === 'mapa' ? aberto?.id ?? null : null} bloqueado={gerando} podeCriar={podeCriar}
           onAbrir={id => void abrir(id)} onNovo={novoMapa} onExcluir={podeGerar ? excluir : undefined}
           onFechar={() => setHistoricoAberto(false)}
+          importar={botaoImportar('glass-button--small mb-2 justify-start')}
         />
       )}
       <div className="mm-tela__principal">
@@ -219,6 +277,7 @@ export default function MapaMentalTela({ projetoId, fontes, mapasIniciais, podeG
               <GlassButton variant="ghost" className="glass-button--small" onClick={() => void abrir(mapas[0].id)}><ArrowLeft size={14} aria-hidden="true" /> Voltar ao mapa</GlassButton>
             )}
             <span className="flex-1" />
+            {!historicoAberto && botaoImportar('glass-button--small')}
             {botaoFoco}
           </div>
           {!provedor ? (
@@ -226,7 +285,7 @@ export default function MapaMentalTela({ projetoId, fontes, mapasIniciais, podeG
           ) : !podeGerar ? (
             <div className="grid flex-1 place-items-center"><EmptyState heading="Sem permissão para gerar mapas" subtext="Gerar mapas mentais exige a permissão de editar documentos do projeto." /></div>
           ) : (
-            <FormNovoMapa fontes={fontes} modelos={modelos} gerando={gerando} onGerar={p => void gerar(p)} />
+            <FormNovoMapa fontes={[...fontes, ...enviadas]} modelos={modelos} gerando={gerando} onGerar={p => void gerar(p)} onEnviarPdf={enviarPdf} inicial={recusado} />
           )}
         </div>
       ) : carregando || !raiz ? (
@@ -249,6 +308,8 @@ export default function MapaMentalTela({ projetoId, fontes, mapasIniciais, podeG
           aviso={aviso_ || undefined}
           onTituloAlterado={titulo => setMapas(ms => ms.map(m => (m.id === aberto.id ? { ...m, titulo } : m)))}
           onRecarregar={() => void abrir(aberto.id!)}
+          onDuplicar={() => void duplicar(aberto.id!)}
+          topicoInicial={aberto.id === mapaInicial ? topicoInicial : null}
         />
       ) : (
         <div className="mm-editor">
@@ -263,7 +324,12 @@ export default function MapaMentalTela({ projetoId, fontes, mapasIniciais, podeG
             <span className="flex-1" />
             {gerando || !aberto?.id ? botaoFoco : (
               <>
-                <SeloTriagem triagem={resumoTriagem(raiz)} ocultar={ocultarDescartados} onOcultar={setOcultarDescartados} onResumo={() => setPainelLeitura('resumo')} />
+                {usuarioId && temResponsavel(raiz, usuarioId) && (
+                  <GlassButton variant="ghost" className="glass-button--small" aria-pressed={soMeus} title="Mostrar só os tópicos sob minha responsabilidade" onClick={() => setSoMeus(v => !v)}>
+                    <UserRound size={14} aria-hidden="true" /> Meus tópicos
+                  </GlassButton>
+                )}
+                <SeloTriagem triagem={resumoTriagem(raiz)} ocultar={ocultarDescartados} onOcultar={setOcultarDescartados} filtro={filtro} onFiltro={setFiltro} onResumo={() => setPainelLeitura('resumo')} />
                 <MenuMapa arvore={raiz} telaCheia={{ ativa: foco, alternar: alternarFoco }} onHistorico={() => setPainelLeitura('historico')} onFontes={aberto.fontes.length ? () => { setFontesDestaque([]); setPainelLeitura('fontes') } : undefined} />
               </>
             )}
@@ -272,7 +338,10 @@ export default function MapaMentalTela({ projetoId, fontes, mapasIniciais, podeG
           {painelLeitura === 'resumo' && <ResumoTriagemPainel arvore={raiz} onFechar={() => setPainelLeitura(null)} />}
           {painelLeitura === 'historico' && aberto?.id && <HistoricoVersoes projetoId={projetoId} mapaId={aberto.id} versaoMapa={aberto.versao ?? ''} onFechar={() => setPainelLeitura(null)} onRestaurado={() => { setPainelLeitura(null); void abrir(aberto.id!) }} />}
           <div className="mm-area">
-            <MapaMentalCanvas key={aberto?.id ?? 'gerando'} recolherGrandes buscavel={!gerando} onVerFontes={!gerando && aberto?.id ? refs => { setFontesDestaque(refs); setPainelLeitura('fontes') } : undefined} raiz={ocultarDescartados ? semDescartados(raiz) : raiz} titulosFontes={titulosFontes} gerando={gerando} className="h-full" />
+            {noLeitura && (
+              <PainelTopico no={noLeitura} colaboracao={colab.dados} onComentar={(texto, mencionados) => colab.comentar(noLeitura.id, texto, mencionados)} onExcluirComentario={colab.excluir} onFechar={() => setTopicoLeitura(null)} />
+            )}
+            <MapaMentalCanvas key={aberto?.id ?? 'gerando'} recolherGrandes buscavel={!gerando} onVerFontes={!gerando && aberto?.id ? refs => { setFontesDestaque(refs); setPainelLeitura('fontes') } : undefined} raiz={visivelLeitura!} comentarios={colab.contagem} topicoAberto={topicoLeitura} onAbrirTopico={!gerando && aberto?.id ? id => { setPainelLeitura(null); setTopicoLeitura(id); void colab.recarregar() } : undefined} titulosFontes={titulosFontes} gerando={gerando} className="h-full" />
           </div>
         </div>
       )}

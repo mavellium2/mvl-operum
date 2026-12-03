@@ -1,7 +1,7 @@
 # ── Base: Node 22 Alpine + pnpm via corepack ──────────────────────────────────
 FROM node:22-alpine AS base
 RUN for attempt in 1 2 3; do \
-      if apk update && apk upgrade --no-cache libcrypto3 libssl3 && apk add --no-cache libc6-compat; then exit 0; fi; \
+      if apk update && apk upgrade --no-cache libcrypto3 libssl3 busybox busybox-binsh ssl_client && apk add --no-cache libc6-compat; then exit 0; fi; \
       sleep 2; \
     done; exit 1
 ENV PNPM_HOME="/pnpm"
@@ -31,10 +31,13 @@ RUN addgroup --system --gid 1001 nodejs \
  && adduser  --system --uid 1001 mcpserver
 
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+# O pnpm baixado pelo corepack só serve para este install; em runtime roda apenas
+# node/prisma. Removido para não levar à imagem as dependências embutidas nele.
 RUN pnpm install --frozen-lockfile --prod --ignore-scripts \
  && rm -f pnpm-lock.yaml pnpm-workspace.yaml \
  && chown -R mcpserver:nodejs /pnpm \
- && chmod -R 750 /pnpm
+ && chmod -R 750 /pnpm \
+ && rm -rf /root/.cache/node/corepack
 
 COPY --from=builder --chown=mcpserver:nodejs /app/dist ./dist
 

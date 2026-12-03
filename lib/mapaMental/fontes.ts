@@ -23,5 +23,6 @@ export function enderecoDaFonte(projetoId: string, id: string): string | null {
   if (tipo === 'doc' && ['CHARTER', 'ESCOPO', 'CANVAS', 'LICOES'].includes(chave)) return `${projeto}/documentacao?doc=${chave.toLowerCase()}`
   if (tipo === 'risco' && chave) return `${projeto}/documentacao?doc=riscos&risco=${encodeURIComponent(chave)}`
   if (tipo === 'ata' && chave) return `${projeto}/atas/${encodeURIComponent(chave)}`
+  if (tipo === 'arquivo' && chave) return `${projeto}/pesquisas`
   return null
 }

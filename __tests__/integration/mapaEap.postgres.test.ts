@@ -91,3 +91,70 @@ describe.skipIf(!testUrl)('histórico do mapa mental — PostgreSQL real', () =>
     expect(versoes).toHaveLength(4)
   })
 })
+
+describe.skipIf(!testUrl)('notas, responsáveis e comentários — PostgreSQL real', () => {
+  it('atribui, notifica, comenta e exclui', async () => {
+    const { colaboracaoDoMapa, comentarTopico, excluirComentarioDoMapa } = await import('@/services/mapaColaboracaoService')
+    const { salvarMapa } = await import('@/services/mapaMentalService')
+    const key = randomUUID()
+    const tenantId = (await prisma.tenant.create({ data: { name: key, subdomain: `colab-${key}` } })).id
+    const projectId = (await prisma.project.create({ data: { tenantId, name: 'C', departamentos: [] } })).id
+    const pessoa = async (name: string) => (await prisma.user.create({ data: { tenantId, name, email: `${name}-${key}@colab.test`, passwordHash: 'x', role: 'admin' } })).id
+    const eu = await pessoa('Eu'), ana = await pessoa('Ana')
+    await prisma.userProject.create({ data: { userId: ana, projectId } })
+    const s = { userId: eu, tenantId, role: 'admin' }
+    const arvore = arvoreNova('# Plano\n## Entregas\n')
+    const m = await prisma.mapaMental.create({ data: { tenantId, projectId, titulo: 'Plano', markdown: '', arvore: arvore as object, situacao: 'PRONTO', fontes: [], opcoes: {}, provedor: 'fake', modelo: '' } })
+    const topico = arvore.filhos[0].id
+    await salvarMapa(s, projectId, m.id, { ...arvore, filhos: [{ ...arvore.filhos[0], nota: 'Contexto', responsavel: { id: ana, nome: 'falso' } }] }, m.updatedAt.toISOString())
+    expect((await obterMapa(s, projectId, m.id)).arvore.filhos[0]).toMatchObject({ nota: 'Contexto', responsavel: { id: ana, nome: 'Ana' } })
+    await comentarTopico(s, projectId, m.id, topico, 'Pode ver, @Ana?', [ana])
+    const colab = await colaboracaoDoMapa(s, projectId, m.id)
+    expect(colab.pessoas).toEqual([{ id: ana, nome: 'Ana' }])
+    expect(colab.comentarios).toMatchObject([{ topicoId: topico, autor: 'Eu', texto: 'Pode ver, @Ana?', podeExcluir: true }])
+    expect((await prisma.notification.findMany({ where: { userId: ana }, orderBy: { createdAt: 'asc' } })).map(n => n.type)).toEqual(['ASSIGNMENT', 'MENTIONED'])
+    await excluirComentarioDoMapa(s, projectId, m.id, colab.comentarios[0].id)
+    expect((await colaboracaoDoMapa(s, projectId, m.id)).comentarios).toEqual([])
+  })
+})
+
+describe.skipIf(!testUrl)('mapa mental pelo MCP — PostgreSQL real', () => {
+  it('cria com fontes, atualiza preservando anotações e recusa versão antiga', async () => {
+    const { atualizarMapaDeMarkdown, criarMapaDeMarkdown, lerFontes, salvarMapa } = await import('@/services/mapaMentalService')
+    const key = randomUUID()
+    const tenantId = (await prisma.tenant.create({ data: { name: key, subdomain: `mcp-${key}` } })).id
+    const projectId = (await prisma.project.create({ data: { tenantId, name: 'Estufa', departamentos: [] } })).id
+    const userId = (await prisma.user.create({ data: { tenantId, name: 'Admin', email: `${key}@mcp.test`, passwordHash: 'x', role: 'admin' } })).id
+    const s = { userId, tenantId, role: 'admin' }
+    expect((await lerFontes(s, projectId, ['projeto'])).texto).toContain('Estufa')
+    const { mapaId } = await criarMapaDeMarkdown(s, projectId, { markdown: '# Estufa\n## Sensores [F1]\n## [x] Irrigação', fontes: ['projeto'] })
+    let mapa = await obterMapa(s, projectId, mapaId)
+    expect(mapa).toMatchObject({ provedor: 'mcp', titulo: 'Estufa', fontes: [{ ref: 'F1', id: 'projeto' }] })
+    expect(mapa.arvore.filhos[1].decisao?.por).toBe('Admin')
+    await salvarMapa(s, projectId, mapaId, { ...mapa.arvore, filhos: [{ ...mapa.arvore.filhos[0], nota: 'comprar' }, mapa.arvore.filhos[1]] }, mapa.versao)
+    mapa = await obterMapa(s, projectId, mapaId)
+    await expect(atualizarMapaDeMarkdown(s, projectId, mapaId, { markdown: '# Estufa\n## Irrigação', versao: mapa.versao })).rejects.toMatchObject({ status: 422 })
+    await atualizarMapaDeMarkdown(s, projectId, mapaId, { markdown: '# Estufa\n## Sensores [F1]\n## Irrigação\n## Energia', versao: mapa.versao })
+    const depois = await obterMapa(s, projectId, mapaId)
+    expect(depois.arvore.filhos.map(f => [f.texto, f.nota, f.situacao])).toEqual([['Sensores', 'comprar', undefined], ['Irrigação', undefined, 'aceito'], ['Energia', undefined, undefined]])
+    await expect(atualizarMapaDeMarkdown(s, projectId, mapaId, { markdown: '# Estufa\n## Sensores', versao: mapa.versao, confirmarPerdas: true })).rejects.toMatchObject({ status: 409 })
+  })
+})
+
+describe.skipIf(!testUrl)('conversa do mapa mental — PostgreSQL real', () => {
+  it('guarda a troca por pessoa, mantém o histórico curto e limpa', async () => {
+    const { conversaDoMapa, limparConversa, registrarTroca } = await import('@/services/mapaChatService')
+    const key = randomUUID()
+    const tenantId = (await prisma.tenant.create({ data: { name: key, subdomain: `chat-${key}` } })).id
+    const projectId = (await prisma.project.create({ data: { tenantId, name: 'C', departamentos: [] } })).id
+    const userId = (await prisma.user.create({ data: { tenantId, name: 'Admin', email: `${key}@chat.test`, passwordHash: 'x', role: 'admin' } })).id
+    const s = { userId, tenantId, role: 'admin' }
+    const m = await prisma.mapaMental.create({ data: { tenantId, projectId, titulo: 'C', markdown: '', arvore: arvoreNova('# C\n## A') as object, situacao: 'PRONTO', fontes: [], opcoes: {}, provedor: 'fake', modelo: '' } })
+    for (let i = 0; i < 22; i++) await registrarTroca(s, m.id, `p${i}`, `r${i}`)
+    const conversa = await conversaDoMapa(s, projectId, m.id)
+    expect(conversa).toHaveLength(40)
+    expect([conversa[0], conversa.at(-1)]).toEqual([{ papel: 'user', texto: 'p2' }, { papel: 'assistant', texto: 'r21' }])
+    await limparConversa(s, projectId, m.id)
+    expect(await conversaDoMapa(s, projectId, m.id)).toEqual([])
+  })
+})
