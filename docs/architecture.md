@@ -1190,7 +1190,10 @@ e dados, sem migration down automática. O ambiente real não foi alterado.
 
 Checks por pacote executam instalação frozen, testes existentes, build, audit,
 imagem final, smoke com dependências isoladas e Trivy. Notification-service
-não possui testes existentes; build/smoke continuam obrigatórios. Operações têm
+não possui testes existentes; build/smoke continuam obrigatórios. Nas imagens
+dos serviços, o pnpm serve só para o install do estágio final: o cache do
+corepack é removido na mesma camada (ADR-124), e o runtime usa apenas node e
+Prisma. Operações têm
 check próprio de pressão Redis, simulação de release e restore sintético.
 O workspace raiz e as sete instalações isoladas mantêm overrides e lockfiles
 próprios; correções de dependências precisam alcançar ambos os contextos, pois

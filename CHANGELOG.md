@@ -7,6 +7,10 @@ As versões até 1.6.0 foram reconstruídas retroativamente a partir do históri
 1.0.0 marca a entrada em produção na arquitetura de microsserviços, e cada marco de
 funcionalidade depois disso é uma versão MINOR.
 
+## [1.67.1] — 2026-12-03
+
+- **Segurança, imagens:** o deploy da 1.67.0 foi barrado pelo Trivy. As imagens dos sete serviços deixam de carregar o pnpm baixado pelo corepack durante o build (e o `tar` vulnerável embutido nele), e todas as imagens atualizam o BusyBox do Alpine (CVE-2026-140044). Nenhuma exceção nova no scanner; o código da aplicação não muda.
+
 ## [1.67.0] — 2026-12-02
 
 - **Mapa mental, fontes clicáveis:** as etiquetas "F1" viraram um ícone discreto no tópico, com o nome do documento ao passar o mouse. O clique (ou **Fontes do mapa**, no menu **⋯**) abre a lista das fontes, com quantos tópicos citam cada uma, o link para abrir no Operum e o aviso quando um documento **mudou ou saiu** desde a geração. Mapas gerados antes desta versão só detectam documento removido ou com versão nova no nome.

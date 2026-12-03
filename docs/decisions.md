@@ -1513,3 +1513,15 @@ Ao substituir uma decisão, manter o texto histórico, alterar seu status e liga
 - **Consequências:** o motivo obrigatório é regra da tela; marcas anteriores ficam sem autor. Não há registro separado de cada mudança de ideia além das versões do mapa.
 - **Referências:** `lib/mapaMental/decisoes.ts`, `services/mapaMentalService.ts`, `components/mapaMental/ResumoTriagemPainel.tsx`.
 - **Revisar quando:** entrarem comentários por tópico (E7) ou for exigida a trilha completa de decisões.
+
+## ADR-124 — Imagens finais dos serviços sem o pnpm do corepack
+
+- **Data:** 2026-12-03.
+- **Status:** implementada (1.67.1).
+- **Contexto:** o deploy da 1.67.0 falhou no Trivy. O estágio final dos sete serviços roda `pnpm install`, e o corepack deixava em `/root/.cache/node/corepack` o pnpm 12.26.0 com um `tar` 7.5.24 vulnerável. O Alpine da imagem base também trazia um BusyBox com correção já publicada.
+- **Escolha:** remover o cache do corepack na mesma camada do install e atualizar `busybox`, `busybox-binsh` e `ssl_client` junto de `libcrypto3` e `libssl3`.
+- **Justificativa:** nenhum entrypoint, comando ou healthcheck usa pnpm em runtime. Remover elimina a classe de alertas das dependências embutidas no gerenciador, como já era feito com o npm.
+- **Alternativas consideradas:** exceção no `.trivyignore` (rejeitada: há como tirar o arquivo da imagem); trocar a versão do pnpm (não resolve enquanto ele embutir um `tar` afetado).
+- **Consequências:** não há `pnpm` utilizável dentro dos contêineres dos serviços. Os `package.json` dos serviços seguem sem `packageManager`, então o build das imagens usa o pnpm mais recente do corepack, diferente do CI; fixar a versão é pendência.
+- **Referências:** `*/Dockerfile`, `.github/workflows/services-validation.yml`.
+- **Revisar quando:** algum processo precisar de pnpm em runtime ou o `packageManager` dos serviços for fixado.
