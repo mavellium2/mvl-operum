@@ -8,8 +8,8 @@ import { exigirPermissao, type SessaoAuthz } from '@/services/authz'
 import { htmlParaTexto, jsonParaTexto, montarTextoDasFontes } from '@/lib/mapaMental/fontesTexto'
 import { IDIOMAS, montarPromptRamo, montarPromptSistema, montarPromptSistemaMapa, montarPromptSistemaRamo, montarPromptUsuario, type AcaoRamo, type Detalhe, type Estrutura, type Idioma } from '@/lib/mapaMental/prompt'
 import { markdownParaArvore, type NoMapa } from '@/lib/mapaMental/markdown'
-import { arvoreParaMarkdown, ramoParaLista } from '@/lib/mapaMental/edicao'
-import { arvoreDoRegistro, arvoreNova, validarArvore } from '@/lib/mapaMental/arvore'
+import { arvoreParaMarkdown, comIdsEstaveis, ramoParaLista } from '@/lib/mapaMental/edicao'
+import { arvoreDoRegistro, arvoreNova, preservarIds, validarArvore } from '@/lib/mapaMental/arvore'
 import { carimbarDecisoes, temTriagem } from '@/lib/mapaMental/decisoes'
 import type { Decisao } from '@/lib/mapaMental/markdown'
 import { garantirOriginal, registrarVersao } from '@/services/mapaVersaoService'
@@ -283,6 +283,81 @@ export async function importarMapa(s: SessaoAuthz, projectId: string, markdown: 
   catch { throw new MapaMentalError('Não foi possível ler o arquivo como mapa mental.') }
   if (!arvore.filhos.length) throw new MapaMentalError('O arquivo não tem tópicos. Use títulos (#, ##) ou listas (- item).')
   return criarPronto(s, projectId, arvore, { provedor: 'importado', modelo: '', fontes: [], opcoes: { detalhe: 'medio', estrutura: 'livre' } })
+}
+
+/** Nome com que os mapas gravados por um assistente via MCP aparecem na lista. */
+export const PROVEDOR_MCP = 'mcp'
+
+function escolherFontes(todas: FonteInterna[], ids: string[]): FonteInterna[] {
+  return [...new Set(ids)].map(id => {
+    const f = todas.find(x => x.id === id)
+    // A numeração [Fn] depende da lista inteira: uma fonte ignorada trocaria as citações.
+    if (!f) throw new MapaMentalError(`Fonte não encontrada neste projeto: ${id}.`, 404)
+    return f
+  })
+}
+
+const referenciar = (fontes: FonteInterna[]): FonteUsada[] =>
+  fontes.map((f, i) => ({ ref: `F${i + 1}`, id: f.id, tipo: f.tipo, titulo: f.titulo, ...(f.ler ? {} : { hash: resumoDoTexto(f.texto) }) }))
+
+/** Texto das fontes escolhidas, numeradas F1, F2… na ordem pedida, para um assistente externo. */
+export async function lerFontes(s: SessaoAuthz, projectId: string, ids: string[]) {
+  await exigirLeitura(s, projectId)
+  const escolhidas = await comTexto(escolherFontes(await carregarFontes(s, projectId), ids))
+  const usadas = referenciar(escolhidas)
+  const { texto, truncado } = montarTextoDasFontes(escolhidas.map((f, i) => ({ ref: usadas[i].ref, titulo: f.titulo, texto: f.texto })))
+  return { fontes: usadas.map(({ ref, id, titulo }) => ({ ref, id, titulo })), texto, truncado }
+}
+
+/** Cria um mapa a partir do Markdown escrito pelo assistente, guardando as fontes que ele leu. */
+export async function criarMapaDeMarkdown(s: SessaoAuthz, projectId: string, entrada: { markdown: string; fontes?: string[]; titulo?: string }) {
+  await exigirGeracao(s, projectId)
+  if (entrada.markdown.length > LIMITE_MARKDOWN) throw new MapaMentalError('O mapa ficou grande demais.')
+  const fontes = entrada.fontes?.length ? referenciar(escolherFontes(await carregarFontes(s, projectId), entrada.fontes)) : []
+  let arvore: NoMapa
+  try { arvore = arvoreNova(entrada.markdown, 'Mapa mental') } catch { throw new MapaMentalError('Não foi possível ler o Markdown como mapa mental.') }
+  if (entrada.titulo?.trim()) arvore = { ...arvore, texto: entrada.titulo.trim().slice(0, 300) }
+  if (!arvore.filhos.length) throw new MapaMentalError('O Markdown não tem tópicos. Use títulos (#, ##) ou listas (- item).')
+  // Mesmo caminho da tela para a triagem: o autor das marcas é quem está gravando.
+  const autor = await prisma.user.findFirst({ where: { id: s.userId, tenantId: s.tenantId }, select: { name: true } })
+  try { arvore = validarArvore(carimbarDecisoes(null, arvore, { porId: s.userId, por: autor?.name ?? 'Usuário', em: new Date().toISOString() }).arvore) }
+  catch { throw new MapaMentalError('O mapa é grande ou profundo demais, ou tem tópicos longos demais.') }
+  return criarPronto(s, projectId, arvore, { provedor: PROVEDOR_MCP, modelo: '', fontes, opcoes: { detalhe: 'medio', estrutura: 'livre' } })
+}
+
+/** Tópicos com anotações da equipe que deixariam de existir na árvore nova. */
+function anotacoesPerdidas(antiga: NoMapa, nova: NoMapa, comentados: Set<string>): string[] {
+  const ficam = new Set<string>()
+  const pilha = [nova]
+  while (pilha.length) { const n = pilha.pop()!; ficam.add(n.id); pilha.push(...n.filhos) }
+  const perdidos: string[] = []
+  const visitar = [antiga]
+  while (visitar.length) {
+    const n = visitar.pop()!
+    if (!ficam.has(n.id) && (n.nota || n.responsavel || n.eap || n.motivo || comentados.has(n.id))) perdidos.push(n.texto)
+    visitar.push(...n.filhos)
+  }
+  return perdidos
+}
+
+/**
+ * Substitui o conteúdo do mapa pelo Markdown do assistente. Tópicos de mesmo texto no mesmo
+ * lugar mantêm id, anotações e estilo; perder anotações da equipe exige confirmação.
+ */
+export async function atualizarMapaDeMarkdown(s: SessaoAuthz, projectId: string, mapaId: string, entrada: { markdown: string; versao: string; confirmarPerdas?: boolean }) {
+  await exigirGeracao(s, projectId)
+  if (entrada.markdown.length > LIMITE_MARKDOWN) throw new MapaMentalError('O mapa ficou grande demais.')
+  const atual = await obterMapa(s, projectId, mapaId)
+  const nova = markdownParaArvore(entrada.markdown, atual.arvore.texto)
+  if (!nova.filhos.length) throw new MapaMentalError('O Markdown não tem tópicos. Use títulos (#, ##) ou listas (- item).')
+  const arvore = preservarIds(atual.arvore, comIdsEstaveis(nova))
+  const comentarios = await prisma.mapaMentalComentario.findMany({ where: { mapaId, tenantId: s.tenantId, deletedAt: null }, select: { topicoId: true } })
+  const perdidos = anotacoesPerdidas(atual.arvore, arvore, new Set(comentarios.map(c => c.topicoId)))
+  if (perdidos.length && !entrada.confirmarPerdas) {
+    const lista = perdidos.slice(0, 10).map(t => `"${t.slice(0, 80)}"`).join(', ')
+    throw new MapaMentalError(`${perdidos.length} tópico(s) com nota, comentário, responsável, motivo ou vínculo com a EAP sairiam do mapa: ${lista}. Mantenha o texto deles ou confirme a perda.`, 422)
+  }
+  return salvarMapa(s, projectId, mapaId, arvore, entrada.versao)
 }
 
 /** Cópia de um mapa: mantém estilo, triagem e notas; não mantém o vínculo com a EAP, os responsáveis nem os comentários. */

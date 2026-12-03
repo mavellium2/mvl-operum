@@ -79,6 +79,7 @@ do token, com as mesmas permissões. Um token sem o escopo `write` só lê.
 | Aprovar ou rejeitar versão do mapa mental (1.66.0) | `documentos:aprovar` | Sim | Conforme `documentos:aprovar` | Não | Não | Não |
 | Ler e comentar tópicos do mapa mental; excluir o próprio comentário (1.70.0) | `projeto:ver` e `documentos:ver` | Sim | Conforme `documentos:ver` | Conforme `documentos:ver` | Conforme `documentos:ver` | Não |
 | Nota e responsável no tópico; excluir comentário de outra pessoa (1.70.0) | `documentos:editar` | Sim | Sim | Conforme `documentos:editar` | Não | Não |
+| Mapa mental pelo MCP, com escopo de escrita para gravar (1.71.0) | as mesmas da ação na tela | Sim | Conforme a permissão | Conforme a permissão | Conforme a permissão | Não |
 | Importar Markdown, duplicar mapa e enviar PDF como fonte (1.68.0 e 1.69.0) | `documentos:editar` | Sim | Sim | Conforme `documentos:editar` | Não | Não |
 
 Notas:

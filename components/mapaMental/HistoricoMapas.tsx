@@ -91,6 +91,7 @@ export default function HistoricoMapas({ mapas, atualId, bloqueado, podeCriar, o
                       onClick={() => onAbrir(m.id)} title={`${m.titulo}${m.criadoPor ? ` · ${m.criadoPor}` : ''}`}>
                       <span className="truncate">{m.titulo}</span>
                       {SITUACAO[m.situacao] && <span className="mm-historico__situacao">{SITUACAO[m.situacao]}</span>}
+                      {m.provedor === 'mcp' && <span className="mm-historico__situacao">criado por MCP</span>}
                     </GlassButton>
                     {onExcluir && (
                       <span className="mm-historico__lixeira">

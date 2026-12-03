@@ -1549,3 +1549,15 @@ Ao substituir uma decisão, manter o texto histórico, alterar seu status e liga
 - **Consequências:** não há `pnpm` utilizável dentro dos contêineres dos serviços. Os `package.json` dos serviços seguem sem `packageManager`, então o build das imagens usa o pnpm mais recente do corepack, diferente do CI; fixar a versão é pendência.
 - **Referências:** `*/Dockerfile`, `.github/workflows/services-validation.yml`.
 - **Revisar quando:** algum processo precisar de pnpm em runtime ou o `packageManager` dos serviços for fixado.
+
+## ADR-125 — Mapa mental pelo MCP através de rotas internas do app
+
+- **Data:** 2026-12-03.
+- **Status:** implementada (1.71.0), épico E8 do SDD `docs/specs/mapa-mental-eap-e-proximos-passos.md`.
+- **Contexto:** o MCP fala só com o api-gateway, e o mapa mental (documentos, fontes, EAP) vive no app, com acesso direto ao banco.
+- **Escolha:** rotas internas no app, repassadas pelo gateway, reutilizando os serviços da tela. O assistente envia Markdown; o servidor reconcilia com a árvore gravada. Selo "criado por MCP" (D5); sem fila de pedidos (D6).
+- **Justificativa:** permissões, exclusões de fontes, conflito de versão e histórico ficam com uma única implementação. É o mesmo caminho do orçamento e dos custos de tarefa.
+- **Alternativas consideradas:** MCP acessar o banco (rejeitada: o MCP só fala com o gateway); mover o mapa para um microsserviço (rejeitada: duplicaria o domínio de documentos); enviar a árvore JSON pelo MCP (rejeitada: grande e fácil de corromper).
+- **Consequências:** renomear ou mover um tópico pelo MCP gera tópico novo; por isso a perda de anotações pede confirmação. O texto das fontes sai para o cliente que o usuário conectou.
+- **Referências:** `app/api/internal/mind-maps/`, `lib/rotaInternaMapas.ts`, `mcp-server/src/tools/mindMaps.ts`, `services/mapaMentalService.ts`.
+- **Revisar quando:** a fila de pedidos (D6) for decidida ou o limite de uso de IA for definido.

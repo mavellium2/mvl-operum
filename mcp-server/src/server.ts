@@ -8,6 +8,7 @@ import { registerMigrationTools } from './tools/migration.js'
 import { registerAttachmentTools, defaultAttachmentDeps, type AttachmentDeps } from './tools/attachments.js'
 import { registerTimeTools } from './tools/time.js'
 import { registerBudgetTools } from './tools/budgets.js'
+import { registerMindMapTools } from './tools/mindMaps.js'
 import { WRITING_RULES } from './writing.js'
 
 export const SERVER_INSTRUCTIONS = [
@@ -31,6 +32,7 @@ export function buildServer(registry: TenantRegistry, deps: { attachments?: Atta
   registerAttachmentTools(server, registry, deps.attachments ?? defaultAttachmentDeps)
   registerTimeTools(server, registry)
   registerBudgetTools(server, registry)
+  registerMindMapTools(server, registry)
   registerMigrationTools(server, registry)
 
   return server

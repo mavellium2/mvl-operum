@@ -117,3 +117,26 @@ describe.skipIf(!testUrl)('notas, responsáveis e comentários — PostgreSQL re
     expect((await colaboracaoDoMapa(s, projectId, m.id)).comentarios).toEqual([])
   })
 })
+
+describe.skipIf(!testUrl)('mapa mental pelo MCP — PostgreSQL real', () => {
+  it('cria com fontes, atualiza preservando anotações e recusa versão antiga', async () => {
+    const { atualizarMapaDeMarkdown, criarMapaDeMarkdown, lerFontes, salvarMapa } = await import('@/services/mapaMentalService')
+    const key = randomUUID()
+    const tenantId = (await prisma.tenant.create({ data: { name: key, subdomain: `mcp-${key}` } })).id
+    const projectId = (await prisma.project.create({ data: { tenantId, name: 'Estufa', departamentos: [] } })).id
+    const userId = (await prisma.user.create({ data: { tenantId, name: 'Admin', email: `${key}@mcp.test`, passwordHash: 'x', role: 'admin' } })).id
+    const s = { userId, tenantId, role: 'admin' }
+    expect((await lerFontes(s, projectId, ['projeto'])).texto).toContain('Estufa')
+    const { mapaId } = await criarMapaDeMarkdown(s, projectId, { markdown: '# Estufa\n## Sensores [F1]\n## [x] Irrigação', fontes: ['projeto'] })
+    let mapa = await obterMapa(s, projectId, mapaId)
+    expect(mapa).toMatchObject({ provedor: 'mcp', titulo: 'Estufa', fontes: [{ ref: 'F1', id: 'projeto' }] })
+    expect(mapa.arvore.filhos[1].decisao?.por).toBe('Admin')
+    await salvarMapa(s, projectId, mapaId, { ...mapa.arvore, filhos: [{ ...mapa.arvore.filhos[0], nota: 'comprar' }, mapa.arvore.filhos[1]] }, mapa.versao)
+    mapa = await obterMapa(s, projectId, mapaId)
+    await expect(atualizarMapaDeMarkdown(s, projectId, mapaId, { markdown: '# Estufa\n## Irrigação', versao: mapa.versao })).rejects.toMatchObject({ status: 422 })
+    await atualizarMapaDeMarkdown(s, projectId, mapaId, { markdown: '# Estufa\n## Sensores [F1]\n## Irrigação\n## Energia', versao: mapa.versao })
+    const depois = await obterMapa(s, projectId, mapaId)
+    expect(depois.arvore.filhos.map(f => [f.texto, f.nota, f.situacao])).toEqual([['Sensores', 'comprar', undefined], ['Irrigação', undefined, 'aceito'], ['Energia', undefined, undefined]])
+    await expect(atualizarMapaDeMarkdown(s, projectId, mapaId, { markdown: '# Estufa\n## Sensores', versao: mapa.versao, confirmarPerdas: true })).rejects.toMatchObject({ status: 409 })
+  })
+})

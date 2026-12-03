@@ -1414,6 +1414,21 @@ No sentido inverso, `services/planilhaCardSync.ts` continua usando somente concl
 `GET/PATCH /cards/:id/costs` passa pelo gateway para `GET/PATCH /api/internal/task-costs/:id` no app. A rota valida chave interna em tempo constante e usuário/tenant ativos; não usa cookie de navegador. `services/taskCostsService.ts` resolve a folha canônica pelo card, exige leitura financeira e reutiliza `updateNodeProperties` para autorizar materiais orçados (`planilha:orcado`) e realizado/data (`planilha:realizado-proprio` ou `planilha:realizado-todos`, com elaboradores persistidos). O PATCH é parcial e estrito: `estimated_materials`, `actual_materials` em reais e `completed_on` em YYYY-MM-DD ou null. Não aceita horas ou vínculos forjados. A escrita é auditada como `PLANILHA_EDITAR`; alteração explícita de data propaga a conclusão e retorna o resumo de sincronização, inclusive impedimentos como ausência de responsável. Ferramentas MCP: `operum_get_task_costs`, `operum_set_task_costs`. Mantém as ferramentas antigas de esforço sem mudar o contrato.
 
 
+### Mapa mental pelo MCP (1.71.0)
+
+`/mind-maps…` no api-gateway é repassado a `/api/internal/mind-maps…` no app (GET, POST e PATCH; chave interna e identidade verificada pelo gateway, sem cookie). `lib/rotaInternaMapas.ts` confere a chave em tempo constante e o usuário ativo no tenant; as permissões no projeto ficam nos serviços do mapa, as mesmas da tela.
+
+| Rota no gateway | Serviço | Ferramenta MCP |
+|---|---|---|
+| `GET /mind-maps?projectId` | `listarMapas` | `operum_list_mapas_mentais` |
+| `GET /mind-maps/:id?projectId` | `obterMapa` + `anotacoesDoMapa` | `operum_get_mapa_mental` |
+| `GET /mind-maps/sources?projectId&ids` | `listarFontes` / `lerFontes` | `operum_get_fontes_do_projeto` |
+| `POST /mind-maps` | `criarMapaDeMarkdown` (`provedor = "mcp"`) | `operum_create_mapa_mental` |
+| `PATCH /mind-maps/:id` | `atualizarMapaDeMarkdown` → `salvarMapa` | `operum_update_mapa_mental` |
+| `POST /mind-maps/:id/eap` | `previaEap` / `levarParaEap` | `operum_preview_levar_para_eap`, `operum_levar_para_eap` |
+
+A atualização recebe o Markdown inteiro: `preservarIds` mantém id, anotações e estilo dos tópicos de mesmo texto no mesmo lugar; a perda de anotações exige `confirmarPerdas`. `versao` antiga retorna 409. Como o POST exige escopo de escrita no gateway, a prévia da EAP também exige token com escrita. Escritas são registradas no `AuditLog` com `details.via = "mcp"`.
+
 ### Assinatura manuscrita e ano da turma AMS
 
 Em Configurações → Assinatura (`/configuracoes/assinatura`), seção própria na navegação de configurações, `components/profile/SignatureUpload.tsx` abre sob demanda o editor cliente reutilizável `components/assinatura/SignatureEditor.tsx`. Signature Pad captura mouse/toque/caneta; PDF.js renderiza PDFs com worker local; React Image Crop seleciona a área. Imagens/PDFs são processados no navegador (entrada até 10 MB; PDF até 50 páginas; imagem até 16 milhões de pixels); o servidor continua recebendo apenas PNG/JPEG validados até 2 MB pelo fluxo existente de `uploadSignatureAction` → storage → perfil no auth-service. PDF não é armazenado nem enviado a serviço externo. Essa funcionalidade guarda a imagem da assinatura manuscrita, sem certificado digital.

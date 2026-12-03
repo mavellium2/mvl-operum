@@ -3,6 +3,7 @@ import { listarVersoes, restaurarVersao, revisarVersao, salvarVersaoNomeada } fr
 import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
 import { levarParaEap, previaEap } from '@/services/mapaEapService'
+import { opcoesEapSchema } from '@/lib/mapaMental/eapOpcoes'
 import { verifySession } from '@/lib/dal'
 import { excluirMapa, listarFontes, listarMapas, obterMapa, salvarMapa, fontesDoMapa, importarMapa, duplicarMapa } from '@/services/mapaMentalService'
 
@@ -39,22 +40,14 @@ export async function salvarMapaMentalAction(projetoId: string, mapaId: string, 
   }
 }
 
-const opcoesEap = z.object({
-  incluir: z.enum(['aprovados', 'todos']),
-  nivelMaximo: z.number().int().min(0).max(30),
-  excluidos: z.array(z.string().max(200)).max(5000),
-  inserirDepois: z.record(z.string().max(200), z.string().max(64)),
-  ordemFases: z.array(z.string().max(200)).max(1000),
-})
-
 export async function previaEapMapaAction(projetoId: string, mapaId: string, opcoes: unknown) {
-  try { return { success: true as const, previa: await previaEap(await verifySession(), id.parse(projetoId), id.parse(mapaId), opcoesEap.parse(opcoes)) } }
+  try { return { success: true as const, previa: await previaEap(await verifySession(), id.parse(projetoId), id.parse(mapaId), opcoesEapSchema.parse(opcoes)) } }
   catch (e) { return erro(e, 'Erro ao montar a prévia da EAP') }
 }
 
 export async function levarMapaParaEapAction(projetoId: string, mapaId: string, opcoes: unknown, versaoEap: number, versaoMapa: string) {
   try {
-    const r = await levarParaEap(await verifySession(), id.parse(projetoId), id.parse(mapaId), opcoesEap.parse(opcoes), z.number().int().parse(versaoEap), z.string().max(40).parse(versaoMapa))
+    const r = await levarParaEap(await verifySession(), id.parse(projetoId), id.parse(mapaId), opcoesEapSchema.parse(opcoes), z.number().int().parse(versaoEap), z.string().max(40).parse(versaoMapa))
     revalidatePath(`/projetos/${projetoId}/wbs`)
     revalidatePath(`/projetos/${projetoId}/sprints`)
     return { success: true as const, resultado: r }

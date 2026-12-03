@@ -49,7 +49,7 @@ confirmação explícita do usuário.
 | E5 | Mais fontes: PDFs, arquivos, links, texto colado | Médio | G | — | 1.69.0 (implementado, sem links) |
 | E6 | Versões e aprovação do mapa | Médio | M | E0 | 1.66.0 (implementado) |
 | E7 | Notas, comentários e atribuição por tópico | Médio | M | E0 | 1.70.0 (implementado) |
-| E8 | MCP do mapa mental (+ fila de pedidos, opcional) | Médio (uso sem chave de API) | M | E0 | 1.69.0 |
+| E8 | MCP do mapa mental (+ fila de pedidos, opcional) | Médio (uso sem chave de API) | M | E0 | 1.71.0 (implementado, sem fila) |
 | E9 | Chat com o mapa (fase 4 do SDD anterior) | Médio | G | E4 | 1.70.0 |
 | E10 | Qualidade e operação (E2E, desempenho, toque, custo, retentativa) | Alto (contínuo) | M | — | em paralelo |
 | E11 | Acabamentos (busca, recolher tudo, idioma, cores, apresentação) | Baixo-médio | P | — | quando sobrar |
@@ -323,6 +323,8 @@ Hoje a triagem é só uma marca. Com E0:
 - **Aceite:** comentar e mencionar notifica; a nota sobrevive a regenerar o ramo (id estável).
 
 ## 12. E8 — MCP do mapa mental (e fila de pedidos)
+
+> **Implementado na 1.71.0** (ADR-125): as ferramentas abaixo, com `project_id` junto de `mapa_id`. A fila de pedidos (D6) não foi feita.
 
 **Objetivo:** usar o Mapa mental pelo cliente MCP do usuário (Claude Desktop, Claude Code, ChatGPT),
 com a assinatura dele e **sem chave de API** no Operum.

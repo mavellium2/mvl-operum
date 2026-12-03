@@ -7,6 +7,12 @@ As versões até 1.6.0 foram reconstruídas retroativamente a partir do históri
 1.0.0 marca a entrada em produção na arquitetura de microsserviços, e cada marco de
 funcionalidade depois disso é uma versão MINOR.
 
+## [1.71.0] — 2026-12-03
+
+- **Mapa mental pelo MCP:** o assistente conectado ao Operum (Claude, ChatGPT etc.) lista e abre mapas, lê as fontes do projeto, cria e atualiza mapas e leva para a EAP com prévia e confirmação, sem precisar de chave de IA no Operum. Mapas gravados assim aparecem com **criado por MCP**.
+- Atualizar um mapa pelo MCP recusa versão antiga e não apaga notas, comentários, responsáveis, motivos ou vínculos com a EAP sem confirmação.
+- Valem as mesmas permissões e exclusões da tela (Avaliação de R.H., Stakeholders, Capa e EAP nunca são fontes).
+
 ## [1.70.0] — 2026-12-02
 
 - **Mapa mental, nota por tópico:** na barra do tópico (ou tecla **N**) abre um painel com uma nota curta, salva sozinha. A nota aparece como ícone no tópico, entra na busca e no histórico, e vai para a descrição do item criado ao levar para a EAP.

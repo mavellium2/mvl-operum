@@ -157,6 +157,22 @@ app.all(/^\/cards\/[A-Za-z0-9_-]{1,64}\/costs\/?$/i, (req, res, next) => {
   costsProxy(req, res, next)
 })
 
+// O mapa mental também é domínio do app; as permissões no projeto são conferidas lá.
+const mindMapProxy = createProxyMiddleware({
+  target: process.env.AUTHORIZATION_SERVICE_URL ?? 'http://localhost:3000',
+  changeOrigin: true,
+  pathRewrite: path => path.replace(/^\/mind-maps/i, '/api/internal/mind-maps'),
+  on: { proxyReq: (proxyReq, req) => {
+    proxyReq.setHeader('X-Internal-Api-Key', INTERNAL_API_KEY)
+    fixRequestBody(proxyReq, req)
+  } },
+})
+app.all(/^\/mind-maps(?:\/(?:sources|[A-Za-z0-9_-]{1,64}(?:\/eap)?))?\/?$/i, (req, res, next) => {
+  if (!['GET', 'POST', 'PATCH'].includes(req.method)) return res.sendStatus(405)
+  req.url = req.url.replace(/\/(?=\?|$)/, '')
+  mindMapProxy(req, res, next)
+})
+
 function makeProxy(targetUrl: string, prefix: string) {
   return createProxyMiddleware({ target: targetUrl, changeOrigin: true, pathRewrite: { '^/': `${prefix}/` }, on: { proxyReq: (proxyReq, req) => { proxyReq.setHeader('X-Internal-Api-Key', INTERNAL_API_KEY); fixRequestBody(proxyReq, req) } } })
 }
