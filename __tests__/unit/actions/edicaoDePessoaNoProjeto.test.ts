@@ -42,7 +42,7 @@ const contatos = [{ stakeholderId: 's1', projectId: 'p1' }, { stakeholderId: 's2
 vi.mock('@/lib/prisma', () => {
   const db = {
     project: { findFirst: vi.fn() },
-    userProject: { findUnique: vi.fn(), findFirst: vi.fn() },
+    userProject: { findUnique: vi.fn(), findFirst: vi.fn(), update: vi.fn().mockResolvedValue({}) },
     userProjectRole: { findFirst: vi.fn() },
     role: { findMany: vi.fn() },
     userPermission: { findMany: vi.fn().mockResolvedValue([]) },
@@ -113,6 +113,24 @@ describe('updateProjetoMemberAction — gerente edita a equipe do próprio proje
     vi.mocked(verifySession).mockResolvedValue(sessao('ad1') as never)
     await updateProjetoMemberAction('a1', 'p1', { email: 'novo@x.com' })
     expect(db.user.update.mock.calls[1][0].data).toEqual({ email: 'novo@x.com' })
+  })
+
+  it('gerente altera remuneração e horas da equipe, com o antes e o depois na auditoria', async () => {
+    vi.mocked(verifySession).mockResolvedValue(sessao('g1') as never)
+    // 1ª leitura do vínculo é a da autorização (mock padrão); aqui só o antes e o depois dos valores.
+    const padrao = db.userProject.findUnique.getMockImplementation()!
+    const valores = [{ remuneracao: 1000, horasDiarias: 8, hourlyRate: null }, { remuneracao: 2400, horasDiarias: 8, hourlyRate: 10 }]
+    db.userProject.findUnique.mockImplementation(async args => (args.select?.remuneracao ? valores.shift() : padrao(args)))
+    expect(await updateProjetoMemberAction('a1', 'p1', { remuneracao: 2400, horasDiarias: 8 })).toEqual({ success: true })
+    expect(db.userProject.update).toHaveBeenCalledWith({ where: { userId_projectId: { userId: 'a1', projectId: 'p1' } }, data: { remuneracao: 2400, horasDiarias: 8, hourlyRate: 10 } })
+    const log = alteracoes().find(l => l.action === 'REMUNERACAO_EDITAR_NO_PROJETO')!
+    expect(log.details).toMatchObject({ porGerente: true, alteracoes: { remuneracao: { de: 1000, para: 2400 } } })
+  })
+
+  it('negativo — gerente não altera a remuneração de um administrador', async () => {
+    vi.mocked(verifySession).mockResolvedValue(sessao('g1') as never)
+    expect(await updateProjetoMemberAction('ad1', 'p1', { remuneracao: 1 })).toEqual({ error: 'Só o administrador edita os dados de um administrador' })
+    expect(db.userProject.update).not.toHaveBeenCalled()
   })
 
   it('gerente não atribui cargos nem eleva alguém a gerente', async () => {

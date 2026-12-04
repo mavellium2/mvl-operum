@@ -1133,17 +1133,19 @@ export default function ProjetoStakeholdersClient({
     const ehMembro = true
     if (horasCheck.erro) { setFormError(horasCheck.erro); return }
     const dadosDoExterno = () => ({
-      remuneracao: isAdmin ? (formState.remuneracao.trim() ? formState.remuneracao : null) : undefined,
-      horasDiarias: isAdmin ? (formState.horasDiarias.trim() ? formState.horasDiarias : null) : undefined,
+      remuneracao: formState.remuneracao.trim() ? formState.remuneracao : null,
+      horasDiarias: formState.horasDiarias.trim() ? formState.horasDiarias : null,
       funcoes: formState.cargos,
       departamentos: formState.departamento,
     })
+
+    const erroRemuneracao = ehMembro ? erroMoeda(formState.remuneracao, { rotulo: 'Remuneração mensal' }) : null
+    if (erroRemuneracao) { setFormError(erroRemuneracao); return }
 
     // E-mail e telefone só são editáveis pelo admin; o servidor ignora o que não mudou.
     if (isAdmin) {
       const emailObrigatorio = isCreating && !selected && addMode === 'interno'
       const erroContato = erroEmail(formState.email, emailObrigatorio) ?? erroTelefone(formState.phone)
-        ?? (ehMembro ? erroMoeda(formState.remuneracao, { rotulo: 'Remuneração mensal' }) : null)
       if (erroContato) { setFormError(erroContato); return }
     }
 
@@ -1374,10 +1376,8 @@ export default function ProjetoStakeholdersClient({
       if ('error' in dados) { setFormError(dados.error ?? 'Erro ao salvar os dados do projeto'); return }
       updated.cargos = formState.cargos
       updated.departamento = formState.departamento
-      if (isAdmin) {
-        updated.remuneracao = parseBRLFloat(formState.remuneracao)
-        updated.horasDiarias = parseHoras(formState.horasDiarias).valor
-      }
+      updated.remuneracao = parseBRLFloat(formState.remuneracao)
+      updated.horasDiarias = parseHoras(formState.horasDiarias).valor
       setProjeto(prev => prev.map(x => x.id === updated.id ? updated : x))
       if (concluirNoPainel(`Dados de "${updated.name}" salvos!`)) return
       handleClearSelection()
@@ -1400,8 +1400,8 @@ export default function ProjetoStakeholdersClient({
         cidade: formState.address.cidade || undefined,
         estado: formState.address.estado || undefined,
         notes: formState.notes || undefined,
-        remuneracao: isAdmin ? (parseBRLFloat(formState.remuneracao) ?? undefined) : undefined,
-        horasDiarias: isAdmin ? (parseHoras(formState.horasDiarias).valor ?? undefined) : undefined,
+        remuneracao: parseBRLFloat(formState.remuneracao) ?? undefined,
+        horasDiarias: parseHoras(formState.horasDiarias).valor ?? undefined,
         cargos: isAdmin ? formState.cargos : undefined,
         departamento: formState.departamento,
         isGerente: isAdmin ? formState.isGerente : undefined,
@@ -1437,8 +1437,8 @@ export default function ProjetoStakeholdersClient({
                 cargos: isAdmin ? formState.cargos : undefined,
                 departamento: formState.departamento,
                 isGerente: isAdmin ? formState.isGerente : undefined,
-                remuneracao: isAdmin ? (parseBRLFloat(formState.remuneracao) ?? x.remuneracao) : x.remuneracao,
-                horasDiarias: isAdmin ? (parseHoras(formState.horasDiarias).valor ?? x.horasDiarias) : x.horasDiarias,
+                remuneracao: parseBRLFloat(formState.remuneracao) ?? x.remuneracao,
+                horasDiarias: parseHoras(formState.horasDiarias).valor ?? x.horasDiarias,
               }
             : x,
         ),
@@ -1449,8 +1449,8 @@ export default function ProjetoStakeholdersClient({
   }
 
   // Admin edita tudo. O gerente (projeto:equipe) edita o cadastro da equipe e dos externos
-  // deste projeto, menos a conta de um administrador. E-mail de login, remuneração, horas,
-  // cargos e papel de gerente continuam só do administrador (o servidor também barra).
+  // deste projeto, com remuneração e horas, menos a conta de um administrador. E-mail de
+  // login, cargos e papel de gerente continuam só do administrador (o servidor também barra).
   const podeEditarCampos = isAdmin || (canManage && !(selected?.tipo === 'interno' && selected.userRole === 'admin'))
   const horasCheck = parseHoras(formState.horasDiarias)
 
@@ -1848,7 +1848,7 @@ export default function ProjetoStakeholdersClient({
                       id="field-remuneracao"
                       value={formState.remuneracao}
                       onValueChange={texto => setField('remuneracao', texto)}
-                      disabled={!isAdmin}
+                      disabled={!podeEditarCampos}
                       rotulo="Remuneração mensal"
                       adorno={<span className="absolute inset-y-0 left-0 pl-3 flex items-center text-sm font-medium text-gray-500 pointer-events-none">R$</span>}
                       className={`${inputCls} pl-10 ${disabledCls}`}
@@ -1863,7 +1863,7 @@ export default function ProjetoStakeholdersClient({
                       inputMode="decimal"
                       value={formState.horasDiarias}
                       onChange={e => setField('horasDiarias', e.target.value)}
-                      disabled={!isAdmin}
+                      disabled={!podeEditarCampos}
                       placeholder="ex.: 8, 8,5 ou 8:30"
                       aria-invalid={horasCheck.erro ? true : undefined}
                       aria-describedby="field-horas-diarias-ajuda"
@@ -2018,7 +2018,7 @@ export default function ProjetoStakeholdersClient({
             )}
             {podeEditarCampos && !isAdmin && (
               <p className="stk-nota stk-nota--info">
-                Como gerente, você edita os dados cadastrais. E-mail de login, remuneração, horas, cargos e gerência ficam com o administrador.
+                Como gerente, você edita os dados cadastrais, a remuneração e as horas. E-mail de login, cargos e gerência ficam com o administrador.
               </p>
             )}
 

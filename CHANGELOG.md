@@ -7,6 +7,11 @@ As versões até 1.6.0 foram reconstruídas retroativamente a partir do históri
 1.0.0 marca a entrada em produção na arquitetura de microsserviços, e cada marco de
 funcionalidade depois disso é uma versão MINOR.
 
+## [1.74.0] — 2026-12-04
+
+- **Stakeholders, remuneração pelo gerente:** o gerente do projeto passa a alterar a remuneração mensal e as horas por dia da equipe ativa (inclusive as próprias) e dos externos do projeto. E-mail de login, cargos, papel de gerente e a conta de um administrador continuam só com o administrador. Cada mudança de valor fica na auditoria, com o antes e o depois.
+- **Partes interessadas na aparência Sempre escuro:** ao passar o mouse ou preencher um campo na folha (como Observações), o fundo não fica mais escuro sob o texto escuro. Vale para os campos de todos os documentos em folha.
+
 ## [1.73.1] — 2026-12-04
 
 - **Sprint, prioridade do card:** a opção escolhida agora fica destacada (cor da prioridade, contorno e um ✓) e é anunciada como selecionada para leitores de tela. Antes, o estilo do botão de vidro cobria a cor e não dava para saber qual prioridade estava marcada. Vale também para a prioridade na Planilha de Custos.

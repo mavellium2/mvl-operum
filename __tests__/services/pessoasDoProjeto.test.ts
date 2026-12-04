@@ -93,10 +93,12 @@ describe('uma pessoa, interna ou externa em cada projeto', () => {
   })
 
   it('salva os dados do externo no vínculo com o projeto', async () => {
-    db.projectStakeholder.findFirst.mockResolvedValue({ id: 'ps1' })
+    db.projectStakeholder.findFirst.mockResolvedValue({ id: 'ps1', remuneracao: 2000, horasDiarias: 8 })
+    db.projectStakeholder.update.mockResolvedValue({ id: 'ps1', remuneracao: 2500, horasDiarias: 8 })
     db.role.findMany.mockResolvedValue([{ id: 'r-qa', name: 'QA', deletedAt: null }])
-    await salvarDadosDoExterno('t1', 'p1', 'sk1', { remuneracao: 2500, horasDiarias: 8, funcoes: [' QA ', 'QA', ''], departamentos: ['TI'] })
+    const r = await salvarDadosDoExterno('t1', 'p1', 'sk1', { remuneracao: 2500, horasDiarias: 8, funcoes: [' QA ', 'QA', ''], departamentos: ['TI'] })
     expect(db.projectStakeholder.update).toHaveBeenCalledWith({ where: { id: 'ps1' }, data: { remuneracao: 2500, horasDiarias: 8, departamentos: ['TI'] } })
+    expect(r).toEqual({ antes: { remuneracao: 2000, horasDiarias: 8 }, depois: { remuneracao: 2500, horasDiarias: 8 } })
     // Funções: um vínculo por função do cadastro, sem repetida.
     expect(db.projectStakeholderFuncao.upsert).toHaveBeenCalledTimes(1)
     expect(db.projectStakeholderFuncao.upsert).toHaveBeenCalledWith(expect.objectContaining({ create: { projectStakeholderId: 'ps1', roleId: 'r-qa', ordem: 0 } }))

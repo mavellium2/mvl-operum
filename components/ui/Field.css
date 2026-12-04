@@ -26,6 +26,13 @@
   outline: 1px solid color-mix(in srgb, var(--field-accent) 60%, transparent);
   outline-offset: 2px;
 }
+/* Folhas de documento são papel branco em qualquer aparência: os campos dentro delas
+   usam as cores claras, senão o fundo escuro do tema cobre o texto escuro da folha. */
+:root body [data-folha] :is(.operum-field, .operum-field-group) {
+  --ap-accent: #3975bc; --ap-border: #cbd5e1; --ap-surface: #ffffff; --ap-input: #f5f8fc; --ap-glow: #e5effa;
+  --glass-light: #ffffff70; --glass-shadow: #33476c30;
+  color-scheme: light;
+}
 /* Erros continuam reconhecíveis mesmo sob o ponteiro e durante a correção. */
 :root body .operum-field.operum-field.operum-field:not([data-field-embedded])[aria-invalid='true']:not(:disabled):not([readonly]):is(:hover, :active, :focus, :focus-visible) {
   border-color: #bf7245; outline-color: #bf7245;
