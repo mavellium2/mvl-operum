@@ -1,7 +1,8 @@
 'use client'
 
 import Select from '@/components/ui/Select'
-import { Flag } from 'lucide-react'
+import { Check, Flag } from 'lucide-react'
+import './CardPriority.css'
 import OperumButton from '@/components/ui/GlassButton'
 import { PRIORITY_LABELS } from '@/lib/cardUtils'
 
@@ -34,20 +35,22 @@ export default function CardPriority({ priority, onChange, compact = false }: { 
           {PRIORITY_LABELS[priority]?.label ?? '—'}
         </span>
       ) : (
-        <div className="flex gap-1.5">
-          {(['baixa', 'media', 'alta'] as const).map(p => (
-            <OperumButton variant="default" type="button"
-              key={p}
-              onClick={() => onChange(p)}
-              className={`flex-1 py-1.5 text-xs font-medium rounded-md transition-colors cursor-pointer border ${
-                priority === p
-                  ? `${PRIORITY_LABELS[p].cls} border-transparent ring-2 ring-offset-1 ring-blue-400`
-                  : 'bg-white text-slate-500 border-slate-200 hover:border-slate-300'
-              }`}
-            >
-              {PRIORITY_LABELS[p].label}
-            </OperumButton>
-          ))}
+        <div className="flex gap-1.5" role="group" aria-label="Prioridade">
+          {(['baixa', 'media', 'alta'] as const).map(p => {
+            const selecionada = priority === p
+            return (
+              <OperumButton variant="default" type="button"
+                key={p}
+                data-priority={p}
+                aria-pressed={selecionada}
+                onClick={() => onChange(p)}
+                className="card-priority-option"
+              >
+                {selecionada && <Check size={13} strokeWidth={2.5} aria-hidden="true" />}
+                {PRIORITY_LABELS[p].label}
+              </OperumButton>
+            )
+          })}
         </div>
       )}
     </div>

@@ -4,8 +4,9 @@ import { colunaDeConclusao } from '@/lib/cardUtils'
 import type { WbsNodeProperties } from '@/types/wbs'
 
 /**
- * Planilha de Custos → cards ligados: prazo (dataPrevista → Card.endDate) e
- * conclusão/reabertura (ADR-054).
+ * Planilha de Custos → cards ligados: prazo (dataPrevista → Card.endDate, exibido
+ * como "Previsto" no card) e conclusão/reabertura (ADR-054). Ao entrar numa
+ * coluna, o card fica na ordem dos códigos da EAP.
  *
  * Regra de origem:
  * - A planilha conclui o card quando registra a conclusão (data realizada válida
@@ -49,6 +50,28 @@ export function chaveDoMovimento(m: MovimentoResumo): string | null {
   return /\[([^\]]+)\]$/.exec(m.reason)?.[1] ?? 'legado'
 }
 
+/** Compara códigos da EAP por segmento numérico ("1.1.2" < "1.1.10"). */
+export function compararCodigoWbs(a: string, b: string): number {
+  const pa = a.split('.').map(Number), pb = b.split('.').map(Number)
+  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+    const x = pa[i] ?? -1, y = pb[i] ?? -1
+    if (x !== y) return (Number.isNaN(x) ? Infinity : x) - (Number.isNaN(y) ? Infinity : y)
+  }
+  return 0
+}
+
+/**
+ * Posição do card na coluna pela ordem dos códigos da EAP: antes do primeiro card
+ * com código maior; sem nenhum, ao final. Cards sem código mantêm a posição.
+ */
+export function posicaoPorCodigo(codigo: string | undefined, naColuna: { id: string; sprintPosition: number | null }[], codigoPorCard: Map<string, string>): { posicao: number; abrir: boolean } {
+  const ordenados = [...naColuna].sort((a, b) => (a.sprintPosition ?? 0) - (b.sprintPosition ?? 0))
+  const fim = (ordenados.at(-1)?.sprintPosition ?? -1) + 1
+  if (!codigo) return { posicao: fim, abrir: false }
+  const depois = ordenados.find(c => { const outro = codigoPorCard.get(c.id); return outro !== undefined && compararCodigoWbs(outro, codigo) > 0 })
+  return depois ? { posicao: depois.sprintPosition ?? 0, abrir: true } : { posicao: fim, abrir: false }
+}
+
 export type Decisao =
   | { acao: 'nada' }
   | { acao: 'concluir' }
@@ -80,7 +103,7 @@ export function decidirConclusao(entrada: { chave: string | null; naConclusao: b
 export async function sincronizarCardsDaPlanilha(projectId: string, tenantId: string) {
   return prisma.$transaction(async tx => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${'eap-sprint:' + projectId}))`
-    const nodes = await tx.wbsNode.findMany({ where: { projectId, tenantId, project: { deletedAt: null } }, select: { properties: true } })
+    const nodes = await tx.wbsNode.findMany({ where: { projectId, tenantId, project: { deletedAt: null } }, select: { code: true, properties: true } })
     const colunasPorSprint = new Map<string, { id: string; title: string; position: number }[]>()
     const resultado = { updated: 0, reabertos: 0, mantidosManual: 0, semColunaDeConclusao: 0, semResponsavel: 0 }
     // Uma consulta para todos os cards ligados (antes era uma por nó).
@@ -89,6 +112,8 @@ export async function sincronizarCardsDaPlanilha(projectId: string, tenantId: st
       ? await tx.card.findMany({ where: { id: { in: ligados }, deletedAt: null, sprint: { projectId, project: { tenantId }, deletedAt: null } }, select: { id: true, endDate: true, sprintId: true, sprintColumnId: true, sprintColumn: { select: { title: true } }, responsibles: { where: { user: { tenantId, deletedAt: null, isActive: true, projects: { some: { projectId, active: true } } } }, select: { userId: true } } } })
       : []
     const cardPorId = new Map(cards.map(c => [c.id, c]))
+    const codigoPorCard = new Map<string, string>()
+    for (const n of nodes) { const id = ((n.properties ?? {}) as WbsNodeProperties).cardId; if (typeof id === 'string') codigoPorCard.set(id, n.code) }
     for (const node of nodes) {
       const p = (node.properties ?? {}) as WbsNodeProperties
       if (typeof p.cardId !== 'string') continue
@@ -112,7 +137,13 @@ export async function sincronizarCardsDaPlanilha(projectId: string, tenantId: st
       } else if (chave || card.sprintColumnId === conclusao.id) {
         const movimentos = await tx.cardMovement.findMany({ where: { cardId: card.id }, orderBy: { movedAt: 'desc' }, take: 50, select: { reason: true, toColumnId: true, fromColumnId: true } })
         const decisao = decidirConclusao({ chave, naConclusao: card.sprintColumnId === conclusao.id, conclusaoId: conclusao.id, movimentos })
-        const proximaPosicao = async (colunaId: string) => ((await tx.card.aggregate({ where: { sprintColumnId: colunaId, deletedAt: null }, _max: { sprintPosition: true } }))._max.sprintPosition ?? -1) + 1
+        // Entra na coluna na ordem dos códigos da EAP (1.1.1, 1.1.2…), não no fim.
+        const proximaPosicao = async (colunaId: string) => {
+          const naColuna = await tx.card.findMany({ where: { sprintColumnId: colunaId, deletedAt: null, id: { not: card.id } }, select: { id: true, sprintPosition: true } })
+          const { posicao, abrir } = posicaoPorCodigo(codigoPorCard.get(card.id), naColuna, codigoPorCard)
+          if (abrir) await tx.card.updateMany({ where: { sprintColumnId: colunaId, deletedAt: null, id: { not: card.id }, sprintPosition: { gte: posicao } }, data: { sprintPosition: { increment: 1 } } })
+          return posicao
+        }
 
         // Concluído exige responsável, como a movimentação manual.
         if (decisao.acao === 'concluir' && !card.responsibles.length) resultado.semResponsavel++

@@ -7,6 +7,12 @@ As versões até 1.6.0 foram reconstruídas retroativamente a partir do históri
 1.0.0 marca a entrada em produção na arquitetura de microsserviços, e cada marco de
 funcionalidade depois disso é uma versão MINOR.
 
+## [1.73.1] — 2026-12-04
+
+- **Sprint, prioridade do card:** a opção escolhida agora fica destacada (cor da prioridade, contorno e um ✓) e é anunciada como selecionada para leitores de tela. Antes, o estilo do botão de vidro cobria a cor e não dava para saber qual prioridade estava marcada. Vale também para a prioridade na Planilha de Custos.
+- **Card, datas iguais às da Planilha de Custos:** a seção Datas mostra "Previsto" (a Data Prevista da planilha, que continua editável no card e alimenta o aviso de atraso) e "Realizado" (a Data de Realização da planilha, só leitura). O campo "Início" saiu da tela; datas de início já gravadas são preservadas.
+- **Sprint, ordem dos cards:** ao concluir ou reabrir uma tarefa pela Planilha de Custos, o card entra na coluna na ordem dos códigos da EAP (1.1.1, 1.1.2, 1.1.3…), em vez de ir para o fim.
+
 ## [1.73.0] — 2026-12-03
 
 - **Links da web como fonte:** botão **Link** no novo mapa (até 5 páginas). O Operum lê o texto ao gerar, guarda uma cópia no mapa (com o endereço para conferir) e a IA cita a página como as outras fontes. Páginas com login, que dependem de JavaScript ou PDFs não são lidos.
@@ -99,6 +105,7 @@ funcionalidade depois disso é uma versão MINOR.
 - **Teste de conexão de IA com modelos de raciocínio:** o teste pedia no máximo 20 tokens, e os modelos com raciocínio (Gemini 2.5) gastavam esse limite pensando e devolviam texto vazio, o que aparecia como falha mesmo com a chave certa. O limite agora é folgado e um texto vazio sem erro do provedor conta como conexão aceita. No Gemini, o `gemini-2.5-flash` (que funciona no plano gratuito) passa a ser o recomendado.
 - **Segurança, dependências:** `cross-spawn` 7.0.6 → 7.1.2 por `overrides` na raiz e nos seis serviços que o usam (GHSA-ghv9-86vm-4v8m, injeção de comando no Windows, via `@modelcontextprotocol/sdk` e `prisma`), e `http-proxy-middleware` do api-gateway 3.0.7 → 3.0.11 (GHSA-hvp5-3mrg-q5hg, queda do gateway sem autenticação por um `Upgrade` seguido de reset de conexão). Os dois avisos reprovavam o `pnpm audit` de todas as PRs; só os locks mudam (e o mínimo da dependência do gateway), na mesma linha de versão. Também endurecida a limpeza de tags HTML dos textos enviados à IA (alertas do CodeQL) e o JSON colado no script da aparência inicial.
 - **Banco:** nova tabela `MapaMental` (migration `20261201120000_mapa_mental`).
+
 
 ## [1.64.0] — 2026-11-25
 
