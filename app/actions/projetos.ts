@@ -600,10 +600,22 @@ export async function updateProjetoMemberAction(
     if (deptId !== undefined) userProjectData.departmentId = deptId
 
     if (Object.keys(userProjectData).length > 0) {
+      const valores = () => prisma.userProject.findUnique({
+        where: { userId_projectId: { userId, projectId: projetoId } },
+        select: { remuneracao: true, horasDiarias: true, hourlyRate: true },
+      })
+      const valoresAntes = await valores()
       await prisma.userProject.update({
         where: { userId_projectId: { userId, projectId: projetoId } },
         data: userProjectData,
       })
+      const mudancas = diferencas(valoresAntes, await valores())
+      if (Object.keys(mudancas).length > 0) {
+        await auditarAdmin({
+          tenantId, autorId: sessionUserId, action: 'REMUNERACAO_EDITAR_NO_PROJETO', entity: 'User', entityId: userId,
+          details: { alteracoes: mudancas, projectId: projetoId, porGerente: !isAdmin },
+        })
+      }
     }
 
     // 3. Handle gerente role via projectRoleService (uses correct role cuid)

@@ -48,7 +48,7 @@ function renderComo(userRole: 'admin' | 'gerente', pessoas: StakeholderUnificado
 beforeEach(() => vi.clearAllMocks())
 
 describe('gerente edita os dados da equipe (pedido 22/11, item 2.2)', () => {
-  it('libera nome, contato e observações; e-mail de login, remuneração e cargos seguem só do admin', async () => {
+  it('libera nome, contato, observações, remuneração e horas; e-mail de login e cargos seguem só do admin', async () => {
     vi.mocked(updateProjetoMemberAction).mockResolvedValue({ success: true })
     renderComo('gerente', [membro()])
     fireEvent.click(screen.getByRole('button', { name: 'Editar Aluno Silva' }))
@@ -57,8 +57,10 @@ describe('gerente edita os dados da equipe (pedido 22/11, item 2.2)', () => {
     expect(nome).toBeEnabled()
     expect(screen.getByPlaceholderText('Anotações internas…')).toBeEnabled()
     expect(screen.getByPlaceholderText('contato@empresa.com.br')).toBeDisabled()
-    expect(screen.getByLabelText('Remuneração mensal')).toBeDisabled()
-    expect(screen.getByLabelText('Horas por dia')).toBeDisabled()
+    expect(screen.getByLabelText('Remuneração mensal')).toBeEnabled()
+    expect(screen.getByLabelText('Horas por dia')).toBeEnabled()
+    fireEvent.change(screen.getByLabelText('Remuneração mensal'), { target: { value: '240000' } })
+    fireEvent.change(screen.getByLabelText('Horas por dia'), { target: { value: '8' } })
 
     fireEvent.change(nome, { target: { value: 'Aluno Souza' } })
     fireEvent.click(screen.getByRole('button', { name: 'Salvar Dados' }))
@@ -68,13 +70,15 @@ describe('gerente edita os dados da equipe (pedido 22/11, item 2.2)', () => {
     expect(dados.email).toBeUndefined()
     expect(dados.cargos).toBeUndefined()
     expect(dados.isGerente).toBeUndefined()
-    expect(dados.remuneracao).toBeUndefined()
+    expect(dados.remuneracao).toBe(2400)
+    expect(dados.horasDiarias).toBe(8)
   })
 
   it('a conta de um administrador fica somente leitura para o gerente', () => {
     renderComo('gerente', [membro({ userRole: 'admin', name: 'Professor' })])
     fireEvent.click(screen.getByRole('button', { name: 'Editar Professor' }))
     expect(screen.getByPlaceholderText('Nome completo ou razão social')).toBeDisabled()
+    expect(screen.getByLabelText('Remuneração mensal')).toBeDisabled()
     expect(screen.getByText(/modo somente leitura/)).toBeInTheDocument()
   })
 })

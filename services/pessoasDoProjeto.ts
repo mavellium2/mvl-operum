@@ -149,7 +149,7 @@ export async function salvarDadosDoExterno(tenantId: string, projectId: string, 
   return prisma.$transaction(async tx => {
     // Funções: cada uma um vínculo com o cadastro (escolhidas uma a uma na tela).
     if (dados.funcoes !== undefined) await definirFuncoesDoExterno(tenantId, vinculo.id, nomes(dados.funcoes), tx)
-    return tx.projectStakeholder.update({
+    const depois = await tx.projectStakeholder.update({
       where: { id: vinculo.id },
       data: {
         ...(dados.remuneracao !== undefined ? { remuneracao: dados.remuneracao } : {}),
@@ -157,6 +157,9 @@ export async function salvarDadosDoExterno(tenantId: string, projectId: string, 
         ...(dados.departamentos !== undefined ? { departamentos: nomes(dados.departamentos) } : {}),
       },
     })
+    // Só os valores, para a auditoria registrar o antes e o depois.
+    const valores = (v: typeof vinculo) => ({ remuneracao: v.remuneracao, horasDiarias: v.horasDiarias })
+    return { antes: valores(vinculo), depois: valores(depois) }
   })
 }
 

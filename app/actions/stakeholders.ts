@@ -11,7 +11,7 @@ import { lerImagemAssinatura } from '@/lib/imagemAssinatura'
 import { erroMoeda, parseMoeda } from '@/lib/dinheiro'
 import { parseHoras } from '@/lib/validation/horas'
 import { requireProjectPermission } from '@/services/projectAccess'
-import { auditarAdmin } from '@/services/auditoriaAdminService'
+import { auditarAdmin, diferencas } from '@/services/auditoriaAdminService'
 import { carregarStakeholdersDoProjeto } from '@/services/stakeholdersDoProjeto'
 import {
   adicionarUsuarioComoExterno, PessoaError, salvarDadosDoExterno, salvarEmpresaDoUsuario, tornarExterno, tornarInterno,
@@ -276,7 +276,14 @@ export async function salvarDadosDoExternoAction(projectId: string, stakeholderI
           valores.horasDiarias = valor
         }
       }
-      await salvarDadosDoExterno(s.tenantId, projectId, stakeholderId, valores)
+      const { antes, depois } = await salvarDadosDoExterno(s.tenantId, projectId, stakeholderId, valores)
+      const mudancas = diferencas(antes, depois)
+      if (Object.keys(mudancas).length > 0) {
+        await auditarAdmin({
+          tenantId: s.tenantId, autorId: s.userId, action: 'REMUNERACAO_EDITAR_NO_PROJETO', entity: 'Stakeholder', entityId: stakeholderId,
+          details: { alteracoes: mudancas, projectId, porGerente: s.role !== 'admin' },
+        })
+      }
       revalidatePath(`/projetos/${projectId}/stakeholders`)
       return { success: true as const }
     })

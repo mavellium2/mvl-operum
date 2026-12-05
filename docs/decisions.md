@@ -1432,7 +1432,7 @@ Ao substituir uma decisão, manter o texto histórico, alterar seu status e liga
 ## ADR-115 — Gerente edita o cadastro da equipe do projeto; credenciais ficam com o administrador
 
 - **Data:** 2026-11-24.
-- **Status:** implementada (1.63.0).
+- **Status:** implementada (1.63.0); a parte de remuneração e horas foi substituída pela [ADR-128](#adr-128--gerente-altera-remuneração-e-horas-da-equipe-do-projeto) (1.74.0).
 - **Contexto:** o pedido de 22/11/2026 (item 2.2) diz que o gerente, tipicamente um aluno, deveria editar os dados dele e dos integrantes da equipe, para não gerar trabalho ao professor (administrador). O gerente já tinha `projeto:equipe`, mas a tela de Stakeholders bloqueava quase todos os campos para quem não era admin, e as ações do servidor não auditavam as edições.
 - **Escolha:** quem tem `projeto:equipe` edita nome, foto, telefone, endereço, observações, empresa, departamento e assinatura de membros ativos do mesmo projeto e instituição, os próprios dados e os contatos externos do projeto; cada edição é auditada. E-mail de login, cargos, papel de gerente, remuneração, horas, senha e situação da conta continuam só com o administrador, e a conta de um administrador não é editável pelo gerente.
 - **Justificativa:** nome e contatos não concedem acesso; o e-mail é credencial, e trocá-lo sem verificação mudaria quem acessa a conta. Barrar contas de administrador impede que alguém edite o cadastro de quem tem mais poder.
@@ -1585,3 +1585,15 @@ Ao substituir uma decisão, manter o texto histórico, alterar seu status e liga
 - **Consequências:** páginas com login ou renderizadas só no navegador não funcionam. A regra de SSRF existe em dois pacotes (app e mcp-server) e precisa ser mantida nos dois. O conteúdo da página vai para o provedor de IA como dado delimitado, sujeito às mesmas ressalvas de injeção de instruções das outras fontes.
 - **Referências:** `lib/web/baixarPagina.ts`, `lib/web/textoDaPagina.ts`, `services/textoPaginaService.ts`, `__tests__/unit/security/paginaWeb.test.ts`.
 - **Revisar quando:** for exigida lista de domínios permitidos por instituição ou leitura de páginas que dependem de JavaScript.
+
+## ADR-128 — Gerente altera remuneração e horas da equipe do projeto
+
+- **Data:** 2026-12-04.
+- **Status:** implementada (1.74.0). Substitui, na [ADR-115](#adr-115--gerente-edita-o-cadastro-da-equipe-do-projeto-credenciais-ficam-com-o-administrador), a regra de que remuneração e horas eram só do administrador.
+- **Contexto:** pedido do cliente em 04/12/2026: permitir que o gerente altere os valores de remuneração da equipe. A tela bloqueava os campos; `updateProjetoMemberAction` já não os barrava no servidor.
+- **Escolha:** quem tem `projeto:equipe` altera remuneração mensal e horas por dia (de que saem os valores por dia, hora e minuto) da equipe ativa, inclusive os próprios, e dos externos do projeto. A conta de um administrador continua fora. Toda mudança de valor é auditada com antes e depois.
+- **Justificativa:** atende o pedido sem dar acesso a credenciais ou papéis; a auditoria permite ao administrador conferir, já que os valores entram no custo da planilha.
+- **Alternativas consideradas:** liberar só a remuneração, sem as horas (rejeitada: os dois definem o valor/hora e ficam na mesma seção); permissão separada para valores (não pedida).
+- **Consequências:** o gerente influencia o custo do projeto, inclusive pelo próprio valor/hora.
+- **Referências:** `components/projetos/ProjetoStakeholdersClient.tsx`, `app/actions/projetos.ts`, `app/actions/stakeholders.ts`, `docs/matriz-acessos.md`.
+- **Revisar quando:** for exigida aprovação do administrador ou uma permissão própria para valores.
