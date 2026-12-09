@@ -22,6 +22,7 @@ vi.mock('@/lib/api-client', () => ({
 }))
 vi.mock('@/lib/minio', () => ({ s3: { send: vi.fn().mockResolvedValue({}) }, BUCKET: 'b', publicUrl: (k: string) => `https://cdn/${k}` }))
 vi.mock('@/lib/imagemAssinatura', () => ({ lerImagemAssinatura: vi.fn().mockResolvedValue({ ext: 'png', body: Buffer.from('x'), contentType: 'image/png' }) }))
+vi.mock('@/services/funcoesDaPessoa', async importOriginal => ({ ...(await importOriginal<typeof import('@/services/funcoesDaPessoa')>()), definirFuncoesDoMembro: vi.fn().mockResolvedValue([]) }))
 vi.mock('@/services/membroInativo', () => ({ notificarPendenciasDoMembroInativo: vi.fn() }))
 
 type Vinculo = { userId: string; projectId: string; active: boolean }
@@ -57,6 +58,7 @@ vi.mock('@/lib/prisma', () => {
 import { verifySession } from '@/lib/dal'
 import prisma from '@/lib/prisma'
 import { stakeholdersApi } from '@/lib/api-client'
+import { definirFuncoesDoMembro } from '@/services/funcoesDaPessoa'
 import { updateProjetoMemberAction } from '@/app/actions/projetos'
 import { updateStakeholderAction, uploadMemberSignatureAction } from '@/app/actions/stakeholders'
 
@@ -133,9 +135,12 @@ describe('updateProjetoMemberAction — gerente edita a equipe do próprio proje
     expect(db.userProject.update).not.toHaveBeenCalled()
   })
 
-  it('gerente não atribui cargos nem eleva alguém a gerente', async () => {
+  it('gerente altera os cargos do membro, mas não o eleva a gerente', async () => {
     vi.mocked(verifySession).mockResolvedValue(sessao('g1') as never)
-    expect(await updateProjetoMemberAction('a1', 'p1', { cargos: ['Tech Lead'] })).toEqual({ error: 'Só o administrador atribui cargos' })
+    expect(await updateProjetoMemberAction('a1', 'p1', { cargos: ['Tech Lead', 'Gerente de Projeto'] })).toEqual({ success: true })
+    // "Gerente de Projeto" não entra pelos cargos: acompanha o papel de gerente.
+    expect(definirFuncoesDoMembro).toHaveBeenCalledWith('t1', expect.anything(), ['Tech Lead'])
+    db.user.update.mockClear()
     expect(await updateProjetoMemberAction('a1', 'p1', { isGerente: true })).toEqual({ error: 'Só o administrador atribui o papel de gerente' })
     expect(db.user.update).not.toHaveBeenCalled()
   })

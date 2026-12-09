@@ -1597,3 +1597,27 @@ Ao substituir uma decisão, manter o texto histórico, alterar seu status e liga
 - **Consequências:** o gerente influencia o custo do projeto, inclusive pelo próprio valor/hora.
 - **Referências:** `components/projetos/ProjetoStakeholdersClient.tsx`, `app/actions/projetos.ts`, `app/actions/stakeholders.ts`, `docs/matriz-acessos.md`.
 - **Revisar quando:** for exigida aprovação do administrador ou uma permissão própria para valores.
+
+## ADR-129 — Gerente atribui os cargos (funções) da equipe do projeto
+
+- **Data:** 2026-12-09.
+- **Status:** implementada (1.75.0). Substitui, na [ADR-115](#adr-115--gerente-edita-o-cadastro-da-equipe-do-projeto-credenciais-ficam-com-o-administrador), a regra de que cargos eram só do administrador.
+- **Contexto:** pedido do usuário em 09/12/2026: o gerente de projeto deve poder alterar as funções dos membros da equipe. A tela desabilitava o campo e tanto `updateProjetoMemberAction` quanto o gateway (`services/apiAuthorization.ts`) recusavam `cargos` de quem não era admin.
+- **Escolha:** quem tem `projeto:equipe` atribui os cargos dos membros ativos do projeto e dos externos, pela tela, pela server action e pela API (`/projects/:id/members`). O papel de gerente (`isGerente`, `projectRole`, `role`) continua só do administrador, e "Gerente de Projeto" é descartado da lista de cargos (acompanha o papel). A conta de um administrador continua fora.
+- **Justificativa:** as funções ligam-se ao membro por projeto (`UserProjectFuncao`) e o gerente já tem todas as permissões nesse projeto; atribuí-las não escala o acesso dele nem alcança outros projetos. O que concede gerência segue barrado.
+- **Alternativas consideradas:** manter só o administrador (rejeitada: é o pedido); liberar também o papel de gerente (não pedido e é autoelevação).
+- **Consequências:** o gerente pode criar uma função nova no catálogo da instituição, ao digitar um nome inexistente; ela nasce sem permissões e o administrador as define depois. Uma função existente com permissões definidas passa a valer, neste projeto, para quem o gerente a atribuir.
+- **Referências:** `components/projetos/ProjetoStakeholdersClient.tsx`, `app/actions/projetos.ts`, `services/apiAuthorization.ts`, `docs/matriz-acessos.md`, `__tests__/unit/actions/edicaoDePessoaNoProjeto.test.ts`, `__tests__/unit/services/apiAuthorization.test.ts`.
+- **Revisar quando:** o gerente não puder criar funções novas no catálogo ou houver permissão própria para cargos.
+
+## ADR-130 — Gerente ajusta as permissões dos membros no próprio projeto
+
+- **Data:** 2026-12-09.
+- **Status:** implementada (1.76.0). Altera a regra de 30/09/2026 (SDD 5.1) de que só o administrador define permissões, apenas para o ajuste por usuário dentro de um projeto.
+- **Contexto:** pedido do usuário em 09/12/2026 para o gerente poder modificar as permissões dos usuários do projeto. As actions de `app/actions/permissoes.ts` exigiam administrador em tudo.
+- **Escolha:** quem tem `projeto:equipe` lê e grava os ajustes (GRANT/DENY/herdar) do escopo do projeto, de membros ativos da mesma instituição. O gerente é um cargo de confiança que atua apenas no próprio projeto (o sistema não limita a quantidade de gerentes por projeto); por isso não há trava para a própria conta nem para conceder o que ele tem. Fica fora a conta de administrador. As permissões das funções e os ajustes gerais (sem projeto) continuam só do administrador. Cada ajuste é auditado com `porGerente`.
+- **Justificativa:** as permissões das funções e os ajustes globais valem fora do projeto; o ajuste do projeto fica contido nele, onde o gerente já tem todas as permissões. O gerente é de confiança e já tem todas as permissões no projeto, então travar a própria conta ou limitar o que ele concede só atrapalharia; a conta de administrador fica fora porque tem mais poder que ele.
+- **Alternativas consideradas:** liberar também as funções (rejeitada: afeta a instituição inteira); travas contra autoajuste, outro gerente e concessão do que ele não tem (propostas inicialmente e retiradas a pedido: o gerente é um cargo de confiança).
+- **Consequências:** o ajuste do projeto é aplicado por último na resolução e vence um GRANT/DENY global do administrador sobre aquele membro, naquele projeto. O gerente também pode retirar (DENY) permissões de membros comuns. A API/MCP não expõe esse ajuste; só a tela.
+- **Referências:** `app/actions/permissoes.ts`, `components/projetos/ProjetoStakeholdersClient.tsx`, `components/permissoes/PermissoesUsuario.tsx`, `docs/matriz-acessos.md`, `__tests__/unit/app/actions/permissoes.test.ts`.
+- **Revisar quando:** o administrador precisar travar permissões que o gerente não pode sobrescrever.

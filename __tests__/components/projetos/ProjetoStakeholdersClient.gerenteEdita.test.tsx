@@ -48,7 +48,7 @@ function renderComo(userRole: 'admin' | 'gerente', pessoas: StakeholderUnificado
 beforeEach(() => vi.clearAllMocks())
 
 describe('gerente edita os dados da equipe (pedido 22/11, item 2.2)', () => {
-  it('libera nome, contato, observações, remuneração e horas; e-mail de login e cargos seguem só do admin', async () => {
+  it('libera nome, contato, observações, remuneração e horas; cargos também; e-mail de login e papel de gerente seguem só do admin', async () => {
     vi.mocked(updateProjetoMemberAction).mockResolvedValue({ success: true })
     renderComo('gerente', [membro()])
     fireEvent.click(screen.getByRole('button', { name: 'Editar Aluno Silva' }))
@@ -57,6 +57,7 @@ describe('gerente edita os dados da equipe (pedido 22/11, item 2.2)', () => {
     expect(nome).toBeEnabled()
     expect(screen.getByPlaceholderText('Anotações internas…')).toBeEnabled()
     expect(screen.getByPlaceholderText('contato@empresa.com.br')).toBeDisabled()
+    expect(screen.getByLabelText('Cargos / Funções')).toBeEnabled()
     expect(screen.getByLabelText('Remuneração mensal')).toBeEnabled()
     expect(screen.getByLabelText('Horas por dia')).toBeEnabled()
     fireEvent.change(screen.getByLabelText('Remuneração mensal'), { target: { value: '240000' } })
@@ -68,7 +69,7 @@ describe('gerente edita os dados da equipe (pedido 22/11, item 2.2)', () => {
     const dados = vi.mocked(updateProjetoMemberAction).mock.calls[0][2]
     expect(dados.name).toBe('Aluno Souza')
     expect(dados.email).toBeUndefined()
-    expect(dados.cargos).toBeUndefined()
+    expect(dados.cargos).toEqual([])
     expect(dados.isGerente).toBeUndefined()
     expect(dados.remuneracao).toBe(2400)
     expect(dados.horasDiarias).toBe(8)

@@ -46,8 +46,9 @@ export async function authorizeApi(s: SessaoAuthz, method: string, path: string,
     if (!target) { if (method !== 'POST' || s.role !== 'admin') deny(); return { allowed: true } }
     if (child === 'roles' && !read && s.role !== 'admin') deny()
     if (child === 'members' && !read && s.role !== 'admin') {
-      // Cargos e o papel de gerente alimentam o resolvedor: a gestão de equipe não pode concedê-los.
-      if (['role','roles','cargos','projectRole','isGerente'].some(k => k in body)) deny()
+      // O papel de gerente e o papel do sistema alimentam o resolvedor: a gestão de equipe não pode
+      // concedê-los. Cargos/funções o gerente atribui (valem só neste projeto; "Gerente de Projeto" é filtrado).
+      if (['role','roles','projectRole','isGerente'].some(k => k in body)) deny()
     }
     await require(target, read ? 'projeto:ver' : child === 'members' ? 'projeto:equipe' : 'projeto:editar')
     if (!read && 'departamentos' in body) await require(target, 'cadastros:gerenciar')

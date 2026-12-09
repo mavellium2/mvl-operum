@@ -13,6 +13,8 @@ overrides:
   follow-redirects: "1.16.2"
   vite: "8.3.3"
   shell-quote: ">=1.11.0"
+  # GHSA-2756-j7rr-9464 (Zip Slip no unzipper, via exceljs): corrigido na 0.12.4.
+  unzipper: ">=0.12.4"
   esbuild: ">=0.28.1"
   hono: ">=4.12.34"
   "@hono/node-server": ">=2.0.10"

@@ -1207,7 +1207,7 @@ export default function ProjetoStakeholdersClient({
       const dadosProjeto = {
         remuneracao: parseBRLFloat(formState.remuneracao) ?? undefined,
         horasDiarias: parseHoras(formState.horasDiarias).valor ?? undefined,
-        cargos: isAdmin ? formState.cargos : undefined,
+        cargos: formState.cargos,
         departamento: formState.departamento,
         isGerente: isAdmin ? formState.isGerente : undefined,
       }
@@ -1402,7 +1402,7 @@ export default function ProjetoStakeholdersClient({
         notes: formState.notes || undefined,
         remuneracao: parseBRLFloat(formState.remuneracao) ?? undefined,
         horasDiarias: parseHoras(formState.horasDiarias).valor ?? undefined,
-        cargos: isAdmin ? formState.cargos : undefined,
+        cargos: formState.cargos,
         departamento: formState.departamento,
         isGerente: isAdmin ? formState.isGerente : undefined,
       })
@@ -1434,7 +1434,7 @@ export default function ProjetoStakeholdersClient({
                 cidade: formState.address.cidade || null,
                 estado: formState.address.estado || null,
                 notes: formState.notes || null,
-                cargos: isAdmin ? formState.cargos : undefined,
+                cargos: formState.cargos,
                 departamento: formState.departamento,
                 isGerente: isAdmin ? formState.isGerente : undefined,
                 remuneracao: parseBRLFloat(formState.remuneracao) ?? x.remuneracao,
@@ -1450,9 +1450,11 @@ export default function ProjetoStakeholdersClient({
 
   // Admin edita tudo. O gerente (projeto:equipe) edita o cadastro da equipe e dos externos
   // deste projeto, com remuneração e horas, menos a conta de um administrador. E-mail de
-  // login, cargos e papel de gerente continuam só do administrador (o servidor também barra).
+  // login e papel de gerente continuam só do administrador (o servidor também barra).
   const podeEditarCampos = isAdmin || (canManage && !(selected?.tipo === 'interno' && selected.userRole === 'admin'))
   const horasCheck = parseHoras(formState.horasDiarias)
+  // Admin ajusta qualquer membro; o gerente, os membros ativos que não são admin (o servidor confere).
+  const podeEditarPermissoes = isAdmin || (canManage && !!selected && selected.userRole !== 'admin')
 
   const col3Title = isCreating && addMode === 'interno'
     ? 'Novo Membro da Equipe'
@@ -1662,7 +1664,7 @@ export default function ProjetoStakeholdersClient({
 
           <div className="stk-painel-corpo">
 
-            {isAdmin && selected?.tipo === 'interno' && selected.userId && !isCreating && (
+            {podeEditarPermissoes && selected?.tipo === 'interno' && selected.userId && !isCreating && (
               <details className="stk-config mt-4 !block">
                 <summary className="cursor-pointer text-sm font-medium" style={{ color: 'var(--arq-sel)' }}>Permissões neste projeto</summary>
                 <div className="pt-3"><PermissoesUsuario key={`${selected.userId}:${projetoId}`} userId={selected.userId} projectId={projetoId} /></div>
@@ -1803,7 +1805,7 @@ export default function ProjetoStakeholdersClient({
                     ariaLabel="Cargos / Funções"
                     separar={separarFuncoes}
                     chave={funcaoKey}
-                    disabled={!isAdmin}
+                    disabled={!podeEditarCampos}
                   />
                 </div>
 
@@ -2018,7 +2020,7 @@ export default function ProjetoStakeholdersClient({
             )}
             {podeEditarCampos && !isAdmin && (
               <p className="stk-nota stk-nota--info">
-                Como gerente, você edita os dados cadastrais, a remuneração e as horas. E-mail de login, cargos e gerência ficam com o administrador.
+                Como gerente, você edita os dados cadastrais, os cargos, a remuneração e as horas. E-mail de login e o papel de gerente ficam com o administrador.
               </p>
             )}
 
