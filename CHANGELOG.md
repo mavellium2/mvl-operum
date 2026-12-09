@@ -7,6 +7,15 @@ As versões até 1.6.0 foram reconstruídas retroativamente a partir do históri
 1.0.0 marca a entrada em produção na arquitetura de microsserviços, e cada marco de
 funcionalidade depois disso é uma versão MINOR.
 
+## [1.76.0] — 2026-12-09
+
+- **Permissões pelo gerente:** o gerente passa a ajustar (permitir, negar ou voltar a herdar) as permissões dos membros ativos do projeto dele, na seção "Permissões neste projeto" da tela de Stakeholders. Vale só para o projeto dele e não alcança contas de administradores; as permissões das funções e os ajustes gerais continuam só do administrador. Cada ajuste é auditado com a marca "por gerente".
+
+## [1.75.0] — 2026-12-09
+
+- **Stakeholders, cargos pelo gerente:** o gerente do projeto passa a alterar os cargos (funções) dos membros da equipe e dos externos do projeto, antes só do administrador. O papel de gerente e o e-mail de login continuam só do administrador; "Gerente de Projeto" não é atribuído por aqui. O gateway da API também aceita `cargos` de quem tem gestão de equipe.
+- **Painel de cadastro de membro/stakeholder:** o formulário aberto pelo "+" em Partes Interessadas (e pelo seletor de membro dos documentos) não fica mais espremido; o card cresce até a altura da janela, só os campos rolam e o rodapé com Salvar segue visível.
+
 ## [1.74.0] — 2026-12-04
 
 - **Stakeholders, remuneração pelo gerente:** o gerente do projeto passa a alterar a remuneração mensal e as horas por dia da equipe ativa (inclusive as próprias) e dos externos do projeto. E-mail de login, cargos, papel de gerente e a conta de um administrador continuam só com o administrador. Cada mudança de valor fica na auditoria, com o antes e o depois.

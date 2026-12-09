@@ -132,6 +132,11 @@ describe('escritas e destinos persistidos', () => {
     await expect(authorizeApi(session, 'POST', '/projects/project-A/members', { userId: 'user-A', role: 'Gerente' })).rejects.toThrow()
     await expect(authorizeApi(session, 'POST', '/projects/project-A/roles', { roleId: 'role-A' })).rejects.toThrow()
   })
+  it('o gerente (projeto:equipe) atribui cargos ao membro, mas não o papel de gerente', async () => {
+    granted.add('projeto:equipe')
+    await expect(authorizeApi(session, 'POST', '/projects/project-A/members', { userId: 'user-A', cargos: ['Tech Lead'] })).resolves.toMatchObject({ allowed: true })
+    await expect(authorizeApi(session, 'POST', '/projects/project-A/members', { userId: 'user-A', isGerente: true })).rejects.toThrow()
+  })
   it('maiúsculas no caminho não contornam a regra de papéis (Express roteia sem diferenciar)', async () => {
     granted.add('projeto:equipe')
     granted.add('projeto:editar')

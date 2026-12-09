@@ -92,3 +92,9 @@ body[data-operum-period='night'] .arq { --stk-vermelho: #ff6961; --stk-ambar: #f
 .stk-nota--info { color: var(--arq-suave); background: color-mix(in srgb, var(--arq-suave) 10%, transparent); }
 .stk-nota--aviso { color: var(--stk-ambar); background: color-mix(in srgb, var(--stk-ambar) 12%, transparent); }
 .stk-nota--erro { color: var(--stk-vermelho); background: color-mix(in srgb, var(--stk-vermelho) 10%, transparent); }
+
+/* Painel flutuante (documento Partes Interessadas): o card não tem altura definida, então o
+   corpo com base 0 colapsava e o formulário ficava espremido. O card passa a crescer pelo
+   conteúdo, limitado à altura da janela, e só o corpo rola (o rodapé com Salvar fica visível). */
+.detail-panel--floating .stk-painel { flex: 0 1 auto; max-height: calc(100dvh - 24px); }
+.detail-panel--floating .stk-painel .stk-painel-corpo { flex: 1 1 auto; }

@@ -11,8 +11,7 @@ import { revalidatePath } from 'next/cache'
 import { projectsApi } from '@/lib/api-client'
 import prisma from '@/lib/prisma'
 import { ehFuncaoDeGerente, separarFuncoes } from '@/lib/funcoes'
-import { definirFuncoesDoMembro, FUNCOES_ORDENADAS, nomesDasFuncoes } from '@/services/funcoesDaPessoa'
-import { funcaoKey } from '@/lib/utils/normalize'
+import { definirFuncoesDoMembro, FUNCOES_ORDENADAS } from '@/services/funcoesDaPessoa'
 import { setProjectManagerRole, removeProjectRole, isProjectManager } from '@/services/projectRoleService'
 import { notificarPendenciasDoMembroInativo } from '@/services/membroInativo'
 import { getTree } from '@/services/wbsService'
@@ -486,10 +485,7 @@ export async function updateProjetoMemberAction(
       data = contato.data
     }
     if (!isAdmin) {
-      const atuais = nomesDasFuncoes(member.funcoes).map(funcaoKey)
-      if (data.cargos !== undefined && separarFuncoes(data.cargos).map(funcaoKey).join('|') !== atuais.join('|')) throw new Error('Só o administrador atribui cargos')
       if (data.isGerente !== undefined && data.isGerente !== Boolean(await prisma.userProjectRole.findFirst({ where: { userId, projectId: projetoId, deletedAt: null, role: { is: { nameKey: 'gerente', scope: 'PROJETO' } } } }))) throw new Error('Só o administrador atribui o papel de gerente')
-      delete data.cargos
       delete data.isGerente
     }
 
