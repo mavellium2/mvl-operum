@@ -10,6 +10,7 @@ funcionalidade depois disso é uma versão MINOR.
 ## [1.76.0] — 2026-12-09
 
 - **Permissões pelo gerente:** o gerente passa a ajustar (permitir, negar ou voltar a herdar) as permissões dos membros ativos do projeto dele, na seção "Permissões neste projeto" da tela de Stakeholders. Vale só para o projeto dele e não alcança contas de administradores; as permissões das funções e os ajustes gerais continuam só do administrador. Cada ajuste é auditado com a marca "por gerente".
+- **Segurança:** `unzipper` (usado pelo `exceljs`) atualizado para a 0.12.5, que corrige uma falha de gravação arbitrária de arquivos em zip (GHSA-2756-j7rr-9464, severidade alta).
 
 ## [1.75.0] — 2026-12-09
 
