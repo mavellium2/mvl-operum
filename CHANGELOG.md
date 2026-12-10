@@ -7,6 +7,11 @@ As versões até 1.6.0 foram reconstruídas retroativamente a partir do históri
 1.0.0 marca a entrada em produção na arquitetura de microsserviços, e cada marco de
 funcionalidade depois disso é uma versão MINOR.
 
+## [1.76.1] — 2026-12-10
+
+- **Termo de Abertura que não abria:** com certos textos longos, a página caía com "This page couldn't load". A divisão do texto entre as folhas alternava entre dois pontos de corte sem parar. Agora o corte converge e há um limite de passadas. A correção vale para todos os documentos em folha.
+- **Erro contido no documento:** se um documento falhar ao ser desenhado, aparece um aviso no lugar dele, com "Tentar novamente", e o menu continua utilizável.
+
 ## [1.76.0] — 2026-12-09
 
 - **Permissões pelo gerente:** o gerente passa a ajustar (permitir, negar ou voltar a herdar) as permissões dos membros ativos do projeto dele, na seção "Permissões neste projeto" da tela de Stakeholders. Vale só para o projeto dele e não alcança contas de administradores; as permissões das funções e os ajustes gerais continuam só do administrador. Cada ajuste é auditado com a marca "por gerente".

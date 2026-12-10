@@ -179,6 +179,13 @@ function textoDividivel(bloco: ReactElement): boolean {
   return filhos.length === 1 && filhos[0].type === CampoTexto && (filhos[0].props as { preencher?: boolean }).preencher !== false
 }
 
+/**
+ * Passadas de medida aceitas para o mesmo conteúdo. O normal é estabilizar em
+ * 2 ou 3; o limite fica bem abaixo das 50 atualizações em que o React derruba a
+ * página ("Maximum update depth exceeded").
+ */
+export const MAX_PASSADAS = 12
+
 const FolhasPaginadas = forwardRef<HTMLDivElement, Required<Pick<FolhaProps, 'paisagem' | 'margemMm' | 'numerar'>> & FolhaProps>(function FolhasPaginadas(
   { children, paisagem, style, margemMm, rodape, numerar, paginaInicial = 1, onPaginas, ...rest }, ref,
 ) {
@@ -190,7 +197,9 @@ const FolhasPaginadas = forwardRef<HTMLDivElement, Required<Pick<FolhaProps, 'pa
   const raiz = useRef<HTMLDivElement | null>(null)
   const [paginas, setPaginas] = useState<Pedaco[][]>(() => [blocos.map((_, i) => ({ i, tipo: 'inteiro' as const }))])
   const cursor = useRef<{ id: string; pos: number } | null>(null)
-  const [, setVersaoMedida] = useState(0)
+  const [versaoMedida, setVersaoMedida] = useState(0)
+  // Vale enquanto o conteúdo e as fontes/imagens forem os mesmos (as passadas da própria paginação).
+  const medida = useRef<{ conteudo: ReactNode; versao: number; passadas: number; sobras: Map<number, number> } | null>(null)
   const ctx = useMemo<PaginacaoCtx>(() => ({ medindo: false, marcarCursor: (id, pos) => { cursor.current = { id, pos } } }), [])
   const definirRef = (el: HTMLDivElement | null) => {
     raiz.current = el
@@ -222,13 +231,16 @@ const FolhasPaginadas = forwardRef<HTMLDivElement, Required<Pick<FolhaProps, 'pa
   })
 
   // Sem dependências de propósito: o conteúdo muda a cada digitação, então mede depois de todo render.
-  // Não entra em laço: só atualiza quando a distribuição em folhas muda de fato.
+  // Não entra em laço: só atualiza quando a distribuição muda, a sobra de cada texto só cresce
+  // (um corte não volta ao anterior) e há um limite de passadas por conteúdo.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useLayoutEffect(() => {
     const el = raiz.current
     if (!el) return
-    const novas = paginar(el, blocos, paginas)
-    if (JSON.stringify(novas) !== JSON.stringify(paginas)) { setPaginas(novas); return }
+    let m = medida.current
+    if (!m || m.conteudo !== children || m.versao !== versaoMedida) m = medida.current = { conteudo: children, versao: versaoMedida, passadas: 0, sobras: new Map() }
+    const novas = paginar(el, blocos, paginas, m.sobras)
+    if (m.passadas < MAX_PASSADAS && JSON.stringify(novas) !== JSON.stringify(paginas)) { m.passadas++; setPaginas(novas); return }
     // Layout estável: devolve o cursor ao pedaço certo do texto (pode ter mudado de folha).
     const c = cursor.current
     if (c) { cursor.current = null; focarFragmento(c.id, c.pos) }
@@ -288,11 +300,11 @@ const espelhosCriados: HTMLElement[] = []
  * cópia escondida do documento). Os tamanhos de um bloco não dependem da folha
  * em que ele está, então a distribuição converge em uma ou duas passadas.
  */
-function paginar(raiz: HTMLElement, blocos: ReactElement[], atual: Pedaco[][]): Pedaco[][] {
-  try { return distribuir(raiz, blocos, atual) } finally { espelhosCriados.splice(0).forEach(e => e.remove()) }
+function paginar(raiz: HTMLElement, blocos: ReactElement[], atual: Pedaco[][], sobras: Map<number, number>): Pedaco[][] {
+  try { return distribuir(raiz, blocos, atual, sobras) } finally { espelhosCriados.splice(0).forEach(e => e.remove()) }
 }
 
-function distribuir(raiz: HTMLElement, blocos: ReactElement[], atual: Pedaco[][]): Pedaco[][] {
+function distribuir(raiz: HTMLElement, blocos: ReactElement[], atual: Pedaco[][], sobras: Map<number, number>): Pedaco[][] {
   const cap = (raiz.querySelector('[data-sonda="util"]') as HTMLElement | null)?.offsetHeight ?? 0
   const gap = (raiz.querySelector('[data-sonda="gap"]') as HTMLElement | null)?.offsetHeight ?? 0
   // Sem layout (ex.: testes em jsdom): uma folha só, com tudo.
@@ -343,8 +355,9 @@ function distribuir(raiz: HTMLElement, blocos: ReactElement[], atual: Pedaco[][]
       return
     }
 
-    const medidasTexto = textoDividivel(bloco) ? medirTexto(pecas, bloco) : null
+    const medidasTexto = textoDividivel(bloco) ? medirTexto(pecas, bloco, sobras.get(i) ?? 0) : null
     if (medidasTexto) {
+      sobras.set(i, medidasTexto.sobra)
       const { titulo, sobra, minimo, medir, valor } = medidasTexto
       const linhaMin = medir('x')
       let pos = 0, primeiro = true
@@ -433,7 +446,7 @@ function medirLinhas(pecas: HTMLElement[]) {
 }
 
 /** Medidas de uma seção de texto: título, sobra da caixa, altura mínima e um medidor de texto na largura do campo. */
-function medirTexto(pecas: HTMLElement[], bloco: ReactElement) {
+function medirTexto(pecas: HTMLElement[], bloco: ReactElement, sobraAnterior: number) {
   const primeira = secaoDa(pecas[0])
   if (!primeira) return null
   const tituloAcima = primeira.querySelector<HTMLElement>(':scope > [data-secao-titulo]')?.offsetHeight ?? 0
@@ -466,7 +479,8 @@ function medirTexto(pecas: HTMLElement[], bloco: ReactElement) {
   const alturaMinima = (bloco.props as { alturaMinima?: string }).alturaMinima ?? '22mm'
   const minimo = sondaAltura(primeira, alturaMinima)
   // Espaço da caixa além do texto (padding do campo e bordas), calibrado pelos pedaços na tela.
-  let sobra = 0
+  // Parte da sobra já medida: se ela caísse quando o corte muda, o corte voltaria e a paginação não pararia.
+  let sobra = sobraAnterior
   pecas.forEach((peca, n) => {
     const t = secaoDa(peca)?.querySelector<HTMLElement>('textarea, [data-texto-campo]')
     if (!t) return

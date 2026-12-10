@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
+import ErroDocumento from './ErroDocumento'
 import { useSearchParams } from 'next/navigation'
 import DocumentoStakeholders, { type CadastroStakeholders } from '@/components/projetos/DocumentoStakeholders'
 import HistoricoDocumento from './HistoricoDocumento'
@@ -82,27 +83,30 @@ export default function DocumentacaoLayout({ projetoId, atas, riscos = [], avali
     <ProjectAppearance enabled isolated>
     <div data-testid="doc-layout" className="documentacao-theme flex flex-col lg:flex-row flex-1 h-full overflow-hidden">
       <div data-testid="doc-content" className="documentacao-content flex-1 min-w-0 overflow-y-auto">
-        {activeDoc === 'capa' ? (
-          <CapaDocumento key={publication} />
-        ) : activeDoc === 'atas' ? (
-          <DocumentoAtas projetoId={projetoId} atas={atas} gerente={gerente} />
-        ) : activeDoc === 'charter' ? (
-          <ProjectCharterWrapper key={publication} membros={membros} />
-        ) : activeDoc === 'escopo' ? (
-          <DeclaracaoEscopo key={publication} membros={membros} />
-        ) : activeDoc === 'riscos' ? (
-          <DocumentoRiscos key={`${publication}-${searchParams.get('risco') ?? ''}`} projetoId={projetoId} riscos={riscos} membros={membros} />
-        ) : activeDoc === 'licoes' ? (
-          <LicoesAprendidas key={publication} membros={membros} />
-        ) : activeDoc === 'canvas' ? (
-          <CanvasDocumento key={publication} membros={membros} />
-        ) : activeDoc === 'avaliacao-rh' ? (
-          <AvaliacaoRhDocumento key={`${publication}-${searchParams.get('integrante') ?? ''}-${searchParams.get('rodada') ?? ''}`} projetoId={projetoId} membros={membros} avaliacoes={avaliacoesRh} rodadas={rodadasRh} titulos={titulosRh} permitido={podeAvaliarRh} />
-        ) : activeDoc === 'eap' ? (
-          <EapDocument key={publication} membros={membros} />
-        ) : (
-          <DocumentoStakeholders key={publication} membros={membros} cadastro={cadastroStakeholders} />
-        )}
+        {/* A chave zera o erro ao trocar de documento. */}
+        <ErroDocumento key={activeDoc}>
+          {activeDoc === 'capa' ? (
+            <CapaDocumento key={publication} />
+          ) : activeDoc === 'atas' ? (
+            <DocumentoAtas projetoId={projetoId} atas={atas} gerente={gerente} />
+          ) : activeDoc === 'charter' ? (
+            <ProjectCharterWrapper key={publication} membros={membros} />
+          ) : activeDoc === 'escopo' ? (
+            <DeclaracaoEscopo key={publication} membros={membros} />
+          ) : activeDoc === 'riscos' ? (
+            <DocumentoRiscos key={`${publication}-${searchParams.get('risco') ?? ''}`} projetoId={projetoId} riscos={riscos} membros={membros} />
+          ) : activeDoc === 'licoes' ? (
+            <LicoesAprendidas key={publication} membros={membros} />
+          ) : activeDoc === 'canvas' ? (
+            <CanvasDocumento key={publication} membros={membros} />
+          ) : activeDoc === 'avaliacao-rh' ? (
+            <AvaliacaoRhDocumento key={`${publication}-${searchParams.get('integrante') ?? ''}-${searchParams.get('rodada') ?? ''}`} projetoId={projetoId} membros={membros} avaliacoes={avaliacoesRh} rodadas={rodadasRh} titulos={titulosRh} permitido={podeAvaliarRh} />
+          ) : activeDoc === 'eap' ? (
+            <EapDocument key={publication} membros={membros} />
+          ) : (
+            <DocumentoStakeholders key={publication} membros={membros} cadastro={cadastroStakeholders} />
+          )}
+        </ErroDocumento>
       </div>
       <Drawer isOpen={!!revisando} onClose={() => setRevisando(null)} title="Propostas e registro do documento" width="w-[480px]">
         {revisando && <HistoricoDocumento key={`${activeDoc}-${revisando.resourceId}`} projetoId={projetoId} type={tipo} resourceId={revisando.resourceId} embutido />}
