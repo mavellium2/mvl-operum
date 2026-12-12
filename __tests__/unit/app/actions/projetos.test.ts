@@ -54,7 +54,6 @@ import {
   getProjetoAction,
   updateProjetoAction,
   deleteProjetoAction,
-  verificarExclusaoProjetoAction,
   updateProjetoMemberAction,
   retryMacroFasesSyncAction,
 } from '@/app/actions/projetos'
@@ -190,32 +189,17 @@ describe('Projeto Actions', () => {
       )
     })
 
-    it('bloqueia e explica quando o projeto tem dependências', async () => {
+    it('exclui mesmo com sprints, cards e membros: não há travas por dependências', async () => {
       vi.mocked(verifySession).mockResolvedValue(mockSession)
-      vi.mocked(prisma.sprint.count).mockResolvedValueOnce(2)
-      vi.mocked(prisma.card.count).mockResolvedValueOnce(1)
+      vi.mocked(projectsApi.delete).mockResolvedValue(undefined)
+      vi.mocked(prisma.projectDraft.deleteMany).mockResolvedValue({ count: 0 } as never)
+      vi.mocked(prisma.sprint.count).mockResolvedValue(2)
+      vi.mocked(prisma.card.count).mockResolvedValue(5)
+      vi.mocked(prisma.userProject.count).mockResolvedValue(3)
 
-      const result = await deleteProjetoAction('p1')
-
-      expect(result).toMatchObject({ error: 'O projeto ainda tem 2 sprints e 1 card. Exclua, mova ou desvincule esses itens antes de excluir o projeto.' })
-      expect(projectsApi.delete).not.toHaveBeenCalled()
-      expect(prisma.projectDraft.deleteMany).not.toHaveBeenCalled()
-    })
-
-    it('outros membros ativos contam como dependência; o próprio usuário não', async () => {
-      vi.mocked(verifySession).mockResolvedValue(mockSession)
-      vi.mocked(prisma.userProject.count).mockResolvedValueOnce(1)
-
-      const result = await verificarExclusaoProjetoAction('p1')
-
-      expect(result).toMatchObject({ podeExcluir: false, dependencias: [{ tipo: 'membros', quantidade: 1 }] })
-      expect(prisma.userProject.count).toHaveBeenCalledWith({ where: expect.objectContaining({ projectId: 'p1', active: true, userId: { not: 'u1' } }) })
-    })
-
-    it('a verificação escopa as contagens ao tenant', async () => {
-      vi.mocked(verifySession).mockResolvedValue(mockSession)
-      expect(await verificarExclusaoProjetoAction('p1')).toEqual({ podeExcluir: true })
-      expect(prisma.card.count).toHaveBeenCalledWith({ where: expect.objectContaining({ projectId: 'p1', deletedAt: null, project: { id: 'p1', tenantId: 't1' } }) })
+      expect(await deleteProjetoAction('p1')).toEqual({ success: true })
+      expect(projectsApi.delete).toHaveBeenCalledWith('p1')
+      expect(prisma.sprint.count).not.toHaveBeenCalled()
     })
 
     it('should return error on delete failure', async () => {
