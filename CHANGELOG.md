@@ -7,6 +7,12 @@ As versões até 1.6.0 foram reconstruídas retroativamente a partir do históri
 1.0.0 marca a entrada em produção na arquitetura de microsserviços, e cada marco de
 funcionalidade depois disso é uma versão MINOR.
 
+## [1.77.0] — 2026-12-11
+
+- **Exportar e importar projetos entre instituições:** nova tela **Exportar e importar** (menu Plataforma, só para o operador da plataforma). Escolha a instituição de origem, marque um ou mais projetos e baixe um pacote `.zip` com tudo que depende deles: equipe e contas, funções e departamentos, partes interessadas, sprints, cards (responsáveis, tags, comentários, tempo, movimentações e anexos), documentos com todas as versões, atas, riscos, EAP, planilha de custos com histórico, mapas mentais (versões, comentários e conversa), arquivos do projeto, logos e assinaturas. Senhas, MFA, tokens e chaves de IA nunca saem.
+- **Importação com análise antes de gravar:** na outra instituição, **Analisar pacote** mostra o que será criado e o que será reaproveitado; **Importar** grava tudo numa única transação. Nada é sobrescrito: projeto com nome repetido vira "Nome (importado)". Pessoas casam pelo e-mail; quem não existir recebe uma conta nova como membro, com senha provisória que ninguém conhece e troca obrigatória, e entra por "Esqueci a senha". Funções, departamentos e modelo de EAP faltantes são criados. Cards e sprints excluídos não vão no pacote.
+- **Dependência nova:** `fflate` (zip em fluxo, sem manter o pacote inteiro na memória). Limite de 1 GB por pacote (`PACOTE_PROJETO_MAX_MB`). Sem migrations.
+
 ## [1.76.1] — 2026-12-10
 
 - **Termo de Abertura que não abria:** com certos textos longos, a página caía com "This page couldn't load". A divisão do texto entre as folhas alternava entre dois pontos de corte sem parar. Agora o corte converge e há um limite de passadas. A correção vale para todos os documentos em folha.

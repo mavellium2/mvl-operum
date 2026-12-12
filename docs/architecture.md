@@ -573,6 +573,8 @@ Além das rotas acima (via gateway), o Next.js expõe rotas próprias para `Form
 | GET/PUT/POST | `/api/projects/:projetoId/eap` | Geração/edição do documento EAP |
 | GET/POST | `/api/projects/:projetoId/macro-fases` · PATCH/DELETE `/:faseId` | Macro-fases |
 | GET | `/api/projetos/:projetoId/planilha-custos/export` | Exportar planilha de custos |
+| GET | `/api/admin/pacotes-projeto/exportar?tenantId=&projetos=` | Baixa o pacote `.zip` dos projetos (`verificar=1` só resume). Só operador da plataforma; fora do `proxy.ts`, com autenticação própria (ADR-131) |
+| POST | `/api/admin/pacotes-projeto/importar?tenantId=&modo=analisar\|importar` | Corpo `application/zip`. `analisar` devolve o relatório; `importar` grava numa transação. Só operador da plataforma (ADR-131) |
 | POST | `/api/projetos/:projetoId/mapas-mentais/:mapaId/chat` | Responde uma pergunta sobre o mapa em streaming, sem alterá-lo; exige `documentos:editar` |
 | POST | `/api/projetos/:projetoId/mapas-mentais` | Gera um mapa mental com a IA configurada e devolve o texto em streaming (NDJSON: `inicio`, `texto`, `fim`/`erro`); exige `documentos:editar` |
 | POST | `/api/projetos/:projetoId/mapas-mentais/:mapaId/ramo` | Expande, resume ou regenera um ramo do mapa com a IA, em streaming (NDJSON); não grava; exige `documentos:editar` |
@@ -592,6 +594,12 @@ CRUD completo de usuários (criar, editar, ativar/desativar), incluindo dados po
 
 ### `/admin/tenants`
 Gerenciamento de workspaces (multi-tenant): listar tenants, entrar em um, trocar tenant ativo, provisionar-se como admin de um novo.
+
+### `/admin/transferencia`
+Exportar e importar projetos entre instituições (só operador da plataforma, ADR-131). A exportação escolhe a instituição e os projetos; o download é o `.zip` gerado em fluxo. A importação envia o `.zip`, mostra o relatório (projetos, pessoas novas e reaproveitadas, funções e departamentos novos, arquivos) e só então grava.
+
+### Pacote de projeto (`services/pacoteProjeto/`, ADR-131)
+`operum-pacote/v1` = `dados.json` (linhas de ~40 tabelas do projeto com ids de origem + catálogos) e `arquivos/NNNNN` (objetos do MinIO citados em qualquer texto ou em `ArquivoProjeto.chave`). `tabelas.ts` é a lista única, na ordem de inserção, com as chaves estrangeiras de cada tabela. A importação: (1) casa pessoas por e-mail, funções por `nameKey`+escopo, departamentos e modelos de EAP por nome, tags por nome+dono e contatos por conta ou e-mail; (2) gera ids novos; (3) grava os arquivos no MinIO sob chaves com os ids novos (chave sem id vai para `importados/<projeto>/`); (4) grava o banco numa transação, reescrevendo ids e URLs em JSON; se falhar, apaga o que subiu. Anexos de cards ficam no schema `files` e são lidos/gravados por SQL. Não leva senha, MFA, tokens, chaves de IA, rascunhos, notificações nem auditoria.
 
 ### `/admin/cadastros`
 Cadastro de departamentos e funções globais reutilizáveis pelos projetos (`ProjetoDepartamento`/`ProjetoFuncao` — legado, direto no Prisma do monolito).
