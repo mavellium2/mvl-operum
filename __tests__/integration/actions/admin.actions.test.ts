@@ -155,6 +155,15 @@ describe('excluirUsuarioAction', () => {
     expect(db.user.delete).not.toHaveBeenCalled()
   })
 
+  it('só conta vínculos com projetos que existem: projeto excluído não impede', async () => {
+    mockVerify.mockResolvedValue(ADMIN_SESSION)
+    db.user.findFirst.mockResolvedValue({ id: 'u2', platformOperator: false })
+    await excluirUsuarioAction('u2')
+    expect(db.userProject.count).toHaveBeenCalledWith({ where: { userId: 'u2', project: { deletedAt: null } } })
+    expect(db.documentVersion.count).toHaveBeenCalledWith({ where: expect.objectContaining({ project: { deletedAt: null } }) })
+    expect(db.cardResponsible.count).toHaveBeenCalledWith({ where: { userId: 'u2', card: { OR: [{ projectId: null }, { project: { deletedAt: null } }] } } })
+  })
+
   it('sem nenhum vínculo exclui e registra na auditoria', async () => {
     mockVerify.mockResolvedValue(ADMIN_SESSION)
     db.user.findFirst.mockResolvedValue({ id: 'u2', platformOperator: false })

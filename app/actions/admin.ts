@@ -202,26 +202,34 @@ export async function toggleUserActiveAction(userId: string, active: boolean, mo
   }
 }
 
-/** O que impede excluir uma conta: qualquer vínculo com projetos, tarefas ou documentos. */
+/**
+ * O que impede excluir uma conta: vínculo com projetos, tarefas ou documentos que ainda existem.
+ * Projetos excluídos não contam: para todos os efeitos eles já não existem, e os registros da
+ * conta dentro deles saem junto com ela (exclusão em cascata do banco).
+ */
 async function vinculosDoUsuario(tenantId: string, userId: string) {
+  const projetoVivo = { project: { deletedAt: null } }
+  const dentroDeProjetoVivo = { OR: [{ projectId: null }, projetoVivo] }
+  const cardVivo = { card: dentroDeProjetoVivo }
+  const ataViva = { ata: { project: { deletedAt: null } } }
   const [projetos, papeis, responsavel, horas, comentarios, movimentos, sprints, etiquetas, versoes, atas, presencas, acoesAta, externo, versoesProjeto, versoesPlanilha, rascunhosProjeto, operacoes] = await Promise.all([
-    prisma.userProject.count({ where: { userId } }),
-    prisma.userProjectRole.count({ where: { userId } }),
-    prisma.cardResponsible.count({ where: { userId } }),
-    prisma.timeEntry.count({ where: { userId } }),
-    prisma.comment.count({ where: { userId } }),
-    prisma.cardMovement.count({ where: { userId } }),
-    prisma.sprint.count({ where: { createdBy: userId } }),
+    prisma.userProject.count({ where: { userId, ...projetoVivo } }),
+    prisma.userProjectRole.count({ where: { userId, ...projetoVivo } }),
+    prisma.cardResponsible.count({ where: { userId, ...cardVivo } }),
+    prisma.timeEntry.count({ where: { userId, ...cardVivo } }),
+    prisma.comment.count({ where: { userId, ...cardVivo } }),
+    prisma.cardMovement.count({ where: { userId, ...cardVivo } }),
+    prisma.sprint.count({ where: { createdBy: userId, ...dentroDeProjetoVivo } }),
     prisma.tag.count({ where: { userId } }),
-    prisma.documentVersion.count({ where: { OR: [{ authorId: userId }, { approvedById: userId }] } }),
-    prisma.ata.count({ where: { OR: [{ elaboradoPorUserId: userId }, { aprovadoPorUserId: userId }] } }),
-    prisma.ataPresente.count({ where: { userId } }),
-    prisma.ataAcao.count({ where: { responsavelUserId: userId } }),
-    prisma.projectStakeholder.count({ where: { stakeholder: { userId, tenantId } } }),
-    prisma.projetoVersao.count({ where: { autorId: userId } }),
-    prisma.planilhaVersao.count({ where: { autorId: userId } }),
-    prisma.projectDraft.count({ where: { authorId: userId } }),
-    prisma.projetoOperacao.count({ where: { userId } }),
+    prisma.documentVersion.count({ where: { OR: [{ authorId: userId }, { approvedById: userId }], ...projetoVivo } }),
+    prisma.ata.count({ where: { OR: [{ elaboradoPorUserId: userId }, { aprovadoPorUserId: userId }], ...projetoVivo } }),
+    prisma.ataPresente.count({ where: { userId, ...ataViva } }),
+    prisma.ataAcao.count({ where: { responsavelUserId: userId, ...ataViva } }),
+    prisma.projectStakeholder.count({ where: { stakeholder: { userId, tenantId }, ...projetoVivo } }),
+    prisma.projetoVersao.count({ where: { autorId: userId, ...projetoVivo } }),
+    prisma.planilhaVersao.count({ where: { autorId: userId, ...projetoVivo } }),
+    prisma.projectDraft.count({ where: { authorId: userId, OR: [{ projectId: null }, projetoVivo] } }),
+    prisma.projetoOperacao.count({ where: { userId, ...projetoVivo } }),
   ])
   const itens = [
     [projetos, 'projeto(s)'], [papeis, 'papel(éis) em projeto'], [responsavel, 'card(s) como responsável'], [horas, 'lançamento(s) de horas'],
