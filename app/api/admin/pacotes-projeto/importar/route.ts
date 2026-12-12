@@ -11,7 +11,6 @@ import { analisarPacote, importarPacote } from '@/services/pacoteProjeto/importa
 import { lerDadosDoZip, leitorDeArquivosDoZip } from '@/services/pacoteProjeto/zipLeitor'
 
 export const dynamic = 'force-dynamic'
-export const maxDuration = 900
 
 /**
  * POST ?tenantId=<destino>&modo=analisar|importar, corpo = o .zip (application/zip).

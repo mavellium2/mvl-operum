@@ -3,7 +3,6 @@ import { montarPacote, nomeDoArquivoExportado, streamDoPacote } from '@/services
 import { registrarAcao } from '@/services/auditoriaService'
 
 export const dynamic = 'force-dynamic'
-export const maxDuration = 600
 
 /** GET ?tenantId=<instituição>&projetos=<id>,<id>: baixa o pacote (.zip); com `verificar=1`, só resume o que iria. */
 export async function GET(request: Request) {

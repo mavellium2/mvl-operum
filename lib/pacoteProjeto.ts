@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto'
+import { randomInt } from 'node:crypto'
 
 /**
  * Pacote de projetos: um .zip com `dados.json` (todas as linhas do projeto e suas
@@ -79,9 +79,9 @@ const ALFABETO = 'abcdefghijklmnopqrstuvwxyz0123456789'
 
 /** Id no mesmo formato do `cuid()` do Prisma (c + 24 caracteres). */
 export function novoId(): string {
-  const bytes = randomBytes(24)
   let id = 'c'
-  for (const b of bytes) id += ALFABETO[b % ALFABETO.length]
+  // randomInt sorteia sem viés (um byte % 36 favoreceria os primeiros caracteres).
+  for (let i = 0; i < 24; i++) id += ALFABETO[randomInt(ALFABETO.length)]
   return id
 }
 
