@@ -7,6 +7,11 @@ As versões até 1.6.0 foram reconstruídas retroativamente a partir do históri
 1.0.0 marca a entrada em produção na arquitetura de microsserviços, e cada marco de
 funcionalidade depois disso é uma versão MINOR.
 
+## [1.77.1] — 2026-12-18
+
+- **Importar projetos:** o pacote deixa de ser recusado com "caminho de arquivo inválido" quando há arquivos fora das pastas previstas (por exemplo, assinaturas) ou com barra dupla no caminho. Se um caminho for mesmo inválido, a mensagem diz qual é.
+- **Segurança:** `vite` atualizado para 8.3.7 (alerta crítico GHSA-p4f5-76q4-ffq7, no servidor de desenvolvimento).
+
 ## [1.77.0] — 2026-12-11
 
 - **Exportar e importar projetos entre instituições:** nova tela **Exportar e importar** (menu Plataforma, só para o operador da plataforma). Escolha a instituição de origem, marque um ou mais projetos e baixe um pacote `.zip` com tudo que depende deles: equipe e contas, funções e departamentos, partes interessadas, sprints, cards (responsáveis, tags, comentários, tempo, movimentações e anexos), documentos com todas as versões, atas, riscos, EAP, planilha de custos com histórico, mapas mentais (versões, comentários e conversa), arquivos do projeto, logos e assinaturas. Senhas, MFA, tokens e chaves de IA nunca saem.
