@@ -11,7 +11,7 @@ overrides:
   effect: '>=3.22.1 <4.0.0'
   zod: '>=4.6.6 <5.0.0'
   follow-redirects: 1.16.2
-  vite: 8.3.3
+  vite: 8.3.7
   proxy-addr: '>=2.0.8'
   source-map-js: '>=1.2.2'
   hono: '>=4.12.25'
