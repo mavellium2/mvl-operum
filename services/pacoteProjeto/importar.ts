@@ -14,7 +14,6 @@ import { ROTULOS_TABELAS, TABELAS, TABELA_ANEXOS, type TabelaSpec } from './tabe
 
 /** Colunas Json do schema: `null` precisa virar `Prisma.DbNull` na gravação. */
 const COLUNAS_JSON = new Set(['avaliacaoRhTitulos', 'conteudo', 'alteracoes', 'payload', 'changes', 'style', 'properties', 'nodes', 'arvore', 'fontes', 'opcoes', 'reactions'])
-const PREFIXOS_CHAVE = /^(uploads|avatars|logos|projetos|importados)\//
 
 export interface RelatorioImportacao {
   origem: string
@@ -152,12 +151,14 @@ async function resolver(pacote: PacoteProjetos, tenantId: string): Promise<Resol
   for (const a of pacote.arquivos) {
     if (a.ausente) { ausentes++; continue }
     if (a.donos.every(d => d.startsWith('usuario:') && existentesIds.has(d.slice('usuario:'.length)))) continue
-    let chave = chaveNova(a.chave, ids)
-    // Sem nenhum id do pacote no caminho, a chave poderia pisar num objeto do destino: isola numa pasta nova.
-    if (chave === a.chave) chave = `importados/${primeiroProjeto}/${chave}`
-    if (!PREFIXOS_CHAVE.test(chave) || chave.split('/').some(p => p === '..' || p === '.' || p === '')) {
-      throw new ErroPacote('Pacote com caminho de arquivo inválido.')
+    // Segmentos vazios (barra dupla) são descartados; "." e ".." nunca são aceitos.
+    const segmentos = chaveNova(a.chave, ids).split('/').filter(Boolean)
+    if (segmentos.length === 0 || segmentos.some(seg => seg === '.' || seg === '..')) {
+      throw new ErroPacote(`Pacote com caminho de arquivo inválido: ${a.chave}`)
     }
+    let chave = segmentos.join('/')
+    // Sem nenhum id do pacote no caminho, a chave poderia pisar num objeto do destino: isola numa pasta nova.
+    if (chave === a.chave.split('/').filter(Boolean).join('/')) chave = `importados/${primeiroProjeto}/${chave}`
     arquivos.set(a.ref, { arquivo: a, chave })
     urls.set(`${pacote.origem.prefixoStorage}${a.chave}`, `${destinoPrefixo}${chave}`)
   }
