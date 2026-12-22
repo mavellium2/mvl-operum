@@ -22,7 +22,7 @@ overrides:
   fast-uri: ">=4.1.4 <5.0.0"
   js-yaml: ">=4.3.0"
   deepmerge-ts: ">=8.0.0"
-  mysql2: ">=3.22.0"
+  mysql2: ">=3.25.0"
   # GHSA-qhr7-859c-m2p7 (DoS em chaves aninhadas): correção dentro de cada major.
   "brace-expansion@<1.1.20": ">=1.1.20 <2.0.0"
   "brace-expansion@>=2.0.0 <2.1.6": ">=2.1.6 <3.0.0"
