@@ -5,13 +5,13 @@ import { provedorDoCatalogo } from './catalogo'
 import type { ConfigIa } from './tipos'
 
 /**
- * Configuração de IA usada por um tenant (SDD mapa-mental-ia, seção 3.3; ADR-118), em ordem:
+ * Configuração de IA usada por um projeto (SDD mapa-mental-ia, seção 3.3; ADR-118, ADR-133), em ordem:
  * 1. a conexão pedida (ex.: a escolhida no Mapa mental), se ativa e válida;
- * 2. as conexões ativas da instituição, na ordem de uso (Administração → Inteligência artificial);
+ * 2. as conexões ativas do projeto, na ordem de uso (menu Inteligência artificial do projeto);
  * 3. a do servidor (variáveis IA_*).
  * Se uma falhar antes de responder, quem chama passa para a próxima (`gerarComReserva`).
  */
-export type OrigemConfigIa = 'instituicao' | 'servidor'
+export type OrigemConfigIa = 'projeto' | 'servidor'
 
 export interface RegistroTenantIa {
   id?: string
@@ -99,25 +99,25 @@ export interface OpcoesResolver {
   /** Conexão escolhida pelo usuário; vai primeiro, antes da ordem de uso. */
   conexaoId?: string | null
   env?: NodeJS.ProcessEnv
-  /** Conexões ativas da instituição (injetável nos testes). */
-  carregar?: (tenantId: string) => Promise<RegistroTenantIa[]>
+  /** Conexões ativas do projeto (injetável nos testes). */
+  carregar?: (projectId: string) => Promise<RegistroTenantIa[]>
 }
 
-const carregarConexoes = (tenantId: string) => prisma.iaConexao.findMany({ where: { tenantId, ativo: true }, orderBy: [{ ordem: 'asc' }, { createdAt: 'asc' }] })
+const carregarConexoes = (projectId: string) => prisma.iaConexao.findMany({ where: { projectId, ativo: true }, orderBy: [{ ordem: 'asc' }, { createdAt: 'asc' }] })
 
 /**
  * Todas as configurações utilizáveis, na ordem em que devem ser tentadas: a escolhida, as
  * conexões que funcionam (ordem de uso), o padrão do servidor e, por último, as que falharam
  * (só como último recurso: a falha pode ter sido passageira).
  */
-export async function resolverCandidatosIa(tenantId: string, opcoes: OpcoesResolver = {}): Promise<CandidatoIa[]> {
+export async function resolverCandidatosIa(projectId: string, opcoes: OpcoesResolver = {}): Promise<CandidatoIa[]> {
   const env = opcoes.env ?? process.env
-  const conexoes = await (opcoes.carregar ?? carregarConexoes)(tenantId).catch(() => [] as RegistroTenantIa[])
+  const conexoes = await (opcoes.carregar ?? carregarConexoes)(projectId).catch(() => [] as RegistroTenantIa[])
   const ordenadas = ordemEfetiva(conexoes)
   const escolhida = opcoes.conexaoId ? ordenadas.filter(c => c.id === opcoes.conexaoId && !falhou(c)) : []
   const montar = (c: RegistroTenantIa): CandidatoIa | null => {
     const config = configDoRegistro(c, env)
-    return config ? { config, origem: 'instituicao', conexaoId: c.id, nome: c.nome } : null
+    return config ? { config, origem: 'projeto', conexaoId: c.id, nome: c.nome } : null
   }
   const saudaveis = [...escolhida, ...ordenadas.filter(c => !falhou(c) && !escolhida.includes(c))].map(montar).filter((c): c is CandidatoIa => !!c)
   const quebradas = ordenadas.filter(falhou).map(montar).filter((c): c is CandidatoIa => !!c)
@@ -125,10 +125,10 @@ export async function resolverCandidatosIa(tenantId: string, opcoes: OpcoesResol
   return [...saudaveis, ...(doServidor ? [{ config: doServidor, origem: 'servidor' as const }] : []), ...quebradas]
 }
 
-export async function resolverConfigIaComOrigem(tenantId: string, opcoes: OpcoesResolver = {}): Promise<CandidatoIa | null> {
-  return (await resolverCandidatosIa(tenantId, opcoes))[0] ?? null
+export async function resolverConfigIaComOrigem(projectId: string, opcoes: OpcoesResolver = {}): Promise<CandidatoIa | null> {
+  return (await resolverCandidatosIa(projectId, opcoes))[0] ?? null
 }
 
-export async function resolverConfigIa(tenantId: string, opcoes: OpcoesResolver = {}): Promise<ConfigIa | null> {
-  return (await resolverConfigIaComOrigem(tenantId, opcoes))?.config ?? null
+export async function resolverConfigIa(projectId: string, opcoes: OpcoesResolver = {}): Promise<ConfigIa | null> {
+  return (await resolverConfigIaComOrigem(projectId, opcoes))?.config ?? null
 }

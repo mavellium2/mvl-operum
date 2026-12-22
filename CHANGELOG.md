@@ -13,7 +13,8 @@ funcionalidade depois disso é uma versão MINOR.
 - **Partes interessadas, Telefone/Celular:** a coluna mudou de nome e a digitação deixou de embaralhar o número ("14…" virava "41…", "98…" virava "89…"). O cursor agora acompanha a máscara, no começo, no meio e no fim do número. Isso resolve também o erro "Telefone inválido" ao gravar, que vinha do número digitado fora de ordem.
 - **Redefinir a senha de quem está na equipe:** administrador e gerente do projeto ganham **Redefinir senha** no painel de cada pessoa (membro interno ou externo com login), sem depender do e-mail dela. Há gerador de senha e cópia; por padrão a pessoa precisa criar uma nova no próximo acesso. A troca encerra as sessões e revoga os tokens da conta, e fica na auditoria (sem a senha). O gerente não redefine a senha de administrador, do operador da plataforma nem a própria; externo sem login precisa antes de um login.
 - **IA, passo a passo da chave:** ao escolher o provedor (Anthropic, OpenAI, Gemini, Groq, OpenRouter, DeepSeek, Mistral, compatível com OpenAI, Ollama e LM Studio), um bloco **Como gerar a chave de API** mostra os passos, o link da página do provedor e os avisos de custo e de segurança.
-- Sem migrations e sem dependências novas.
+- **IA por projeto:** a configuração de Inteligência artificial passou da instituição para cada projeto. O menu **Inteligência artificial** fica dentro do projeto (administrador e gerente configuram) e vale só para ele: conexões, ordem de uso, testes e chaves próprios; o padrão do servidor continua como último recurso. O item saiu da Administração e o endereço antigo leva aos projetos. **Atenção:** a migration apaga as conexões de IA cadastradas até agora na instituição (por decisão do usuário), então cada projeto precisa conectar o seu provedor.
+- Uma migration (`ia_conexoes_por_projeto`); sem dependências novas.
 
 ## [1.77.1] — 2026-12-18
 

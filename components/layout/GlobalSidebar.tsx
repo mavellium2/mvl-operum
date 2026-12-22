@@ -4,7 +4,7 @@ import { Fragment } from 'react'
 import { useSidebarSession } from '@/hooks/useSidebarSession'
 import SidebarNavLink from './SidebarNavLink'
 import { usePathname } from 'next/navigation'
-import { LayoutDashboard, FolderKanban, Paperclip, Users, Building2, Briefcase, Landmark, Info, Settings, Sparkles, ArrowLeftRight } from 'lucide-react'
+import { LayoutDashboard, FolderKanban, Paperclip, Users, Building2, Briefcase, Landmark, Info, Settings, ArrowLeftRight } from 'lucide-react'
 import SidebarLayout from '@/components/layout/SidebarLayout'
 
 const NAV_ITEMS = [
@@ -22,7 +22,6 @@ const ADMIN_ITEMS = [
   { href: '/arquivos', label: 'Arquivos', Icon: Paperclip },
   { href: '/admin/cadastros/departamentos', label: 'Departamentos', Icon: Building2 },
   { href: '/admin/cadastros/funcoes', label: 'Funções', Icon: Briefcase },
-  { href: '/admin/inteligencia-artificial', label: 'Inteligência artificial', Icon: Sparkles },
   { href: '/admin/tenants', label: 'Instituições da plataforma', Icon: Landmark },
   { href: '/admin/transferencia', label: 'Exportar e importar', Icon: ArrowLeftRight },
   { href: '/configuracoes', label: 'Configurações', Icon: Settings },
@@ -71,7 +70,7 @@ export default function GlobalSidebar() {
 
   const groups = [
     { label: 'Trabalho', items: nav.filter(item => ['/dashboard', '/admin/dashboard', '/projetos', '/arquivos'].includes(item.href)) },
-    { label: 'Administração', items: nav.filter(item => ['/admin/users', '/admin/cadastros/departamentos', '/admin/cadastros/funcoes', '/admin/inteligencia-artificial'].includes(item.href)) },
+    { label: 'Administração', items: nav.filter(item => ['/admin/users', '/admin/cadastros/departamentos', '/admin/cadastros/funcoes'].includes(item.href)) },
     { label: 'Plataforma', items: nav.filter(item => ['/admin/tenants', '/admin/transferencia'].includes(item.href)) },
   ]
   return <SidebarLayout title={title} searchPlaceholder={search.placeholder} searchContext={search.context} contextId={search.contextId} logoHref={role === 'admin' ? '/admin/dashboard' : '/'}>

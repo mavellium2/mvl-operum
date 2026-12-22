@@ -23,12 +23,17 @@ describe('resolverConfigIa (servidor)', () => {
   })
 })
 
-describe('resolverConfigIa (instituição)', () => {
+describe('resolverConfigIa (projeto)', () => {
   const servidor = env({ IA_PROVEDOR: 'anthropic', IA_MODELO: 'claude', IA_API_KEY: 'k' })
-  it('a configuração da instituição vale antes da do servidor, com a chave decifrada', async () => {
+  it('a configuração do projeto vale antes da do servidor, com a chave decifrada', async () => {
     expect(await resolverConfigIaComOrigem('t', { env: servidor, carregar: async () => [registro({})] })).toEqual({
-      origem: 'instituicao', conexaoId: 'c1', nome: 'Gemini', config: { provedor: 'gemini', modelo: 'gemini-2.5-pro', apiKey: 'g-key', baseUrl: undefined, maxTokens: undefined },
+      origem: 'projeto', conexaoId: 'c1', nome: 'Gemini', config: { provedor: 'gemini', modelo: 'gemini-2.5-pro', apiKey: 'g-key', baseUrl: undefined, maxTokens: undefined },
     })
+  })
+  it('carrega só as conexões do projeto pedido (a instituição não entra mais)', async () => {
+    const carregar = vi.fn(async () => [registro({})])
+    await resolverCandidatosIa('projeto-9', { env: servidor, carregar })
+    expect(carregar).toHaveBeenCalledWith('projeto-9')
   })
   it('inativa, com chave ilegível ou URL não liberada: volta ao servidor', async () => {
     expect((await resolverConfigIaComOrigem('t', { env: servidor, carregar: async () => [registro({ ativo: false })] }))?.origem).toBe('servidor')
@@ -43,7 +48,7 @@ describe('resolverConfigIa (instituição)', () => {
     expect(validarUrlPropria('ftp://ia.exemplo.com', liberado)).toMatch(/https:\/\//)
     expect(validarUrlPropria('https://user:pw@ia.exemplo.com', liberado)).toMatch(/usuário ou senha/)
     const r = await resolverConfigIaComOrigem('t', { env: liberado, carregar: async () => [registro({ provedor: 'ollama', apiKeyCifrada: null, baseUrl: 'http://ollama.interno:11434/v1', modelo: 'qwen2.5:7b' })] })
-    expect(r).toMatchObject({ origem: 'instituicao', config: { provedor: 'ollama', modelo: 'qwen2.5:7b', apiKey: undefined, baseUrl: 'http://ollama.interno:11434/v1', maxTokens: undefined } })
+    expect(r).toMatchObject({ origem: 'projeto', config: { provedor: 'ollama', modelo: 'qwen2.5:7b', apiKey: undefined, baseUrl: 'http://ollama.interno:11434/v1', maxTokens: undefined } })
   })
 })
 

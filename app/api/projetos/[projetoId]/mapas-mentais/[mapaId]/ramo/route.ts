@@ -25,7 +25,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ pro
   const sessao = await verifySession()
   const dados = corpo.safeParse(await request.json().catch(() => null))
   if (!dados.success) return NextResponse.json({ error: 'Pedido inválido.' }, { status: 400 })
-  return responderComIa(request, sessao.tenantId, async () => {
+  return responderComIa(request, projetoId, async () => {
     const { mapaInteiro: _mapaInteiro, conexaoId, ...pedidoIa } = await prepararAcaoRamo(sessao, projetoId, mapaId, dados.data)
     return { conexaoId, pedidoIa }
   })

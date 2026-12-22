@@ -43,8 +43,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ pro
   const dados = corpo.safeParse(await request.json().catch(() => null))
   if (!dados.success) return NextResponse.json({ error: 'Pedido inválido.' }, { status: 400 })
 
-  const candidatos = await resolverCandidatosIa(sessao.tenantId, { conexaoId: dados.data.conexaoId || null })
-  if (!candidatos.length) return NextResponse.json({ error: 'A IA não está configurada. Peça ao administrador para conectar um provedor em Administração → Inteligência artificial.' }, { status: 503 })
+  const candidatos = await resolverCandidatosIa(projetoId, { conexaoId: dados.data.conexaoId || null })
+  if (!candidatos.length) return NextResponse.json({ error: 'A IA não está configurada. Peça ao administrador ou ao gerente do projeto para conectar um provedor no menu Inteligência artificial do projeto.' }, { status: 503 })
   const config = candidatos[0].config
 
   let preparo: Awaited<ReturnType<typeof iniciarGeracao>>

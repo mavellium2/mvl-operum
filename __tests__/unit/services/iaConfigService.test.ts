@@ -9,13 +9,17 @@ const db = vi.hoisted(() => {
   }
 })
 const auditoria = vi.hoisted(() => ({ registrarAcao: vi.fn() }))
+// Administrador e gerente passam; quem não edita o projeto (role 'member' aqui) é barrado.
+const acesso = vi.hoisted(() => ({ requireProjectPermission: vi.fn() }))
+vi.mock('@/services/projectAccess', () => acesso)
 vi.mock('server-only', () => ({}))
 vi.mock('@/lib/prisma', () => ({ default: db }))
 vi.mock('@/services/auditoriaService', () => auditoria)
+import { SemPermissaoError } from '@/services/authz'
 import { excluirConexaoIa, listarModelosIa, obterConfigIa, registrarFalhaConexao, reordenarIa, salvarConexaoIa, testarConexaoSalvaIa, testarEntradaIa } from '@/services/iaConfigService'
 import { cifrar, decifrar } from '@/lib/ia/cifra'
 
-const admin = { userId: 'u', tenantId: 't', role: 'admin' }
+const admin = { userId: 'u', tenantId: 't', role: 'admin', projectId: 'p1' }
 const membro = { ...admin, role: 'member' }
 const conexao = (c: Record<string, unknown> = {}) => ({
   id: 'c1', tenantId: 't', nome: 'Claude', provedor: 'anthropic', modelo: 'claude-sonnet-5-5', apiKeyCifrada: cifrar('antiga-1111'),
@@ -25,6 +29,7 @@ const conexao = (c: Record<string, unknown> = {}) => ({
 
 beforeEach(() => {
   vi.clearAllMocks()
+  acesso.requireProjectPermission.mockImplementation(async (sessao: { role: string }) => { if (sessao.role === 'member') throw new SemPermissaoError('projeto:editar') })
   vi.stubEnv('SESSION_SECRET', 'z'.repeat(40))
   vi.stubEnv('IA_PROVEDOR', '')
   db.iaConexao.findMany.mockResolvedValue([])
@@ -35,8 +40,8 @@ beforeEach(() => {
   db.user.findMany.mockResolvedValue([{ id: 'u', name: 'Ana' }])
 })
 
-describe('conexões de IA da instituição', () => {
-  it('só o administrador lê e altera', async () => {
+describe('conexões de IA do projeto', () => {
+  it('só quem edita o projeto (admin e gerente) lê e altera', async () => {
     await expect(obterConfigIa(membro)).rejects.toMatchObject({ status: 403 })
     await expect(salvarConexaoIa(membro, { provedor: 'gemini', modelo: 'm', apiKey: 'k' })).rejects.toMatchObject({ status: 403 })
     await expect(reordenarIa(membro, ['c1'])).rejects.toMatchObject({ status: 403 })
@@ -44,10 +49,18 @@ describe('conexões de IA da instituição', () => {
     await expect(testarEntradaIa(membro, { provedor: 'gemini', modelo: 'm' })).rejects.toMatchObject({ status: 403 })
   })
 
+  it('lê, ordena e cria só no escopo do projeto', async () => {
+    await obterConfigIa(admin)
+    expect(db.iaConexao.findMany.mock.calls[0][0].where).toMatchObject({ tenantId: 't', projectId: 'p1' })
+    await salvarConexaoIa(admin, { provedor: 'groq', modelo: 'llama', apiKey: 'k' })
+    expect(db.iaConexao.aggregate.mock.calls[0][0].where).toEqual({ projectId: 'p1' })
+    expect(acesso.requireProjectPermission).toHaveBeenCalledWith(admin, 'p1', 'projeto:editar')
+  })
+
   it('a primeira conexão entra na posição 0; a chave é cifrada e a auditoria não a leva', async () => {
     await salvarConexaoIa(admin, { provedor: 'gemini', modelo: 'gemini-2.5-pro', apiKey: ' g-chave-9876 ' })
     const { data } = db.iaConexao.create.mock.calls[0][0]
-    expect(data).toMatchObject({ tenantId: 't', nome: 'Google Gemini · gemini-2.5-pro', provedor: 'gemini', ativo: true, ordem: 0 })
+    expect(data).toMatchObject({ tenantId: 't', projectId: 'p1', nome: 'Google Gemini · gemini-2.5-pro', provedor: 'gemini', ativo: true, ordem: 0 })
     expect(decifrar(data.apiKeyCifrada)).toBe('g-chave-9876')
     const auditado = JSON.stringify(auditoria.registrarAcao.mock.calls[0][0])
     expect(auditado).toContain('IA_CONEXAO_CRIAR')
@@ -119,10 +132,10 @@ describe('conexões de IA da instituição', () => {
   it('modelos para o Mapa mental: utilizáveis na ordem (a 1ª é a padrão); servidor só sem conexões', async () => {
     vi.stubEnv('IA_PROVEDOR', 'fake')
     db.iaConexao.findMany.mockResolvedValue([conexao(), conexao({ id: 'x', provedor: 'xpto' }), conexao({ id: 'c2', nome: 'Haiku', ordem: 1 })])
-    const modelos = await listarModelosIa('t')
+    const modelos = await listarModelosIa('p1')
     expect(modelos.map(m => [m.id, m.nome, m.padrao])).toEqual([['c1', 'Claude', true], ['c2', 'Haiku', false]])
     db.iaConexao.findMany.mockResolvedValue([])
-    expect((await listarModelosIa('t')).map(m => [m.id, m.nome])).toEqual([['', 'Padrão do servidor']])
+    expect((await listarModelosIa('p1')).map(m => [m.id, m.nome])).toEqual([['', 'Padrão do servidor']])
     expect(JSON.stringify(modelos)).not.toContain('apiKey')
   })
 })
@@ -165,7 +178,7 @@ describe('chave restrita e falhas', () => {
 
   it('modelos do Mapa mental: a conexão que falhou vai para o fim e não é a padrão', async () => {
     db.iaConexao.findMany.mockResolvedValue([conexao({ ultimoTesteOk: false }), conexao({ id: 'c2', nome: 'Haiku', ordem: 1, ultimoTesteOk: true })])
-    expect((await listarModelosIa('t')).map(m => [m.id, m.padrao])).toEqual([['c2', true], ['c1', false]])
+    expect((await listarModelosIa('p1')).map(m => [m.id, m.padrao])).toEqual([['c2', true], ['c1', false]])
   })
 })
 

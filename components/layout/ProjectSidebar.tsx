@@ -51,11 +51,13 @@ export default function ProjectSidebar({ projetoId, projectName, canManageMember
           { href: `/projetos/${projetoId}/stakeholders`, label: 'Stakeholders', Icon: UsersRound },
         ]
       : []),
-    ...(permissions.has('projeto:editar') ? [{ href: `/projetos/${projetoId}/configuracoes`, label: 'Editar projeto', Icon: Settings2 }] : []),
+    ...(permissions.has('projeto:editar') ? [
+      { href: `/projetos/${projetoId}/configuracoes`, label: 'Editar projeto', Icon: Settings2 },
+      { href: `/projetos/${projetoId}/inteligencia-artificial`, label: 'Inteligência artificial', Icon: Sparkles },
+    ] : []),
     ...(canManageGlobalCatalogs ? [
       { href: '/admin/cadastros/departamentos', label: 'Departamentos', Icon: Building2 },
       { href: '/admin/cadastros/funcoes', label: 'Funções', Icon: Briefcase },
-      { href: '/admin/inteligencia-artificial', label: 'Inteligência artificial', Icon: Sparkles },
     ] : []),
   ].filter(item => {
     if (item.label === 'Sprints' || item.label === 'Dashboard') return permissions.has('quadro:ver')
