@@ -130,3 +130,13 @@
 .ia-conexao[data-falhou] { background: color-mix(in srgb, #ef4444 9%, var(--ap-surface, #fff)); box-shadow: inset 3px 0 0 #ef4444; }
 .ia-conexao[data-falhou] .ia-celula:not(.ia-celula--teste) { opacity: .8; }
 .ia-selo--falha { color: #991b1b; background: #fecaca; }
+
+/* Passo a passo da chave de API (GuiaChaveIa): discreto, só abre quando a pessoa pede. */
+.ia-guia { grid-column: 1 / -1; margin-top: 0.25rem; border: 1px solid color-mix(in srgb, currentColor 14%, transparent); border-radius: 0.75rem; padding: 0.5rem 0.75rem; font-size: 0.8125rem; }
+.ia-guia > summary { cursor: pointer; font-weight: 600; padding: 0.125rem 0; border-radius: 0.375rem; transition: opacity 0.15s ease; }
+.ia-guia > summary:hover { opacity: 0.8; }
+.ia-guia > summary:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+.ia-guia ol { margin: 0.5rem 0 0.5rem 1.25rem; list-style: decimal; display: grid; gap: 0.25rem; }
+.ia-guia-link { display: inline-flex; align-items: center; gap: 0.25rem; font-weight: 600; text-decoration: underline; text-underline-offset: 2px; }
+.ia-guia-aviso { margin-top: 0.5rem; opacity: 0.75; }
+@media (prefers-reduced-motion: reduce) { .ia-guia > summary { transition: none; } }

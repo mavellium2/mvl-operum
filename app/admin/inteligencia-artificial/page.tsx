@@ -1,20 +1,6 @@
-import type { Metadata } from 'next'
-import { verifySession } from '@/lib/dal'
-import ProjectAppearance from '@/components/aparencia/ProjectAppearance'
-import ConfigIaClient from '@/components/admin/ia/ConfigIaClient'
-import { obterConfigIa } from '@/services/iaConfigService'
-import { hostsPermitidos } from '@/lib/ia/config'
+import { redirect } from 'next/navigation'
 
-export const dynamic = 'force-dynamic'
-export const metadata: Metadata = { title: 'Inteligência artificial' }
-
-/** Administração → Inteligência artificial: provedor, modelo e chave de API da instituição (ADR-118). */
-export default async function InteligenciaArtificialPage() {
-  const sessao = await verifySession()
-  const config = await obterConfigIa(sessao)
-  return (
-    <ProjectAppearance enabled>
-      <ConfigIaClient inicial={config} hostsLiberados={hostsPermitidos()} />
-    </ProjectAppearance>
-  )
+/** A IA passou a ser configurada em cada projeto (ADR-133): o endereço antigo leva à lista de projetos. */
+export default function InteligenciaArtificialAntigaPage() {
+  redirect('/projetos')
 }

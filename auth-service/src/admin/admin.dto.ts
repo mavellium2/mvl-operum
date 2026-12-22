@@ -34,6 +34,8 @@ export const AdminUpdateUserSchema = z.object({
   name: texto(120).min(2).optional(),
   email: z.string().trim().email().max(254).optional(),
   password: senha.optional(),
+  /** Senha provisória definida por outra pessoa: a conta troca no próximo acesso. */
+  forcePasswordChange: z.boolean().optional(),
   cargo: texto(120).optional(),
   departamento: texto(120).optional(),
   hourlyRate: z.number().min(0).max(1_000_000).optional(),

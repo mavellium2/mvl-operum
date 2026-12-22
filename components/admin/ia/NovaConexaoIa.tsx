@@ -8,6 +8,7 @@ import { CATALOGO_PROVEDORES, provedorDoCatalogo } from '@/lib/ia/catalogo'
 import type { ConexaoIaVisao } from '@/services/iaConfigService'
 import MarcaProvedor from './MarcaProvedor'
 import CamposConexaoIa from './CamposConexaoIa'
+import GuiaChaveIa from './GuiaChaveIa'
 import type { DadosConexaoIa } from './utilIa'
 
 /**
@@ -57,6 +58,7 @@ export default function NovaConexaoIa({ conexoes, provedorInicial, ocupado, onCo
         {onCancelar && <GlassButton variant="ghost" className="glass-button--small" onClick={onCancelar} disabled={ocupado}>Cancelar</GlassButton>}
         <GlassButton type="submit" variant="primary" className="glass-button--small" disabled={!completa || ocupado}>{ocupado ? 'Testando…' : 'Conectar'}</GlassButton>
       </div>
+      {p && <GuiaChaveIa provedor={provedor} />}
     </form>
   )
 }

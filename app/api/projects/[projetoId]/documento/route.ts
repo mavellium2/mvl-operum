@@ -118,7 +118,8 @@ export async function GET(
         // Mesma pessoa como externa (antes de uma troca): não pode entrar duplicada.
         ...(up.user.contato ? { cadastroAlternativos: [`externo:${up.user.contato.id}`] } : {}),
         nome: up.user.name,
-        empresaEquipe: up.department?.name ?? project.name,
+        // A coluna é a equipe do projeto: o departamento do membro (ex.: o curso) não entra.
+        empresaEquipe: project.name,
         // Exibição no documento: as funções do cadastro, uma após a outra.
         cargoCompetencia: nomesDasFuncoes(up.funcoes).join(', '),
         email: up.user.email ?? '',
@@ -133,7 +134,7 @@ export async function GET(
       cadastroId: `externo:${ps.stakeholder.id}`,
       ...(ps.stakeholder.userId ? { cadastroAlternativos: [`interno:${ps.stakeholder.userId}`] } : {}),
       nome: ps.stakeholder.name,
-      empresaEquipe: ps.stakeholder.company ?? '',
+      empresaEquipe: ps.stakeholder.company?.trim() || project.name,
       cargoCompetencia: ps.stakeholder.competence ?? '',
       email: ps.stakeholder.email ?? '',
       telefoneFax: ps.stakeholder.phone ?? '',
@@ -172,6 +173,13 @@ export async function GET(
     // Atualiza só a leitura de trabalho; os snapshots históricos não são regravados.
     const cadastro = [...membros, ...externos]
     const linhasSalvas = payload?.stakeholders ?? []
+    // Versões salvas antes da mudança trazem o departamento (ex.: "ADS") na coluna Empresa/Equipe:
+    // na leitura de trabalho ele vira o nome do projeto. Os snapshots históricos não são regravados.
+    const departamentoDoMembro = new Map<string, string | undefined>(userProjects.map(up => [`interno:${up.userId}`, up.department?.name]))
+    for (const linha of linhasSalvas) {
+      const antigo = linha.cadastroId ? departamentoDoMembro.get(linha.cadastroId) : undefined
+      if (antigo && linha.empresaEquipe === antigo) linha.empresaEquipe = project.name
+    }
     const atuais = acrescentarPartesDoCadastro(identificarPartesDoCadastro(linhasSalvas, cadastro), cadastro, payload?.cadastrosExcluidos)
     return NextResponse.json(payload
       ? { ...payload, header: { ...payload.header, nomeProjeto: header.nomeProjeto, gerenteProjeto: header.gerenteProjeto, logoUrl: header.logoUrl, categoria: header.categoria, signatureUrl: header.signatureUrl }, stakeholders: atuais, cadastroAtualizado: atuais.length > linhasSalvas.length }

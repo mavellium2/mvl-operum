@@ -200,6 +200,24 @@ describe('GET /api/projects/[projetoId]/documento', () => {
     expect(alpha).toMatchObject({ inativo: true, motivoInativo: 'Contrato encerrado' })
   })
 
+  it('Empresa/Equipe do membro é o nome do projeto, não o departamento (curso)', async () => {
+    const res = await GET(makeRequest('p1') as never, { params: Promise.resolve({ projetoId: 'p1' }) })
+    const data = await res.json() as { stakeholders: { nome: string; empresaEquipe: string }[] }
+    const ana = data.stakeholders.find(s => s.nome === 'Ana Lima')!
+    expect(ana.empresaEquipe).toBe(MOCK_PROJECT.name)
+    expect(ana.empresaEquipe).not.toBe('TI')
+  })
+
+  it('versão antiga que guardou o departamento na coluna passa a mostrar o projeto, sem regravar o histórico', async () => {
+    const up = MOCK_USER_PROJECTS[0]
+    vi.mocked(documentoVigente).mockResolvedValueOnce({
+      payload: { header: {}, stakeholders: [{ ref: '01', cadastroId: `interno:${up.userId}`, nome: 'Ana Lima', empresaEquipe: 'TI' }] },
+    } as never)
+    const res = await GET(makeRequest('p1') as never, { params: Promise.resolve({ projetoId: 'p1' }) })
+    const data = await res.json() as { stakeholders: { nome: string; empresaEquipe: string }[] }
+    expect(data.stakeholders.find(s => s.nome === 'Ana Lima')!.empresaEquipe).toBe(MOCK_PROJECT.name)
+  })
+
   it('versão vigente antiga (sem a marca) ganha o vermelho pelo nome do stakeholder inativo', async () => {
     mockPrisma.projectStakeholder.findMany.mockResolvedValue([
       { ...MOCK_PROJECT_STAKEHOLDERS[1], stakeholder: { ...MOCK_PROJECT_STAKEHOLDERS[1].stakeholder, isActive: false, inactiveReason: 'Saiu' } },

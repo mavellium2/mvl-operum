@@ -52,7 +52,7 @@ describe('Formulário de partes interessadas — layout do modelo 03_Form Stakeh
       'Nome do projeto:', 'Gerente do projeto:', 'Elaborado por:', 'Aprovado por:', 'Versão:', 'Assinatura:', 'Data de aprovação:',
     ])
     const cabecalho = [...container.querySelectorAll('table')[1].querySelectorAll('thead th')].map(th => th.textContent)
-    expect(cabecalho).toEqual(['Ref.', 'Nome', 'Empresa/Equipe', 'Cargo/Competência', 'e-mail', 'Telefone/Fax', 'Endereço', 'Observações'])
+    expect(cabecalho).toEqual(['Ref.', 'Nome', 'Empresa/Equipe', 'Cargo/Competência', 'e-mail', 'Telefone/Celular', 'Endereço', 'Observações'])
     expect(screen.getByText('(14) 99859-2681')).toBeInTheDocument()
     expect(screen.getByText('(14) 3471-4723')).toBeInTheDocument()
     expect(screen.queryByText(/03_Form Stakeholders/)).not.toBeInTheDocument()

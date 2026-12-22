@@ -12,10 +12,10 @@ import NovaConexaoIa from './NovaConexaoIa'
 import type { DadosConexaoIa } from './utilIa'
 
 /**
- * Administração → Inteligência artificial (ADR-118): a ordem de uso das conexões de IA.
+ * Projeto → Inteligência artificial (ADR-118, ADR-133): a ordem de uso das conexões de IA do projeto.
  * O Mapa mental usa a 1ª ativa; se ela falhar, a próxima; por último, o padrão do servidor.
  */
-export default function ConfigIaClient({ inicial, hostsLiberados }: { inicial: VisaoConfigIa; hostsLiberados: string[] }) {
+export default function ConfigIaClient({ projetoId, inicial, hostsLiberados }: { projetoId: string; inicial: VisaoConfigIa; hostsLiberados: string[] }) {
   const { toast } = useToast()
   const [visao, setVisao] = useState(inicial)
   const [ocupado, setOcupado] = useState<string | null>(null)
@@ -35,7 +35,7 @@ export default function ConfigIaClient({ inicial, hostsLiberados }: { inicial: V
 
   const conectar = async (chave: string, dados: DadosConexaoIa) => {
     setOcupado(chave)
-    const r = await conectarIaAction(dados)
+    const r = await conectarIaAction(projetoId, dados)
     setOcupado(null)
     if (!('config' in r)) { toast(r.error ?? 'Não foi possível conectar.', 'error'); return }
     setVisao(r.config)
@@ -47,7 +47,7 @@ export default function ConfigIaClient({ inicial, hostsLiberados }: { inicial: V
     // Otimista: a lista muda na hora; se o servidor recusar, volta.
     const anterior = visao
     setVisao(v => ({ ...v, conexoes: ids.map((id, ordem) => ({ ...v.conexoes.find(c => c.id === id)!, ordem })) }))
-    const r = await reordenarIaAction(ids)
+    const r = await reordenarIaAction(projetoId, ids)
     if (!('config' in r)) { setVisao(anterior); toast(r.error ?? 'Não foi possível reordenar.', 'error'); return }
     setVisao(r.config)
   }
@@ -68,7 +68,7 @@ export default function ConfigIaClient({ inicial, hostsLiberados }: { inicial: V
 
   const testar = async (c: ConexaoIaVisao) => {
     setOcupado(c.id)
-    const r = await testarConexaoSalvaIaAction(c.id)
+    const r = await testarConexaoSalvaIaAction(projetoId, c.id)
     setOcupado(null)
     if (!('visao' in r)) { toast(r.error ?? 'Erro ao testar.', 'error'); return }
     setVisao(r.visao)
@@ -80,7 +80,7 @@ export default function ConfigIaClient({ inicial, hostsLiberados }: { inicial: V
       <div className="ia-barra">
         <div className="min-w-0">
           <h1 className="ia-barra__titulo">Ordem de uso da IA</h1>
-          <p className="ia-barra__dica">O Mapa mental usa a 1ª conexão; se ela falhar, tenta a próxima. Arraste para mudar a ordem.</p>
+          <p className="ia-barra__dica">Vale só para este projeto: o Mapa mental usa a 1ª conexão; se ela falhar, tenta a próxima. Arraste para mudar a ordem.</p>
         </div>
       </div>
 
@@ -98,8 +98,8 @@ export default function ConfigIaClient({ inicial, hostsLiberados }: { inicial: V
                 onArrastar={setArrastado} onSoltar={soltarSobre} onMover={d => mover(c.id, d)}
                 onSalvar={dados => void conectar(c.id, dados)}
                 onTestar={() => void testar(c)}
-                onAtivo={async () => { setOcupado(c.id); aplicar(await salvarConexaoIaAction({ id: c.id, nome: c.nome, provedor: c.provedor, modelo: c.modelo, baseUrl: c.baseUrl ?? undefined, maxTokens: c.maxTokens, ativo: !c.ativo }), c.ativo ? 'Conexão desativada: sai da ordem de uso.' : 'Conexão ativada.'); setOcupado(null) }}
-                onExcluir={async () => { aplicar(await excluirConexaoIaAction(c.id), 'Conexão excluída.') }}
+                onAtivo={async () => { setOcupado(c.id); aplicar(await salvarConexaoIaAction(projetoId, { id: c.id, nome: c.nome, provedor: c.provedor, modelo: c.modelo, baseUrl: c.baseUrl ?? undefined, maxTokens: c.maxTokens, ativo: !c.ativo }), c.ativo ? 'Conexão desativada: sai da ordem de uso.' : 'Conexão ativada.'); setOcupado(null) }}
+                onExcluir={async () => { aplicar(await excluirConexaoIaAction(projetoId, c.id), 'Conexão excluída.') }}
               />
             ))}
           </ol>

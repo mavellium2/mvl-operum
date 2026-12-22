@@ -34,6 +34,20 @@ export function formatTelefone(raw: string | null | undefined): string {
   return mascaraBrasil(digitos)
 }
 
+/**
+ * Onde fica o cursor depois de a máscara reescrever o texto: logo após o mesmo número de dígitos
+ * (e do "+") que havia antes dele. Sem isso o cursor voltava para depois do "(" e "14" virava "41".
+ */
+export function posicaoAposFormatar(bruto: string, cursor: number, formatado: string): number {
+  const significativos = (bruto.slice(0, Math.max(0, cursor)).match(/[\d+]/g) ?? []).length
+  if (significativos === 0) return 0
+  let vistos = 0
+  for (let i = 0; i < formatado.length; i++) {
+    if (/[\d+]/.test(formatado[i]) && ++vistos === significativos) return i + 1
+  }
+  return formatado.length
+}
+
 function telefoneBrasilValido(digitos: string): boolean {
   if (!/^[1-9]{2}/.test(digitos)) return false
   if (digitos.length === 11) return digitos[2] === '9'

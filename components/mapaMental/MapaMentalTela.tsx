@@ -281,7 +281,7 @@ export default function MapaMentalTela({ projetoId, fontes, mapasIniciais, podeG
             {botaoFoco}
           </div>
           {!provedor ? (
-            <div className="grid flex-1 place-items-center"><EmptyState heading="A IA não está configurada" subtext="Peça ao administrador da instituição para conectar um provedor (Claude, OpenAI, Gemini, Ollama…) em Administração → Inteligência artificial." /></div>
+            <div className="grid flex-1 place-items-center"><EmptyState heading="A IA não está configurada" subtext="Peça ao administrador ou ao gerente do projeto para conectar um provedor (Claude, OpenAI, Gemini, Ollama…) no menu Inteligência artificial do projeto." /></div>
           ) : !podeGerar ? (
             <div className="grid flex-1 place-items-center"><EmptyState heading="Sem permissão para gerar mapas" subtext="Gerar mapas mentais exige a permissão de editar documentos do projeto." /></div>
           ) : (

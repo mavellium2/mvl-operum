@@ -16,7 +16,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ pro
   const sessao = await verifySession()
   const dados = corpo.safeParse(await request.json().catch(() => null))
   if (!dados.success) return NextResponse.json({ error: 'Pergunta inválida.' }, { status: 400 })
-  return responderComIa(request, sessao.tenantId, async () => {
+  return responderComIa(request, projetoId, async () => {
     const { pergunta, conexaoId, pedidoIa } = await prepararPergunta(sessao, projetoId, mapaId, dados.data)
     return { conexaoId, pedidoIa, concluir: texto => registrarTroca(sessao, mapaId, pergunta, texto) }
   })

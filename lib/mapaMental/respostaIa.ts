@@ -16,15 +16,15 @@ export type EventoRamo = { t: 'texto'; v: string } | { t: 'aviso'; v: string } |
  */
 export async function responderComIa(
   request: Request,
-  tenantId: string,
+  projectId: string,
   preparar: () => Promise<{ conexaoId: string | null; pedidoIa: PedidoIa; concluir?: (texto: string) => Promise<void> }>,
 ): Promise<Response> {
   let candidatos: CandidatoIa[]
   let pedido: Awaited<ReturnType<typeof preparar>>
   try {
     pedido = await preparar()
-    candidatos = await resolverCandidatosIa(tenantId, { conexaoId: pedido.conexaoId })
-    if (!candidatos.length) return NextResponse.json({ error: 'A IA não está configurada. Peça ao administrador para conectar um provedor em Administração → Inteligência artificial.' }, { status: 503 })
+    candidatos = await resolverCandidatosIa(projectId, { conexaoId: pedido.conexaoId })
+    if (!candidatos.length) return NextResponse.json({ error: 'A IA não está configurada. Peça ao administrador ou ao gerente do projeto para conectar um provedor no menu Inteligência artificial do projeto.' }, { status: 503 })
   } catch (e) {
     if (e instanceof SemPermissaoError) return NextResponse.json({ error: e.message }, { status: 403 })
     if (e instanceof MapaMentalError) return NextResponse.json({ error: e.message }, { status: e.status })

@@ -59,6 +59,7 @@ import { parseHoras, formatHoras } from '@/lib/validation/horas'
 import { separarFuncoes } from '@/lib/funcoes'
 import { funcaoKey } from '@/lib/utils/normalize'
 import PasswordInput from '@/components/ui/PasswordInput'
+import RedefinirSenhaEquipe from '@/components/projetos/RedefinirSenhaEquipe'
 import SearchInput from '@/components/ui/SearchInput'
 import MultiCreatableSelect from '@/components/ui/MultiCreatableSelect'
 import GlassCard from '@/components/ui/GlassCard'
@@ -437,6 +438,8 @@ export default function ProjetoStakeholdersClient({
   /** Contato que está ganhando login para virar interno (criação de membro a partir dele). */
   const [contatoOrigem, setContatoOrigem] = useState<string | null>(null)
   /** Pessoa aguardando a confirmação de "Mudar para externo/interno". */
+  const contaDe = (p: StakeholderUnificado | null) => (p ? (p.tipo === 'interno' ? p.userId : p.contaId) ?? null : null)
+  const [redefinindoSenha, setRedefinindoSenha] = useState<StakeholderUnificado | null>(null)
   const [trocando, setTrocando] = useState<StakeholderUnificado | null>(null)
 
   /** Listas do cadastro vindas do servidor (depois de cada operação que mexe nas duas). */
@@ -1992,6 +1995,15 @@ export default function ProjetoStakeholdersClient({
               </div>
             )}
 
+            {selected && !isCreating && canManage && contaDe(selected) && (isAdmin || selected.userRole !== 'admin') && (
+              <div className="stk-config">
+                <p>Senha de acesso. Use quando a pessoa não consegue recuperar a conta (e-mail perdido ou fora do projeto).</p>
+                <OperumButton variant="default" type="button" onClick={() => setRedefinindoSenha(selected)} className="shrink-0 px-3 py-1.5 text-xs">
+                  Redefinir senha
+                </OperumButton>
+              </div>
+            )}
+
             {selected && !isCreating && canManage && (
               <div className="stk-config">
                 <p>
@@ -2067,6 +2079,9 @@ export default function ProjetoStakeholdersClient({
       {erroExclusao && <p role="alert" className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{erroExclusao}</p>}
     </ConfirmDialog>
   )
+  const dialogoSenha = redefinindoSenha && contaDe(redefinindoSenha) ? (
+    <RedefinirSenhaEquipe projectId={projetoId} alvoUserId={contaDe(redefinindoSenha)!} nome={redefinindoSenha.name} isOpen onClose={() => setRedefinindoSenha(null)} />
+  ) : null
   const semLoginParaInterno = trocando?.tipo === 'externo' && !trocando.contaId
   const dialogoTroca = (
     <ConfirmDialog
@@ -2089,6 +2104,7 @@ export default function ProjetoStakeholdersClient({
         {inativando === null && (showCol3 ? coluna3 : coluna2)}
         {dialogoTroca}
         {dialogoExclusao}
+        {dialogoSenha}
       </DetailPanel>
     )
   }
@@ -2351,6 +2367,7 @@ export default function ProjetoStakeholdersClient({
       </div>
       {dialogoTroca}
       {dialogoExclusao}
+      {dialogoSenha}
     </div>
   )
 }

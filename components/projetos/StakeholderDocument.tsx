@@ -88,7 +88,7 @@ const COLUNAS: { campo: CampoStakeholder | 'ref'; rotulo: string; largura: strin
   { campo: 'empresaEquipe', rotulo: 'Empresa/Equipe', largura: '10%', ajuda: 'Empresa, instituição ou equipe a que pertence.', pergunta: 'empresa' },
   { campo: 'cargoCompetencia', rotulo: 'Cargo/Competência', largura: '11%', ajuda: 'Cargo ou papel no projeto.', pergunta: 'cargo' },
   { campo: 'email', rotulo: 'e-mail', largura: '21%', ajuda: 'E-mail de contato (validado ao salvar a versão).', pergunta: 'e-mail' },
-  { campo: 'telefoneFax', rotulo: 'Telefone/Fax', largura: '10%', ajuda: 'Telefone com DDD, no formato (00) 00000-0000.', pergunta: '(00) 00000-0000' },
+  { campo: 'telefoneFax', rotulo: 'Telefone/Celular', largura: '10%', ajuda: 'Telefone ou celular com DDD, no formato (00) 00000-0000.', pergunta: '(00) 00000-0000' },
   { campo: 'endereco', rotulo: 'Endereço', largura: '14%', ajuda: 'Endereço de contato, se houver.', pergunta: 'endereço' },
   { campo: 'observacoes', rotulo: 'Observações', largura: '20%', ajuda: 'Observações sobre a parte interessada (ex.: horário de atendimento).', pergunta: 'observações' },
 ]
@@ -190,6 +190,7 @@ const StakeholderDocument = forwardRef<HTMLDivElement, Props>(
                       id={`ds-${i}-${campo}`} rotulo={c.rotulo} ajuda={c.ajuda} pergunta={c.pergunta} alinhamento="center"
                       valor={valor} onChange={v => ed?.onCelula(i, campo, v)} max={campo === 'observacoes' ? 500 : 200}
                       linha={campo === 'email' || campo === 'telefoneFax'} celulaDeTabela compacto
+                      formatar={campo === 'telefoneFax' ? formatTelefone : undefined}
                     />
                   </td>
                 )

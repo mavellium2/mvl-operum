@@ -117,8 +117,8 @@ mudar quem o chama.
   assim por diante; por último, o padrão do servidor (`gerarComReserva` em `lib/ia/reserva.ts`).
   A tela avisa a troca ("Claude falhou… Usando Gemini…") e o mapa registra quem respondeu. Uma
   falha depois que o texto começou não troca de provedor.
-- **Tela:** Administração → **Inteligência artificial** (`/admin/inteligencia-artificial`), só
-  para o administrador. Um card com a lista **Ordem de uso**, em **colunas com rótulos de
+- **Tela:** Projeto → **Inteligência artificial** (`/projetos/:id/inteligencia-artificial`, desde a
+  1.78.0/ADR-133: a configuração é de cada projeto), para o administrador e o gerente. Um card com a lista **Ordem de uso**, em **colunas com rótulos de
   tabela** (Ordem, Conexão, Modelo, Chave, Último teste, Ações): a 1ª marcada "Usada primeiro",
   o provedor com o logo, o modelo e a chave (só "Protegida": nem o final dela é exibido) em
   colunas próprias e o último teste só com ícone (✓ verde, ⚠ vermelho ou ○ cinza), que ao ser

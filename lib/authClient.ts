@@ -126,3 +126,22 @@ export async function authServiceVerify(token: string): Promise<{ userId: string
     return { userId: data.userId, tenantId: data.tenantId, role: data.role }
   } catch { throw new AuthUnavailableError() }
 }
+
+/**
+ * Redefine a senha de uma conta da instituição pelo caminho administrativo do auth-service
+ * (hash, encerramento das sessões e revogação de PATs/OAuth). A autorização — administrador
+ * ou gerente do projeto, e o alvo permitido — é conferida ANTES, pela action que chama.
+ */
+export async function authServiceRedefinirSenhaDaEquipe(p: { executorId: string; tenantId: string; alvoId: string; senha: string; trocarNoProximoAcesso: boolean }) {
+  const res = await fetch(`${AUTH_URL}/auth/admin/users/${encodeURIComponent(p.alvoId)}`, {
+    method: 'PATCH',
+    headers: headers({ 'X-User-Id': p.executorId, 'X-Tenant-Id': p.tenantId, 'X-User-Role': 'admin' }),
+    body: JSON.stringify({ password: p.senha, forcePasswordChange: p.trocarNoProximoAcesso }),
+    signal: AbortSignal.timeout(15000),
+  })
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({})) as { message?: string | string[] }
+    const msg = Array.isArray(body.message) ? body.message[0] : body.message
+    throw new Error(msg ?? 'Não foi possível redefinir a senha.')
+  }
+}

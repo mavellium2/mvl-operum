@@ -123,6 +123,7 @@ model Project {
   sincronizacao        ProjetoSincronizacao?
   eapDocument          EapDocument?
   mapasMentais         MapaMental[]
+  iaConexoes           IaConexao[]
 
   @@unique([name, tenantId])
 }
@@ -1143,6 +1144,9 @@ model MapaMental {
 model IaConexao {
   id              String    @id @default(cuid())
   tenantId        String
+  /// A IA é configurada por projeto (ADR-133): cada projeto tem as próprias conexões e ordem de uso.
+  projectId       String
+  project         Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
   /// Nome dado pela instituição ("Claude para mapas detalhados").
   nome            String    @db.VarChar(80)
   provedor        String    @db.VarChar(60)
@@ -1160,6 +1164,7 @@ model IaConexao {
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
 
+  @@index([projectId, ativo, ordem])
   @@index([tenantId, ativo, ordem])
 }
 

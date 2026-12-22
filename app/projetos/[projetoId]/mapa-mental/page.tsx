@@ -30,7 +30,7 @@ export default async function MapaMentalPage({ params, searchParams }: {
     listarFontes(sessao, projetoId),
     listarMapas(sessao, projetoId),
     canProjectPermission(autorizacao, projetoId, 'documentos:editar'),
-    listarModelosIa(sessao.tenantId),
+    listarModelosIa(projetoId),
   ])
   const padrao = modelos.find(m => m.padrao) ?? modelos[0]
 
