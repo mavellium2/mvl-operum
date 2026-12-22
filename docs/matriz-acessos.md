@@ -43,6 +43,7 @@ do token, com as mesmas permissões. Um token sem o escopo `write` só lê.
 | Atribuir o papel de gerente | Só se admin | Sim | Não | Não | Não |
 | Editar nome, foto, telefone, endereço, observações, empresa, departamento e assinatura de membro ativo do projeto (e os próprios) e o cadastro dos externos do projeto, com remuneração e horas por dia (1.74.0)³ | Só se admin | Sim | Sim | Não | Não |
 | Alterar e-mail de login, senha, ativo da conta ou a conta de um admin | Só se admin | Sim | Não | Não | Não |
+| Redefinir a senha de alguém da equipe do projeto (interno ou externo com login), sem a autorização da pessoa | Só se admin | Sim | Sim, exceto admin e operador (ADR-132) | Não | Não |
 | Escrever no catálogo de funções, permissões e departamentos (API) | Só se admin | Sim | Não | Não | Não |
 | Criar e editar etiquetas (globais da instituição) | — | Sim | Sim² | Sim² | Não |
 | Ler a auditoria (`/audit`) | Só se admin | Sim | Não | Não | Não |

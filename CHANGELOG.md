@@ -7,6 +7,14 @@ As versões até 1.6.0 foram reconstruídas retroativamente a partir do históri
 1.0.0 marca a entrada em produção na arquitetura de microsserviços, e cada marco de
 funcionalidade depois disso é uma versão MINOR.
 
+## [1.78.0] — 2026-12-22
+
+- **Partes interessadas, Empresa/Equipe:** a coluna passa a mostrar o nome do projeto, e não mais o departamento do membro (por exemplo, "ADS, curso"). Externos com empresa cadastrada continuam com a empresa; sem empresa, mostram o projeto. Documentos já salvos que traziam o departamento passam a mostrar o projeto na tela de trabalho; as versões antigas do histórico não são alteradas.
+- **Partes interessadas, Telefone/Celular:** a coluna mudou de nome e a digitação deixou de embaralhar o número ("14…" virava "41…", "98…" virava "89…"). O cursor agora acompanha a máscara, no começo, no meio e no fim do número. Isso resolve também o erro "Telefone inválido" ao gravar, que vinha do número digitado fora de ordem.
+- **Redefinir a senha de quem está na equipe:** administrador e gerente do projeto ganham **Redefinir senha** no painel de cada pessoa (membro interno ou externo com login), sem depender do e-mail dela. Há gerador de senha e cópia; por padrão a pessoa precisa criar uma nova no próximo acesso. A troca encerra as sessões e revoga os tokens da conta, e fica na auditoria (sem a senha). O gerente não redefine a senha de administrador, do operador da plataforma nem a própria; externo sem login precisa antes de um login.
+- **IA, passo a passo da chave:** ao escolher o provedor (Anthropic, OpenAI, Gemini, Groq, OpenRouter, DeepSeek, Mistral, compatível com OpenAI, Ollama e LM Studio), um bloco **Como gerar a chave de API** mostra os passos, o link da página do provedor e os avisos de custo e de segurança.
+- Sem migrations e sem dependências novas.
+
 ## [1.77.1] — 2026-12-18
 
 - **Importar projetos:** o pacote deixa de ser recusado com "caminho de arquivo inválido" quando há arquivos fora das pastas previstas (por exemplo, assinaturas) ou com barra dupla no caminho. Se um caminho for mesmo inválido, a mensagem diz qual é.

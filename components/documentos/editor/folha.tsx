@@ -11,6 +11,7 @@ import { ChevronDown, Plus } from 'lucide-react'
 import DateInput from '@/components/ui/DateInput'
 import MembroEquipeSelect, { type MembroEquipeOption } from '@/components/projetos/documentacao/MembroEquipeSelect'
 import { formatDateBR } from '@/lib/date'
+import { posicaoAposFormatar } from '@/lib/contato'
 
 /**
  * Folha dos documentos e kit de campos (Penpot, "Tela — Edição de documento").
@@ -802,13 +803,15 @@ type PropsCampoTexto = CampoBase & {
   dica?: string
   /** Pedaço do texto mostrado nesta folha (definido pela paginação). */
   fragmento?: Fragmento
+  /** Máscara aplicada enquanto digita (ex.: telefone). O cursor acompanha o texto reescrito. */
+  formatar?: (texto: string) => string
 }
 
 export function CampoTexto(props: PropsCampoTexto) {
   return props.formatavel && !props.linha && !props.celulaDeTabela ? <CampoTextoFormatado {...props} /> : <CampoTextoSimples {...props} />
 }
 
-function CampoTextoSimples({ id, rotulo, ajuda, pergunta, valor, onChange, max = 2000, linha = false, alinhamento, preencher = true, celulaDeTabela = false, compacto = false, dica, fragmento }: PropsCampoTexto) {
+function CampoTextoSimples({ id, rotulo, ajuda, pergunta, valor, onChange, max = 2000, linha = false, alinhamento, preencher = true, celulaDeTabela = false, compacto = false, dica, fragmento, formatar }: PropsCampoTexto) {
   const { editavel, focar } = useEditorFolha()
   const { medindo, marcarCursor } = useContext(PagCtx)
   const ref = useRef<HTMLTextAreaElement>(null)
@@ -829,8 +832,9 @@ function CampoTextoSimples({ id, rotulo, ajuda, pergunta, valor, onChange, max =
   if (!editavel) return <div data-texto-campo="" style={{ padding: pad, whiteSpace: 'pre-wrap', overflowWrap: 'break-word', textAlign: alinhamento, minHeight: '1.25em' }}>{parte}</div>
   const info = { id, rotulo, ajuda, max }
   const mudar = (novoTrecho: string, cursor: number) => {
-    const limpo = linha ? novoTrecho.replace(/\n/g, ' ') : novoTrecho
-    marcarCursor(id, de + cursor)
+    const semQuebra = linha ? novoTrecho.replace(/\n/g, ' ') : novoTrecho
+    const limpo = formatar ? formatar(semQuebra) : semQuebra
+    marcarCursor(id, de + (formatar ? posicaoAposFormatar(semQuebra, cursor, limpo) : cursor))
     onChange(valor.slice(0, de) + limpo + valor.slice(ate))
   }
   return (

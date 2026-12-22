@@ -10,6 +10,7 @@ import { provedorDoCatalogo } from '@/lib/ia/catalogo'
 import type { ConexaoIaVisao } from '@/services/iaConfigService'
 import MarcaProvedor from './MarcaProvedor'
 import CamposConexaoIa from './CamposConexaoIa'
+import GuiaChaveIa from './GuiaChaveIa'
 import { nomeExibicao, type DadosConexaoIa } from './utilIa'
 import StatusTesteIa from './StatusTesteIa'
 
@@ -112,6 +113,7 @@ export default function LinhaConexaoIa({ conexao, posicao, usadaPrimeiro, total,
             <GlassButton variant="ghost" className="glass-button--small" onClick={() => { setEditando(false); setModelo(conexao.modelo); setNome(conexao.nome); setApiKey(''); setBaseUrl(conexao.baseUrl ?? '') }}>Cancelar</GlassButton>
             <GlassButton type="submit" variant="primary" className="glass-button--small" disabled={!modelo.trim() || ocupado}>Salvar e testar</GlassButton>
           </div>
+          <GuiaChaveIa provedor={conexao.provedor} />
         </form>
       )}
     </li>

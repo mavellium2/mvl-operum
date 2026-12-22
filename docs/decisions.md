@@ -1634,3 +1634,15 @@ Ao substituir uma decisão, manter o texto histórico, alterar seu status e liga
 - **Referências:** `lib/pacoteProjeto.ts`, `services/pacoteProjeto/`, `app/api/admin/pacotes-projeto/`, `app/admin/transferencia/`, `components/admin/AdminTransferenciaClient.tsx`, `__tests__/unit/pacoteProjeto.test.ts`.
 - **Revisar quando:** houver necessidade de reimportar sem duplicar (idempotência por id de origem), de pacotes acima de 1 GB (envio direto ao storage em vez de passar pelo app) ou de exportação/importação pelo operador via MCP.
 
+## ADR-132 — Administrador e gerente redefinem a senha de quem está na equipe do projeto
+
+- **Data:** 2026-12-22.
+- **Status:** implementada (1.78.0).
+- **Contexto:** pedido do usuário em 21/12/2026 (lista de ajustes): a pessoa perde o acesso ao e-mail, esquece a senha ou sai do curso, e a instituição precisa trocar a senha sem a autorização dela. Até então só o administrador alterava senha, pela tela de usuários (e-mail de login, senha e conta eram do administrador, `docs/matriz-acessos.md`).
+- **Escolha:** nova action `redefinirSenhaDaEquipeAction` (`app/actions/senhaEquipe.ts`). Quem tem `projeto:equipe` no projeto (administrador e gerente) define uma nova senha para membro interno ou externo com login (`Stakeholder.userId`) daquele projeto, da mesma instituição. A troca usa o caminho administrativo do auth-service (`PATCH /auth/admin/users/:id`, com chave interna), que grava o hash, incrementa `tokenVersion` e revoga PATs e conexões OAuth; o schema ganhou `forcePasswordChange`, que por padrão fica ligado. O gerente não age sobre administrador nem sobre o operador da plataforma, e ninguém age sobre a própria conta por esse caminho. A senha não entra na auditoria (`USUARIO_SENHA_REDEFINIR`, com `porGerente`).
+- **Justificativa:** o gerente já gerencia a equipe e as permissões dela (ADR-128 a 130); sem este caminho, o administrador precisa ser acionado a cada aluno que sai. Limitar o alvo à equipe do projeto e barrar contas com mais poder impede usar a troca para assumir uma conta de administrador.
+- **Alternativas consideradas:** liberar o PATCH de usuário do auth-service ao gerente (rejeitada: o serviço não conhece papéis de projeto e abriria todos os campos); enviar link de redefinição (não atende o caso em que a pessoa não tem mais o e-mail); senha gerada só pelo servidor, sem o gerente escolher (não há envio por e-mail para entregá-la, então o gerente copia e repassa).
+- **Consequências:** o gerente passa a conhecer a senha provisória que definiu até a pessoa trocá-la (por isso a troca no próximo acesso vem ligada). Externo sem login continua sem senha: precisa antes de um login, criado pelo administrador. A ação vale só pelas telas; API e MCP não a expõem.
+- **Referências:** `app/actions/senhaEquipe.ts`, `lib/authClient.ts`, `auth-service/src/admin/admin.dto.ts`, `components/projetos/RedefinirSenhaEquipe.tsx`, `docs/matriz-acessos.md`, `__tests__/unit/app/actions/senhaEquipe.test.ts`.
+- **Revisar quando:** houver envio de e-mail para a pessoa (link de redefinição ou aviso de que a senha mudou) ou necessidade de aprovação do administrador para a troca feita por gerente.
+

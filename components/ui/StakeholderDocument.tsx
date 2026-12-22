@@ -95,7 +95,7 @@ const StakeholderDocument = forwardRef<HTMLDivElement, DocumentProps>(
               <th className="border border-black p-2">Empresa/Equipe</th>
               <th className="border border-black p-2">Cargo/Competência</th>
               <th className="border border-black p-2">e-mail</th>
-              <th className="border border-black p-2">Telefone/Fax</th>
+              <th className="border border-black p-2">Telefone/Celular</th>
               <th className="border border-black p-2 w-32">Endereço</th>
               <th className="border border-black p-2">Observações</th>
             </tr>
